@@ -1,0 +1,399 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Game_Config>
+    <Game>
+        <name>American Truck Simulator</name>
+        <rank>0</rank>
+        <path></path>
+        <program></program>
+    </Game>
+    <Game>
+        <name>Assetto Corsa</name>
+        <rank>1</rank>
+        <path></path>
+        <program>AssettoCorsa.exe</program>
+    </Game>
+    <Game>
+        <name>Assetto Corsa Competizione</name>
+        <rank>2</rank>
+        <path></path>
+        <program>acc.exe</program>
+    </Game>
+    <Game>
+        <name>Assetto Corsa Evo</name>
+        <rank>3</rank>
+        <path></path>
+        <program>AssettoCorsaEVO.exe</program>
+    </Game>
+    <Game>
+        <name>Assetto Corsa Rally</name>
+        <rank>4</rank>
+        <path></path>
+        <program>acr.exe</program>
+    </Game>
+    <Game>
+        <name>Automobilista</name>
+        <rank>5</rank>
+        <path></path>
+        <program>AMS.exe</program>
+    </Game>
+    <Game>
+        <name>Automobilista 2</name>
+        <rank>6</rank>
+        <path></path>
+        <program>AMS2AVX.exe</program>
+    </Game>
+    <Game>
+        <name>BeamNG.drive</name>
+        <rank>7</rank>
+        <path></path>
+        <program>BeamNG.drive.exe</program>
+    </Game>
+    <Game>
+        <name>Bus Bound</name>
+        <rank>8</rank>
+        <path></path>
+        <program>BusGame-Win64-Shipping.exe</program>
+    </Game>
+    <Game>
+        <name>CarX Drift Racing Online</name>
+        <rank>9</rank>
+        <path></path>
+        <program>Drift Racing Online.exe</program>
+    </Game>
+    <Game>
+        <name>City Car Driving</name>
+        <rank>10</rank>
+        <path></path>
+        <program>starter.exe</program>
+    </Game>
+    <Game>
+        <name>City Transport Simulator</name>
+        <rank>11</rank>
+        <path></path>
+        <program>TramSimNext.exe</program>
+    </Game>
+    <Game>
+        <name>DRIFT CE</name>
+        <rank>12</rank>
+        <path></path>
+        <program>Drift21.exe</program>
+    </Game>
+    <Game>
+        <name>Dakar Desert Rally</name>
+        <rank>13</rank>
+        <path></path>
+        <program>Dakar2Game.exe</program>
+    </Game>
+    <Game>
+        <name>DiRT 4</name>
+        <rank>14</rank>
+        <path></path>
+        <program>dirt4.exe</program>
+    </Game>
+    <Game>
+        <name>DiRT Rally 2.0</name>
+        <rank>15</rank>
+        <path></path>
+        <program>dirtrally2.exe</program>
+    </Game>
+    <Game>
+        <name>EA SPORTS™ WRC</name>
+        <rank>16</rank>
+        <path></path>
+        <program>WRC.exe</program>
+    </Game>
+    <Game>
+        <name>Euro Truck Simulator 2</name>
+        <rank>17</rank>
+        <path></path>
+        <program></program>
+    </Game>
+    <Game>
+        <name>F1 2018</name>
+        <rank>18</rank>
+        <path></path>
+        <program>F1_2018.exe</program>
+    </Game>
+    <Game>
+        <name>F1 2019</name>
+        <rank>19</rank>
+        <path></path>
+        <program>F1_2019_dx12.exe</program>
+    </Game>
+    <Game>
+        <name>F1 2020</name>
+        <rank>20</rank>
+        <path></path>
+        <program>F1_2020_dx12.exe</program>
+    </Game>
+    <Game>
+        <name>F1 2021</name>
+        <rank>21</rank>
+        <path></path>
+        <program>F1_2021_dx12.exe</program>
+    </Game>
+    <Game>
+        <name>F1® 22</name>
+        <rank>22</rank>
+        <path></path>
+        <program>F1_22.exe</program>
+    </Game>
+    <Game>
+        <name>F1® 23</name>
+        <rank>23</rank>
+        <path></path>
+        <program>F1_23.exe</program>
+    </Game>
+    <Game>
+        <name>F1® 24</name>
+        <rank>24</rank>
+        <path></path>
+        <program>F1_24.exe</program>
+    </Game>
+    <Game>
+        <name>F1® 25</name>
+        <rank>25</rank>
+        <path></path>
+        <program>F1_25.exe</program>
+    </Game>
+    <Game>
+        <name>Farming Simulator 22</name>
+        <rank>26</rank>
+        <path></path>
+        <program>FarmingSimulator2022Game.exe</program>
+    </Game>
+    <Game>
+        <name>Farming Simulator 25</name>
+        <rank>27</rank>
+        <path></path>
+        <program>FarmingSimulator2025Game.exe</program>
+    </Game>
+    <Game>
+        <name>Fernbus Simulator</name>
+        <rank>28</rank>
+        <path></path>
+        <program>Fernbus-Win64-Shipping.exe</program>
+    </Game>
+    <Game>
+        <name>Formula Legends</name>
+        <rank>29</rank>
+        <path></path>
+        <program>ASC.exe</program>
+    </Game>
+    <Game>
+        <name>Forza Horizon 4</name>
+        <rank>30</rank>
+        <path></path>
+        <program>ForzaHorizon4.exe</program>
+    </Game>
+    <Game>
+        <name>Forza Horizon 5</name>
+        <rank>31</rank>
+        <path></path>
+        <program>ForzaHorizon5.exe</program>
+    </Game>
+    <Game>
+        <name>Forza Horizon 6</name>
+        <rank>32</rank>
+        <path></path>
+        <program>forzahorizon6.exe</program>
+    </Game>
+    <Game>
+        <name>Forza Motorsport</name>
+        <rank>33</rank>
+        <path></path>
+        <program>forza_steamworks_release_final.exe</program>
+    </Game>
+    <Game>
+        <name>JDM: Japanese Drift Master</name>
+        <rank>34</rank>
+        <path></path>
+        <program>JDM.exe</program>
+    </Game>
+    <Game>
+        <name>Kart Racing Pro</name>
+        <rank>35</rank>
+        <path></path>
+        <program>kart.exe</program>
+    </Game>
+    <Game>
+        <name>KartKraft</name>
+        <rank>36</rank>
+        <path></path>
+        <program>project_k.exe</program>
+    </Game>
+    <Game>
+        <name>LFS</name>
+        <rank>37</rank>
+        <path></path>
+        <program>LFS.exe</program>
+    </Game>
+    <Game>
+        <name>Le Mans Ultimate</name>
+        <rank>38</rank>
+        <path></path>
+        <program>Le Mans Ultimate.exe</program>
+    </Game>
+    <Game>
+        <name>MotoGP™26</name>
+        <rank>39</rank>
+        <path></path>
+        <program>motogp26.exe</program>
+    </Game>
+    <Game>
+        <name>MudRunner</name>
+        <rank>40</rank>
+        <path></path>
+        <program>MudRunner.exe</program>
+    </Game>
+    <Game>
+        <name>NASCAR 25</name>
+        <rank>41</rank>
+        <path></path>
+        <program>NASCAR25_Steam.exe</program>
+    </Game>
+    <Game>
+        <name>NASCAR Heat 4</name>
+        <rank>42</rank>
+        <path></path>
+        <program>NASCARHeat4.exe</program>
+    </Game>
+    <Game>
+        <name>NASCAR Heat 5</name>
+        <rank>43</rank>
+        <path></path>
+        <program>NASCARHeat5.exe</program>
+    </Game>
+    <Game>
+        <name>OMSI 2</name>
+        <rank>44</rank>
+        <path></path>
+        <program>Omsi.exe</program>
+    </Game>
+    <Game>
+        <name>Project CARS</name>
+        <rank>45</rank>
+        <path></path>
+        <program>pCARS64.exe</program>
+    </Game>
+    <Game>
+        <name>Project CARS 2</name>
+        <rank>46</rank>
+        <path></path>
+        <program>pCARS2AVX.exe</program>
+    </Game>
+    <Game>
+        <name>Project CARS 3</name>
+        <rank>47</rank>
+        <path></path>
+        <program>pCARS3.exe</program>
+    </Game>
+    <Game>
+        <name>Project Motor Racing</name>
+        <rank>48</rank>
+        <path></path>
+        <program>ProjectMotorRacing.exe</program>
+    </Game>
+    <Game>
+        <name>RDS - The Official Drift Videogame</name>
+        <rank>49</rank>
+        <path></path>
+        <program>RDS.exe</program>
+    </Game>
+    <Game>
+        <name>RENNSPORT</name>
+        <rank>50</rank>
+        <path></path>
+        <program>Rennsport-Win64-Shipping.exe</program>
+    </Game>
+    <Game>
+        <name>RaceRoom Racing Experience </name>
+        <rank>51</rank>
+        <path></path>
+        <program>RRRE.exe</program>
+    </Game>
+    <Game>
+        <name>Richard Burns Rally</name>
+        <rank>52</rank>
+        <path></path>
+        <program>RichardBurnsRally_SSE.exe</program>
+    </Game>
+    <Game>
+        <name>SnowRunner</name>
+        <rank>53</rank>
+        <path></path>
+        <program>SnowRunner.exe</program>
+    </Game>
+    <Game>
+        <name>Test Drive Unlimited Solar Crown</name>
+        <rank>54</rank>
+        <path></path>
+        <program>TDUSC.exe</program>
+    </Game>
+    <Game>
+        <name>The Bus</name>
+        <rank>55</rank>
+        <path></path>
+        <program>TheBus.exe</program>
+    </Game>
+    <Game>
+        <name>The Crew Motorfest</name>
+        <rank>56</rank>
+        <path></path>
+        <program>TheCrewMotorfest.exe</program>
+    </Game>
+    <Game>
+        <name>Tokyo Xtreme Racer</name>
+        <rank>57</rank>
+        <path></path>
+        <program>TokyoXtremeRacer.exe</program>
+    </Game>
+    <Game>
+        <name>Tourist Bus Simulator</name>
+        <rank>58</rank>
+        <path></path>
+        <program>TouristBusSimulator.exe</program>
+    </Game>
+    <Game>
+        <name>WRC 10 FIA World Rally Championship</name>
+        <rank>59</rank>
+        <path></path>
+        <program>WRC10.exe</program>
+    </Game>
+    <Game>
+        <name>WRC 8 FIA World Rally Championship</name>
+        <rank>60</rank>
+        <path></path>
+        <program>WRC8.exe</program>
+    </Game>
+    <Game>
+        <name>WRC 9 FIA World Rally Championship</name>
+        <rank>61</rank>
+        <path></path>
+        <program>WRC9.exe</program>
+    </Game>
+    <Game>
+        <name>WRC Generations - The FIA WRC Official Game</name>
+        <rank>62</rank>
+        <path></path>
+        <program>WRCG.exe</program>
+    </Game>
+    <Game>
+        <name>Wreckfest</name>
+        <rank>63</rank>
+        <path></path>
+        <program>Wreckfest_x64.exe</program>
+    </Game>
+    <Game>
+        <name>iRacing</name>
+        <rank>64</rank>
+        <path></path>
+        <program>iRacingSim64DX11.exe</program>
+    </Game>
+    <Game>
+        <name>rFactor 2</name>
+        <rank>65</rank>
+        <path></path>
+        <program>Bin64/rFactor2.exe</program>
+    </Game>
+</Game_Config>

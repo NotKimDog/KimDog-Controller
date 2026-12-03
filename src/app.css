@@ -1,0 +1,62 @@
+:root {
+  /* Dark theme matching original KimDog feel */
+  --kmd-canvas: #111521;
+  --kmd-navigation: #161a28;
+  --kmd-surface: #191e2e;
+  --kmd-raised: #252b3e;
+  --kmd-stroke: #30364c;
+  --kmd-text: #f1f3fc;
+  --kmd-muted: #acb4ce;
+  --kmd-accent: #bba6fc;
+  --kmd-accent-hover: #cdbdfd;
+  --kmd-live: #56e4df;
+  --kmd-warning: #f59e0b;
+  --kmd-danger: #ef4444;
+  --kmd-selection: #a78bfa30;
+
+  --sidebar-width: 252px;
+  --sidebar-collapsed: 48px;
+  --radius: 12px;
+  --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #app {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--kmd-canvas);
+  color: var(--kmd-text);
+  font-family: var(--font);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--kmd-stroke);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a455c;
+}

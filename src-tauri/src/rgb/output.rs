@@ -1,0 +1,512 @@
+use super::effects;
+use crate::{
+    state::AppState,
+    wheelbase_apply::{self, Session},
+};
+use std::{
+    io,
+    sync::{atomic::Ordering, Arc, Weak},
+    thread,
+    time::{Duration, Instant},
+};
+
+pub fn start(app: &Arc<AppState>) {
+    let state = Arc::downgrade(app);
+    thread::spawn(move || wheel(state));
+    #[cfg(windows)]
+    {
+        let state = Arc::downgrade(app);
+        tauri::async_runtime::spawn(ambient(state));
+    }
+}
+
+type Serial = Session<Box<dyn serialport::SerialPort>>;
+
+fn read_setting(port: &mut Serial, command: u8) -> io::Result<u8> {
+    let prefix = [command, 0];
+    let answer = port.query(0x40, 0x17, &prefix, &[1], &prefix)?;
+    if answer.len() == 1 {
+        Ok(answer[0])
+    } else {
+        Err(io::Error::other("Unsupported wheel lighting readback."))
+    }
+}
+
+fn write_setting(port: &mut Serial, command: u8, value: u8) -> io::Result<()> {
+    port.send(0x3f, 0x17, &[command, 0], &[value])?;
+    if read_setting(port, command)? == value {
+        Ok(())
+    } else {
+        Err(io::Error::other("Wheel lighting mode was not verified."))
+    }
+}
+
+fn frame_commands(pixels: &[[u8; 3]]) -> Vec<Vec<u8>> {
+    let pixels = &pixels[..pixels.len().min(10)];
+    // An empty mask releases ownership to the firmware idle effect, even if the
+    // colour bytes are black. Keep all pixel slots selected.
+    let mask = (1u16 << pixels.len()) - 1;
+    let mut commands = Vec::with_capacity(3);
+    for (half, group) in pixels.chunks(5).enumerate() {
+        let mut payload = Vec::with_capacity(22);
+        payload.extend([0x19, 0]);
+        for (i, pixel) in group.iter().enumerate() {
+            payload.push((half * 5 + i) as u8);
+            payload.extend_from_slice(pixel);
+        }
+        commands.push(payload);
+    }
+    let bits = mask.to_le_bytes();
+    commands.push(vec![0x1a, 0, bits[0], bits[1]]);
+    commands
+}
+
+fn send_frame(port: &mut Serial, pixels: &[[u8; 3]]) -> io::Result<()> {
+    for payload in frame_commands(pixels) {
+        port.send(0x3f, 0x17, &payload, &[])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn black_frame_keeps_all_wheel_leds_under_external_control() {
+        let commands = frame_commands(&[[0; 3]; 10]);
+        assert_eq!(commands.len(), 3);
+        assert_eq!(&commands[0][0..6], &[0x19, 0, 0, 0, 0, 0]);
+        assert_eq!(&commands[1][0..6], &[0x19, 0, 5, 0, 0, 0]);
+        assert_eq!(commands[2], vec![0x1a, 0, 0xff, 0x03]);
+    }
+}
+
+struct Ownership {
+    port: String,
+    model: String,
+    mode: u8,
+    idle: u8,
+}
+
+impl Ownership {
+    fn restore(&self) -> Result<(), String> {
+        let mut port = wheelbase_apply::open_device(&self.port, &self.model)?;
+        let idle = write_setting(&mut port, 0x1d, self.idle);
+        let mode = write_setting(&mut port, 0x1c, self.mode);
+        idle.and(mode).map_err(|error| error.to_string())
+    }
+}
+
+fn wheel(state: Weak<AppState>) {
+    let mut ownership: Option<Ownership> = None;
+    let mut last_frame = None;
+    let mut last_sent = Instant::now();
+    let mut retry = Instant::now();
+    let mut session: Option<Serial> = None;
+    let mut process_scan = Instant::now() - Duration::from_secs(4);
+    let mut processes = sysinfo::System::new();
+    let mut pit_house = false;
+    let mut telemetry_game: Option<String> = None;
+    while let Some(app) = state.upgrade() {
+        let frame_started = Instant::now();
+        let stopping = app.rgb_stop.load(Ordering::Relaxed);
+        let (mut settings, elapsed, mut boot) = {
+            let rgb = app.rgb.read();
+            (
+                rgb.wheel.settings.clone(),
+                rgb.wheel.started.elapsed().as_secs_f64(),
+                rgb.wheel.boot.map(|time| time.elapsed().as_secs_f64()),
+            )
+        };
+        let telemetry = app.telemetry.read().clone();
+        let game = telemetry
+            .active_game
+            .as_ref()
+            .filter(|game| settings.telemetry && crate::telemetry::supports_game(game))
+            .cloned();
+        let entered_game = game.is_some() && game != telemetry_game;
+        if entered_game {
+            app.rgb.write().wheel.boot = None;
+            boot = None;
+        }
+        let target = app
+            .devices
+            .read()
+            .iter()
+            .find(|device| {
+                device.kind == crate::devices::DeviceKind::Wheelbase
+                    && device.connected
+                    && device.manufacturer.eq_ignore_ascii_case("MOZA")
+                    && device.port.is_some()
+            })
+            .and_then(|device| device.port.clone().map(|port| (port, device.model.clone())));
+        if process_scan.elapsed() >= Duration::from_secs(2) {
+            pit_house = wheelbase_apply::pit_house_running(&mut processes);
+            process_scan = Instant::now();
+        }
+        if !settings.enabled || stopping || target.is_none() || pit_house {
+            session = None;
+            if let Some(owned) = ownership.take() {
+                let _guard = app.serial_gate.lock();
+                if target.as_ref().is_some_and(|(port, _)| port == &owned.port) {
+                    if let Err(err) = owned.restore() {
+                        tracing::warn!("Could not restore wheel RGB mode: {err}");
+                    }
+                }
+                app.rgb.write().wheel.boot = None;
+            }
+            last_frame = None;
+            telemetry_game = None;
+            app.rgb.write().wheel.status = if pit_house {
+                "Close Pit House to let KimDog control wheel RGB"
+            } else if !settings.enabled {
+                "Wheel RGB output is off"
+            } else {
+                "Waiting for a MOZA wheelbase and rim"
+            }
+            .into();
+            if stopping {
+                app.rgb_restored.store(true, Ordering::Release);
+                return;
+            }
+        } else if app.wheelbase_status.read().state == "applying" {
+            // Release the handle before the wheelbase preset worker starts its serial transaction.
+            session = None;
+        } else if Instant::now() >= retry {
+            let (port_name, model) = target.unwrap();
+            if ownership
+                .as_ref()
+                .is_some_and(|owned| owned.port != port_name || owned.model != model)
+            {
+                session = None;
+                ownership = None;
+                last_frame = None;
+            }
+            if let Some(_guard) = app.serial_gate.try_lock() {
+                let result = (|| -> Result<(), String> {
+                    let reopened = session.is_none();
+                    if reopened {
+                        session = Some(wheelbase_apply::open_device(&port_name, &model)?);
+                        last_frame = None;
+                    }
+                    let port = session.as_mut().unwrap();
+                    if ownership.is_none() {
+                        let mode = read_setting(port, 0x1c).map_err(|err| err.to_string())?;
+                        let idle = read_setting(port, 0x1d).map_err(|err| err.to_string())?;
+                        if mode > 2 || idle > 5 {
+                            return Err("Wheel firmware lighting mode is unsupported".into());
+                        }
+                        let record = Ownership {
+                            port: port_name.clone(),
+                            model: model.clone(),
+                            mode,
+                            idle,
+                        };
+                        if let Err(error) = (|| -> io::Result<()> {
+                            if mode != 1 {
+                                write_setting(port, 0x1c, 1)?;
+                            }
+                            if idle != 1 {
+                                write_setting(port, 0x1d, 1)?;
+                            }
+                            Ok(())
+                        })() {
+                            let _ = write_setting(port, 0x1d, idle);
+                            let _ = write_setting(port, 0x1c, mode);
+                            return Err(error.to_string());
+                        }
+                        ownership = Some(record);
+                        app.rgb.write().wheel.boot = Some(Instant::now());
+                        boot = Some(0.);
+                    } else if reopened || entered_game {
+                        if read_setting(port, 0x1c).map_err(|err| err.to_string())? != 1 {
+                            write_setting(port, 0x1c, 1).map_err(|err| err.to_string())?;
+                        }
+                        if read_setting(port, 0x1d).map_err(|err| err.to_string())? != 1 {
+                            write_setting(port, 0x1d, 1).map_err(|err| err.to_string())?;
+                        }
+                    }
+
+                    let active = app.lighting_status().active_profile;
+                    if let Some(id) = active {
+                        let store = app.presets.read();
+                        if let Some(profile) = store.preferences.custom_profiles.iter().find(|p| {
+                            p.id == id && p.category == crate::presets::Category::SteeringWheel
+                        }) {
+                            if let Some(saved) = &profile.rgb_settings {
+                                // Profiles can change appearance. The live telemetry switch and
+                                // limiter controls belong to the wheel channel.
+                                settings.primary.clone_from(&saved.primary);
+                                settings.secondary.clone_from(&saved.secondary);
+                                settings.brightness = saved.brightness;
+                                settings.effect.clone_from(&saved.effect);
+                                settings.speed = saved.speed;
+                                settings.intensity = saved.intensity;
+                                settings.trail = saved.trail;
+                                settings.reverse = saved.reverse;
+                                settings.repeat = saved.repeat;
+                                settings.wheel_palette.clone_from(&saved.wheel_palette);
+                                settings.palette_in_standby = saved.palette_in_standby;
+                                settings.palette_in_telemetry = saved.palette_in_telemetry;
+                            } else {
+                                settings.primary.clone_from(&profile.colour);
+                                settings.brightness = profile.brightness;
+                            }
+                        }
+                    }
+                    let frame = effects::render(&settings, elapsed, boot, Some(&telemetry), 10);
+                    if last_frame.as_ref() != Some(&frame)
+                        || last_sent.elapsed() >= Duration::from_millis(500)
+                    {
+                        send_frame(port, &frame).map_err(|err| err.to_string())?;
+                        last_frame = Some(frame);
+                        last_sent = Instant::now();
+                    }
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    session = None;
+                    last_frame = None;
+                    retry = Instant::now() + Duration::from_secs(4);
+                    app.rgb.write().wheel.status = format!("Wheel RGB unavailable: {error}");
+                } else {
+                    telemetry_game = game.clone();
+                    app.rgb.write().wheel.status =
+                        match effects::mode(&settings, boot, Some(&telemetry)) {
+                            effects::Mode::Startup => "Wheel RGB · startup animation".into(),
+                            effects::Mode::Standby => "Wheel RGB · standby".into(),
+                            effects::Mode::WaitingForTelemetry => format!(
+                                "Wheel RGB · waiting for live telemetry from {}",
+                                game.as_deref().unwrap_or("the game")
+                            ),
+                            effects::Mode::Telemetry => match telemetry.rpm {
+                                Some(rpm) if settings.redline_flash => format!(
+                                    "Wheel RGB · telemetry · {rpm} RPM · redline flash at {} RPM",
+                                    effects::redline_rpm(&settings, &telemetry)
+                                ),
+                                Some(rpm) => format!("Wheel RGB · telemetry · {rpm} RPM"),
+                                None => "Wheel RGB · telemetry · waiting for engine RPM".into(),
+                            },
+                        };
+                }
+            }
+        }
+        drop(app);
+        thread::sleep(Duration::from_micros(16_667).saturating_sub(frame_started.elapsed()));
+    }
+}
+
+#[cfg(windows)]
+async fn ambient(state: Weak<AppState>) {
+    use super::bluetooth::{Discovery, Lamp};
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut lamps: BTreeMap<u64, Arc<Lamp>> = BTreeMap::new();
+    let mut automatic = BTreeSet::new();
+    let mut retry = BTreeMap::new();
+    let mut last = BTreeMap::new();
+    let mut discovery = None;
+    let mut discovery_error = None;
+    let mut last_scan = Instant::now() - Duration::from_secs(15);
+    let mut connected_scan: Option<tokio::task::JoinHandle<Vec<u64>>> = None;
+    let mut windows_connected = Vec::new();
+    let mut dial = tokio::task::JoinSet::new();
+    let mut dialing = BTreeSet::new();
+    let mut writes = tokio::task::JoinSet::new();
+    let mut writing = BTreeSet::new();
+    while let Some(app) = state.upgrade() {
+        if app.rgb_stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let (settings, elapsed, mut boot) = {
+            let rgb = app.rgb.read();
+            (
+                rgb.ambient.settings.clone(),
+                rgb.ambient.started.elapsed().as_secs_f64(),
+                rgb.ambient.boot.map(|time| time.elapsed().as_secs_f64()),
+            )
+        };
+        if settings.enabled && settings.auto_connect_lights {
+            if discovery.is_none()
+                && (discovery_error.is_none() || last_scan.elapsed() >= Duration::from_secs(12))
+            {
+                match Discovery::start() {
+                    Ok(watcher) => {
+                        discovery = Some(watcher);
+                        discovery_error = None;
+                    }
+                    Err(error) => discovery_error = Some(error.to_string()),
+                }
+            }
+            if connected_scan
+                .as_ref()
+                .is_some_and(|task| task.is_finished())
+            {
+                windows_connected = connected_scan.take().unwrap().await.unwrap_or_default();
+            }
+            if connected_scan.is_none() && last_scan.elapsed() >= Duration::from_secs(12) {
+                last_scan = Instant::now();
+                connected_scan = Some(tokio::spawn(super::bluetooth::windows_connected_lights()));
+            }
+        } else {
+            discovery = None;
+            discovery_error = None;
+            windows_connected.clear();
+            if let Some(task) = connected_scan.take() {
+                task.abort();
+            }
+            automatic.clear();
+        }
+        let mut devices: BTreeSet<_> = settings
+            .devices
+            .split([',', '\n'])
+            .map(str::trim)
+            .filter_map(super::bluetooth_address)
+            .collect();
+        if settings.auto_connect_lights {
+            devices.extend(windows_connected.iter().copied());
+            devices.extend(automatic.iter().copied());
+            if let Some(watcher) = &discovery {
+                devices.extend(watcher.addresses());
+            }
+        }
+
+        if !settings.enabled {
+            lamps.clear();
+            last.clear();
+            dial.abort_all();
+            while dial.try_join_next().is_some() {}
+            writes.abort_all();
+            while writes.try_join_next().is_some() {}
+            dialing.clear();
+            writing.clear();
+            app.rgb.write().ambient.boot = None;
+            app.rgb.write().ambient.status = "Ambient RGB output is off".into();
+        } else if devices.is_empty() {
+            app.rgb.write().ambient.status = if settings.auto_connect_lights {
+                discovery_error.as_ref().map_or_else(
+                    || "Scanning for compatible Bluetooth lights".into(),
+                    |error| format!("Bluetooth discovery unavailable: {error}"),
+                )
+            } else {
+                "Enable auto-connect or enter a Bluetooth address".into()
+            };
+        } else {
+            lamps.retain(|address, _| devices.contains(address));
+            last.retain(|address, _| devices.contains(address));
+            let mut problem = None;
+            let was_empty = lamps.is_empty();
+            while let Some(result) = dial.try_join_next() {
+                if let Ok((address, result)) = result {
+                    dialing.remove(&address);
+                    if !devices.contains(&address) {
+                        continue;
+                    }
+                    match result {
+                        Ok(lamp) => {
+                            if settings.auto_connect_lights
+                                && !settings
+                                    .devices
+                                    .split([',', '\n'])
+                                    .filter_map(|text| super::bluetooth_address(text.trim()))
+                                    .any(|id| id == address)
+                            {
+                                automatic.insert(address);
+                            }
+                            lamps.insert(address, Arc::new(lamp));
+                        }
+                        Err(error) => {
+                            retry.insert(address, Instant::now());
+                            problem = Some(error);
+                        }
+                    }
+                }
+            }
+            while let Some(result) = writes.try_join_next() {
+                if let Ok((address, pixel, result)) = result {
+                    writing.remove(&address);
+                    if !devices.contains(&address) {
+                        continue;
+                    }
+                    match result {
+                        Ok(()) => {
+                            last.insert(address, pixel);
+                        }
+                        Err(error) => {
+                            lamps.remove(&address);
+                            last.remove(&address);
+                            retry.insert(address, Instant::now());
+                            problem = Some(error);
+                        }
+                    }
+                }
+            }
+            for &address in &devices {
+                if dialing.len() >= 4 {
+                    break;
+                }
+                if lamps.contains_key(&address)
+                    || dialing.contains(&address)
+                    || retry
+                        .get(&address)
+                        .is_some_and(|time: &Instant| time.elapsed() < Duration::from_secs(8))
+                {
+                    continue;
+                }
+                dialing.insert(address);
+                dial.spawn(async move { (address, Lamp::connect(address).await) });
+            }
+            if was_empty && !lamps.is_empty() {
+                let now = Instant::now();
+                let mut rgb = app.rgb.write();
+                let delay = if settings.synchronize_startup && rgb.wheel.settings.enabled {
+                    rgb.wheel
+                        .boot
+                        .map(|started| {
+                            (effects::startup_duration(&rgb.wheel.settings)
+                                - started.elapsed().as_secs_f64())
+                            .max(0.)
+                        })
+                        .unwrap_or(0.)
+                } else {
+                    0.
+                };
+                rgb.ambient.boot = Some(now + Duration::from_secs_f64(delay));
+                boot = Some(0.);
+            }
+            let frame = effects::render(
+                &settings,
+                elapsed,
+                boot,
+                Some(&app.telemetry.read()),
+                devices.len(),
+            );
+            for (index, &address) in devices.iter().enumerate() {
+                let Some(lamp) = lamps.get(&address) else {
+                    continue;
+                };
+                let pixel = frame[index.min(frame.len() - 1)];
+                if last.get(&address) == Some(&pixel) || writing.contains(&address) {
+                    continue;
+                }
+                writing.insert(address);
+                let lamp = lamp.clone();
+                writes.spawn(async move { (address, pixel, lamp.send(pixel).await) });
+            }
+
+            app.rgb.write().ambient.status = if lamps.is_empty() {
+                problem.map_or_else(
+                    || "Waiting for Bluetooth lights to reconnect".into(),
+                    |error| format!("Bluetooth RGB unavailable: {error}"),
+                )
+            } else {
+                format!(
+                    "Ambient RGB · {} of {} lights connected",
+                    lamps.len(),
+                    devices.len()
+                )
+            };
+        }
+        drop(app);
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+}

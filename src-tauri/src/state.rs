@@ -1,0 +1,108 @@
+use crate::devices::{self, DeviceSummary};
+use crate::lighting::LightingStatus;
+use crate::telemetry::TelemetryStatus;
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub stage: String,
+    pub platform: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NavItem {
+    pub id: String,
+    pub label: String,
+    pub icon: String,
+    pub section: Option<String>,
+}
+
+pub struct AppState {
+    pub info: AppInfo,
+    pub devices: RwLock<Vec<DeviceSummary>>,
+    pub lighting: RwLock<LightingStatus>,
+    pub presets: RwLock<crate::presets::Store>,
+    pub preset_folder: PathBuf,
+    pub documents: PathBuf,
+    pub wheelbase_status: RwLock<crate::wheelbase_apply::Status>,
+    pub telemetry: RwLock<TelemetryStatus>,
+    pub input: RwLock<crate::input::Store>,
+    pub stalks: RwLock<crate::stalks::Store>,
+    pub input_learning: RwLock<Option<std::time::Instant>>,
+    pub rgb: RwLock<crate::rgb::Store>,
+    pub serial_gate: parking_lot::Mutex<()>,
+    pub rgb_stop: std::sync::atomic::AtomicBool,
+    pub rgb_restored: std::sync::atomic::AtomicBool,
+}
+
+impl AppState {
+    pub fn lighting_status(&self) -> LightingStatus {
+        let mut status = self.lighting.read().clone();
+        let devices = self.devices.read();
+        let store = self.presets.read();
+        let id = store
+            .preferences
+            .effective_profile(&store.running_games, &devices);
+        if let Some(profile) = store
+            .preferences
+            .profiles()
+            .find(|profile| profile.id == id)
+        {
+            status.zones = crate::lighting::preview_colours(&profile, &status.zones);
+        }
+        status.active_profile = Some(id);
+        status
+    }
+
+    pub fn new(documents: PathBuf, legacy: PathBuf) -> Arc<Self> {
+        let preset_folder = documents.join("KimDog Controller").join("Presets");
+        let mut presets = crate::presets::Store::open(preset_folder.join("settings.ini"), &legacy);
+
+        let sources = crate::migration::Sources::discover();
+        crate::migration::import_wheel_presets(&sources, &mut presets);
+        let input = crate::input::Store::open(
+            documents.join("KimDog Controller/input-mapping.ini"),
+            sources.input.as_deref(),
+        );
+        let stalks = crate::stalks::Store::open(
+            documents.join("KimDog Controller/indicator-stalks.ini"),
+            sources.input.as_deref(),
+        );
+        let rgb = crate::rgb::Store::open(&preset_folder, &sources);
+
+        Arc::new(Self {
+            info: AppInfo {
+                name: "KimDog Controller".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
+                stage: "Early Access".into(),
+                platform: if cfg!(target_os = "windows") {
+                    "Windows"
+                } else if cfg!(target_os = "linux") {
+                    "Linux"
+                } else {
+                    std::env::consts::OS
+                }
+                .into(),
+            },
+            devices: RwLock::new(devices::scan_devices()),
+            lighting: RwLock::new(LightingStatus::default_status()),
+            presets: RwLock::new(presets),
+            preset_folder,
+            documents,
+            wheelbase_status: RwLock::new(crate::wheelbase_apply::Status::default()),
+            telemetry: RwLock::new(TelemetryStatus::default_status()),
+            input: RwLock::new(input),
+            stalks: RwLock::new(stalks),
+            input_learning: RwLock::new(None),
+            rgb: RwLock::new(rgb),
+            serial_gate: parking_lot::Mutex::new(()),
+            rgb_stop: std::sync::atomic::AtomicBool::new(false),
+            rgb_restored: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+}

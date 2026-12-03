@@ -1,0 +1,445 @@
+use super::Settings;
+use crate::telemetry::TelemetryStatus;
+use std::f64::consts::{PI, TAU};
+
+pub type Pixel = [u8; 3];
+const OFF: Pixel = [0; 3];
+
+fn colour(value: &str) -> Pixel {
+    let (r, g, b) = crate::lighting::parse_colour(value).unwrap_or_default();
+    [r, g, b]
+}
+fn scale(color: Pixel, amount: f64) -> Pixel {
+    color.map(|component| (f64::from(component) * amount).clamp(0., 255.) as u8)
+}
+fn mix(a: Pixel, b: Pixel, t: f64) -> Pixel {
+    std::array::from_fn(|i| {
+        (f64::from(a[i]) * (1. - t) + f64::from(b[i]) * t).clamp(0., 255.) as u8
+    })
+}
+fn hue(value: f64) -> Pixel {
+    let h = value.rem_euclid(360.) / 60.;
+    let x = ((1. - (h % 2. - 1.).abs()) * 255.) as u8;
+    match h as u8 {
+        0 => [255, x, 0],
+        1 => [x, 255, 0],
+        2 => [0, 255, x],
+        3 => [0, x, 255],
+        4 => [x, 0, 255],
+        _ => [255, 0, x],
+    }
+}
+fn noise(index: usize, tick: u32) -> f64 {
+    let n = (index as u32)
+        .wrapping_mul(374761393)
+        .wrapping_add(tick.wrapping_mul(668265263));
+    let n = (n ^ (n >> 13)).wrapping_mul(1274126177);
+    f64::from(n ^ (n >> 16)) / f64::from(u32::MAX)
+}
+
+pub fn sequence(text: &str) -> Result<Vec<(Pixel, u32)>, String> {
+    if text.len() > 8192 {
+        return Err("The startup sequence is too long.".into());
+    }
+    let steps: Option<Vec<_>> = text
+        .split(';')
+        .filter(|s| !s.trim().is_empty())
+        .map(|step| {
+            let (hex, duration) = step.split_once('@')?;
+            crate::lighting::parse_colour(hex.trim())?;
+            let duration = duration.trim().parse::<u32>().ok()?;
+            (20..=10000)
+                .contains(&duration)
+                .then(|| (colour(hex.trim()), duration))
+        })
+        .collect();
+    steps
+        .filter(|steps| {
+            !steps.is_empty() && steps.iter().map(|(_, duration)| duration).sum::<u32>() <= 60000
+        })
+        .ok_or_else(|| {
+            "Use #RRGGBB@milliseconds steps separated by semicolons (up to 60 seconds).".into()
+        })
+}
+
+pub fn startup_duration(settings: &Settings) -> f64 {
+    (match settings.startup.as_str() {
+        "No Animation" => 0.,
+        "Custom Startup Sequence" => sequence(&settings.startup_sequence)
+            .unwrap_or_default()
+            .iter()
+            .map(|(_, ms)| f64::from(*ms) / 1000.)
+            .sum(),
+        "Classic Boot" => 2.5,
+        "Gentle RGB startup" => 3.9,
+        _ => 2.,
+    }) / settings.startup_speed
+}
+
+fn boot(settings: &Settings, seconds: f64, count: usize) -> Vec<Pixel> {
+    let t = seconds * settings.startup_speed;
+    let a = colour(&settings.startup_primary);
+    let b = colour(&settings.startup_secondary);
+    let n = ((t / 2.) * count as f64) as usize;
+    let endpoint = count.saturating_sub(1);
+    let scan = (t * endpoint as f64) as usize;
+    let scan = if scan > endpoint {
+        2 * endpoint - scan.min(2 * endpoint)
+    } else {
+        scan
+    };
+    let custom = if settings.startup == "Custom Startup Sequence" {
+        let mut at = (t * 1000.) as u32;
+        sequence(&settings.startup_sequence)
+            .unwrap_or_default()
+            .into_iter()
+            .find_map(|(pixel, ms)| {
+                if at < ms {
+                    Some(pixel)
+                } else {
+                    at -= ms;
+                    None
+                }
+            })
+            .unwrap_or(OFF)
+    } else {
+        OFF
+    };
+    (0..count)
+        .map(|i| {
+            let pixel = match settings.startup.as_str() {
+                "Gentle RGB startup" => {
+                    if t >= 3.4 {
+                        [0, 160, 0]
+                    } else {
+                        scale(a, (PI * t / 3.4).sin())
+                    }
+                }
+                "Classic Boot" if t >= 2.15 => {
+                    if t < 2.4 {
+                        [0, 190, 0]
+                    } else {
+                        OFF
+                    }
+                }
+                "Classic Boot" => {
+                    let step = (t / 2.15 * 4. * count as f64) as usize;
+                    let position = step % count;
+                    let target = if step / count % 2 == 0 {
+                        endpoint - position
+                    } else {
+                        position
+                    };
+                    if i == target {
+                        [204, 0, 204]
+                    } else {
+                        OFF
+                    }
+                }
+                "Rainbow Sweep" if i <= n => hue(i as f64 * 360. / count as f64),
+                "Purple Sweep" if i == n => a,
+                "Sequential LED Fill" if i <= n => a,
+                "Dual-Sided Fill" if i.min(endpoint - i) <= n / 2 => {
+                    if i < count / 2 {
+                        a
+                    } else {
+                        b
+                    }
+                }
+                "Outside-In Animation" if i.min(endpoint - i) <= n / 2 => a,
+                "Centre-Out Animation"
+                    if (i as f64 - endpoint as f64 / 2.).abs() <= n as f64 / 2. + 0.5 =>
+                {
+                    a
+                }
+                "Knight Rider Boot" if i == scan => a,
+                "Colour Wave" => mix(a, b, (1. + (t * 6. - i as f64 * 0.6).sin()) / 2.),
+                "Custom Startup Sequence" => custom,
+                _ => OFF,
+            };
+            scale(pixel, f64::from(settings.startup_brightness) / 100.)
+        })
+        .collect()
+}
+
+fn standby(settings: &Settings, seconds: f64, count: usize) -> Vec<Pixel> {
+    let mut t = seconds * settings.speed;
+    if !settings.repeat {
+        t = t.min(3.999);
+    }
+    let a = colour(&settings.primary);
+    let b = colour(&settings.secondary);
+    let position = (t * 4.) % count as f64;
+    let end = count.saturating_sub(1) as f64;
+    let scan = if end > 0. {
+        end - ((t * 5.) % (end * 2.) - end).abs()
+    } else {
+        0.
+    };
+    if settings.effect == "Static" && settings.palette_in_standby {
+        return (0..count)
+            .map(|i| {
+                let index = if settings.reverse { count - 1 - i } else { i };
+                let pixel = settings
+                    .wheel_palette
+                    .get(index * 10 / count)
+                    .map_or(a, |value| colour(value));
+                scale(pixel, f64::from(settings.brightness) / 100.)
+            })
+            .collect();
+    }
+    (0..count)
+        .map(|i| {
+            let index = if settings.reverse { count - 1 - i } else { i };
+            let j = index as f64;
+            let wave = (1. + (t * TAU - j * 0.65).sin()) / 2.;
+            let distance = (j - position).rem_euclid(count as f64);
+            let trail = settings.trail as f64;
+            let c = match settings.effect.as_str() {
+                "Static" => a,
+                "Rainbow Wave" => hue(j * 360. / count as f64 - t * 90.),
+                "Rainbow Cycle" => hue(t * 90.),
+                "Breathing" => scale(a, 0.05 + 0.95 * (1. + (t * PI).sin()) / 2.),
+                "Colour Pulse" => scale(a, ((1. + (t * TAU).sin()) / 2.).powi(4)),
+                "Knight Rider" => scale(a, (1. - (j - scan).abs()).max(0.)),
+                "Comet" | "Meteor" => scale(
+                    a,
+                    (1. - distance / trail)
+                        .max(0.)
+                        .powi(if settings.effect == "Meteor" { 1 } else { 2 }),
+                ),
+                "Colour Chase" if index == position as usize => a,
+                "Dual Chase" if index == scan as usize || index == end as usize - scan as usize => {
+                    a
+                }
+                "Alternating" => {
+                    if (index < count / 2) == ((t * 3.) as u64 % 2 == 0) {
+                        a
+                    } else {
+                        b
+                    }
+                }
+                "Colour Wipe" => {
+                    if index <= position as usize {
+                        a
+                    } else {
+                        b
+                    }
+                }
+                "Sparkle" if noise(index, (t * 10.) as u32) > 0.75 => a,
+                "Twinkle" => scale(
+                    a,
+                    ((1. + (t * (1. + noise(index, 0) * 3.) + j * 2.).sin()) / 2.).powi(6),
+                ),
+                "Police Lights" => {
+                    if (index < count / 2) == ((t * 5.) as u64 % 2 == 0) {
+                        [255, 0, 0]
+                    } else {
+                        [0, 0, 255]
+                    }
+                }
+                "Fire Effect" | "Candlelight" => scale(
+                    mix([255, 0, 0], [255, 160, 0], noise(index, (t * 14.) as u32)),
+                    0.3 + 0.7 * noise(index + 10, (t * 14.) as u32),
+                ),
+                "Ocean Wave" => mix([0, 20, 180], [0, 255, 255], wave),
+                "Purple Wave" => mix([40, 0, 100], [220, 30, 255], wave),
+                "Aurora" => mix([0, 216, 166], [115, 28, 245], wave),
+                "Sunset" => mix([255, 46, 12], [192, 24, 110], wave),
+                "Custom Gradient" | "Colour drift" | "Alternating fade" => mix(a, b, wave),
+                _ => OFF,
+            };
+            let c = if matches!(settings.effect.as_str(), "Static" | "LED Off") {
+                c
+            } else {
+                mix(a, c, settings.intensity)
+            };
+            scale(c, f64::from(settings.brightness) / 100.)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Startup,
+    WaitingForTelemetry,
+    Telemetry,
+    Standby,
+}
+
+pub fn mode(
+    settings: &Settings,
+    boot_time: Option<f64>,
+    telemetry: Option<&TelemetryStatus>,
+) -> Mode {
+    if settings.telemetry {
+        if let Some(sample) = telemetry {
+            if sample.connected {
+                return Mode::Telemetry;
+            }
+            if sample
+                .active_game
+                .as_deref()
+                .is_some_and(crate::telemetry::supports_game)
+            {
+                return Mode::WaitingForTelemetry;
+            }
+        }
+    }
+    if boot_time.is_some_and(|time| time < startup_duration(settings)) {
+        Mode::Startup
+    } else {
+        Mode::Standby
+    }
+}
+
+pub fn redline_rpm(settings: &Settings, sample: &TelemetryStatus) -> u32 {
+    let maximum = sample
+        .max_rpm
+        .filter(|rpm| *rpm > 0)
+        .unwrap_or(settings.max_rpm);
+    (maximum * u32::from(settings.redline_percent)).div_ceil(100)
+}
+
+pub fn render(
+    settings: &Settings,
+    elapsed: f64,
+    boot_time: Option<f64>,
+    telemetry: Option<&TelemetryStatus>,
+    count: usize,
+) -> Vec<Pixel> {
+    let count = count.clamp(1, 32);
+    match mode(settings, boot_time, telemetry) {
+        Mode::Startup => return boot(settings, boot_time.unwrap_or(0.), count),
+        Mode::Standby => return standby(settings, elapsed, count),
+        Mode::WaitingForTelemetry => return vec![OFF; count],
+        Mode::Telemetry => {}
+    }
+    let sample = telemetry.expect("telemetry mode requires a sample");
+    let brightness = f64::from(settings.brightness) / 100.;
+    let rpm = sample.rpm.unwrap_or(0);
+    let (left_active, right_active) = sample.turns.unwrap_or((sample.left, sample.right));
+    let signal = scale(
+        colour(&settings.indicator_colour),
+        f64::from(settings.indicator_brightness) / 100. * brightness,
+    );
+    let signalling =
+        |index| (index <= (count - 1) / 2 && sample.left) || (index >= count / 2 && sample.right);
+    if settings.indicators && settings.indicator_priority && (left_active || right_active) {
+        return (0..count)
+            .map(|index| if signalling(index) { signal } else { OFF })
+            .collect();
+    }
+    if settings.redline_flash && sample.rpm.is_some() && rpm >= redline_rpm(settings, sample) {
+        let flash = if elapsed.rem_euclid(0.36) < 0.18 {
+            scale(colour(&settings.redline_colour), brightness)
+        } else {
+            OFF
+        };
+        return vec![flash; count];
+    }
+
+    let max = sample
+        .max_rpm
+        .unwrap_or(settings.max_rpm)
+        .max(settings.idle_rpm + 1);
+    let fraction =
+        f64::from(rpm.saturating_sub(settings.idle_rpm)) / f64::from(max - settings.idle_rpm);
+    let n = (fraction.clamp(0., 1.) * count as f64).ceil() as usize;
+    (0..count)
+        .map(|i| {
+            let j = if settings.reverse { count - 1 - i } else { i };
+            if settings.indicators && signalling(i) {
+                return signal;
+            }
+            let led = if j < n {
+                if settings.palette_in_telemetry {
+                    settings
+                        .wheel_palette
+                        .get(j * 10 / count)
+                        .map_or(OFF, |value| colour(value))
+                } else {
+                    hue(120. * (1. - j as f64 / count as f64))
+                }
+            } else {
+                OFF
+            };
+            scale(led, brightness)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn startup_and_standby_share_a_renderer_across_output_sizes() {
+        let settings = Settings::default();
+        assert_eq!(render(&settings, 0., Some(0.), None, 10)[9], [153, 0, 153]);
+        assert_eq!(
+            render(&settings, 0., Some(2.2), None, 2),
+            vec![[0, 142, 0]; 2]
+        );
+        assert_eq!(
+            render(&settings, 10., None, None, 2),
+            vec![[153, 0, 153]; 2]
+        );
+    }
+    #[test]
+    fn active_game_preempts_boot_and_idle_rpm_stays_out_of_standby() {
+        let settings = Settings::default();
+        let mut sample = TelemetryStatus::default_status();
+        sample.active_game = Some("Assetto Corsa".into());
+        assert_eq!(
+            mode(&settings, Some(0.), Some(&sample)),
+            Mode::WaitingForTelemetry
+        );
+        assert_eq!(
+            render(&settings, 0., Some(0.), Some(&sample), 10),
+            vec![OFF; 10]
+        );
+        sample.connected = true;
+        sample.rpm = Some(settings.idle_rpm);
+        assert_eq!(mode(&settings, Some(0.), Some(&sample)), Mode::Telemetry);
+        assert_eq!(
+            render(&settings, 0., Some(0.), Some(&sample), 10),
+            vec![OFF; 10]
+        );
+        sample.connected = false;
+        sample.active_game = None;
+        assert_eq!(mode(&settings, None, Some(&sample)), Mode::Standby);
+    }
+
+    #[test]
+    fn flashes_red_at_ninety_percent_of_live_max_rpm() {
+        let mut settings = Settings::default();
+        let mut sample = TelemetryStatus::default_status();
+        sample.connected = true;
+        sample.max_rpm = Some(2200);
+        sample.rpm = Some(1979);
+        assert_eq!(redline_rpm(&settings, &sample), 1980);
+        assert_ne!(
+            render(&settings, 0., None, Some(&sample), 10),
+            vec![[191, 0, 0]; 10]
+        );
+        sample.rpm = Some(1980);
+        assert_eq!(
+            render(&settings, 0., None, Some(&sample), 10),
+            vec![[191, 0, 0]; 10]
+        );
+        assert_eq!(
+            render(&settings, 0.20, None, Some(&sample), 10),
+            vec![OFF; 10]
+        );
+        settings.redline_percent = 95;
+        assert_eq!(redline_rpm(&settings, &sample), 2090);
+        sample.max_rpm = None;
+        assert_eq!(redline_rpm(&settings, &sample), 7600);
+        settings.redline_flash = false;
+        sample.rpm = Some(8000);
+        assert_ne!(
+            render(&settings, 0., None, Some(&sample), 10),
+            vec![[191, 0, 0]; 10]
+        );
+    }
+}

@@ -1,0 +1,568 @@
+use crate::lighting::{self, LightingProfile};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+    Wheelbase,
+    #[default]
+    SteeringWheel,
+    Pedals,
+    Lighting,
+    Meter,
+    FarmingControlPanel,
+    VibrationModule,
+}
+
+impl Category {
+    pub const ALL: [Self; 7] = [
+        Self::Wheelbase,
+        Self::SteeringWheel,
+        Self::Pedals,
+        Self::Lighting,
+        Self::Meter,
+        Self::FarmingControlPanel,
+        Self::VibrationModule,
+    ];
+
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Wheelbase => "Wheel Base",
+            Self::SteeringWheel => "Steering Wheel",
+            Self::Pedals => "Pedals",
+            Self::Lighting => "Lighting",
+            Self::Meter => "Meter",
+            Self::FarmingControlPanel => "Farming Control Panel",
+            Self::VibrationModule => "Vibration Module",
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub manual_profile: String,
+    pub follow_game: bool,
+    pub assignments: BTreeMap<String, String>,
+    pub custom_profiles: Vec<LightingProfile>,
+    pub hidden_imports: std::collections::BTreeSet<String>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            manual_profile: "default".into(),
+            follow_game: false,
+            assignments: BTreeMap::new(),
+            custom_profiles: Vec::new(),
+            hidden_imports: Default::default(),
+        }
+    }
+}
+
+impl Preferences {
+    pub fn profiles(&self) -> impl Iterator<Item = LightingProfile> + '_ {
+        lighting::default_profiles()
+            .into_iter()
+            .chain(self.custom_profiles.iter().cloned())
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        matches!(id, "default" | "race" | "night" | "off")
+            || self.custom_profiles.iter().any(|profile| profile.id == id)
+    }
+
+    pub fn is_available(&self, id: &str, devices: &[crate::devices::DeviceSummary]) -> bool {
+        matches!(id, "default" | "race" | "night" | "off")
+            || self.custom_profiles.iter().any(|profile| {
+                profile.id == id && crate::preset_compatibility::matches(profile, devices)
+            })
+    }
+
+    pub fn effective_profile(
+        &self,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+    ) -> String {
+        if self.follow_game {
+            for game in running_games {
+                if let Some(id) = self.assignments.get(game) {
+                    if self.is_available(id, devices) {
+                        return id.clone();
+                    }
+                }
+            }
+        }
+        if self.is_available(&self.manual_profile, devices) {
+            self.manual_profile.clone()
+        } else {
+            "default".into()
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = std::collections::HashSet::new();
+        let mut names = std::collections::HashSet::new();
+        for profile in lighting::default_profiles()
+            .iter()
+            .chain(&self.custom_profiles)
+        {
+            if !ids.insert(profile.id.clone()) {
+                return Err("Duplicate preset ID.".into());
+            }
+            if profile.name.trim().is_empty() || profile.name.chars().count() > 128 {
+                return Err("Enter a preset name between 1 and 128 characters.".into());
+            }
+            if !names.insert(profile.name.trim().to_lowercase()) {
+                return Err("A preset with that name already exists.".into());
+            }
+            if profile.brightness > 100 || lighting::parse_colour(&profile.colour).is_none() {
+                return Err("Enter a brightness from 0 to 100 and a valid RGB colour.".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn decode(bytes: &[u8]) -> Result<Preferences, String> {
+    let ini = ini::Ini::load_from_str_opt(
+        std::str::from_utf8(bytes).map_err(|error| error.to_string())?,
+        ini::ParseOption {
+            enabled_quote: false,
+            ..Default::default()
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let mut prefs = Preferences::default();
+    if let Some(general) = ini.section(Some("General")) {
+        if let Some(profile) = general.get("manual_profile") {
+            prefs.manual_profile = profile.to_owned();
+        }
+        if let Some(follow) = general.get("follow_game") {
+            prefs.follow_game = follow.parse::<bool>().map_err(|error| error.to_string())?;
+        }
+        if let Some(hidden) = general.get("hidden_imports") {
+            prefs.hidden_imports =
+                serde_json::from_str(hidden).map_err(|error| error.to_string())?;
+        }
+        if let Some(assignments) = general.get("game_defaults") {
+            prefs.assignments =
+                serde_json::from_str(assignments).map_err(|error| error.to_string())?;
+        }
+    }
+    for (section, properties) in ini.iter() {
+        if let Some(id) = section.and_then(|section| section.strip_prefix("Preset:")) {
+            let mut values = serde_json::Map::new();
+            values.insert("id".into(), id.into());
+            for (key, value) in properties.iter() {
+                values.insert(
+                    key.into(),
+                    serde_json::from_str(value).map_err(|error| error.to_string())?,
+                );
+            }
+            prefs
+                .custom_profiles
+                .push(serde_json::from_value(values.into()).map_err(|error| error.to_string())?);
+        }
+    }
+    prefs.validate()?;
+    Ok(prefs)
+}
+
+fn ini_bytes(ini: &ini::Ini) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    ini.write_to(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
+fn encode_settings(prefs: &Preferences) -> Result<Vec<u8>, String> {
+    let mut ini = ini::Ini::new();
+    ini.with_section(Some("General"))
+        .set("manual_profile", &prefs.manual_profile)
+        .set("follow_game", prefs.follow_game.to_string())
+        .set(
+            "hidden_imports",
+            serde_json::to_string(&prefs.hidden_imports).map_err(|error| error.to_string())?,
+        )
+        .set(
+            "game_defaults",
+            serde_json::to_string(&prefs.assignments).map_err(|error| error.to_string())?,
+        );
+    ini_bytes(&ini)
+}
+
+fn encode_profile(profile: &LightingProfile) -> Result<Vec<u8>, String> {
+    let mut ini = ini::Ini::new();
+    let value = serde_json::to_value(profile).map_err(|error| error.to_string())?;
+    let mut section = ini.with_section(Some(format!("Preset:{}", profile.id)));
+    if let Some(values) = value.as_object() {
+        for (key, value) in values {
+            if key != "id" {
+                section.set(key, value.to_string());
+            }
+        }
+    }
+    ini_bytes(&ini)
+}
+
+pub(crate) fn atomic_save(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result
+}
+
+pub struct Store {
+    pub preferences: Preferences,
+    pub running_games: Vec<String>,
+    path: PathBuf,
+    load_error: Option<String>,
+}
+
+impl Store {
+    pub fn open(path: PathBuf, legacy: &Path) -> Self {
+        let mut store = Self {
+            preferences: Preferences::default(),
+            running_games: Vec::new(),
+            path,
+            load_error: None,
+        };
+        match std::fs::read(&store.path) {
+            Ok(bytes) => {
+                let loaded = decode(&bytes);
+                match loaded {
+                    Ok(prefs) => store.preferences = prefs,
+                    Err(error) => {
+                        store.load_error = Some(format!("Could not read saved presets: {error}"))
+                    }
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if let Ok(id) = std::fs::read_to_string(legacy) {
+                    store.preferences.manual_profile = id.trim().to_owned();
+                }
+            }
+            Err(error) => store.load_error = Some(format!("Could not open saved presets: {error}")),
+        }
+        if let Err(error) = store.load_profiles() {
+            store.load_error = Some(error);
+        }
+        store
+    }
+
+    fn load_profiles(&mut self) -> Result<(), String> {
+        let Some(folder) = self.path.parent() else {
+            return Ok(());
+        };
+        let mut paths = Vec::new();
+        for directory in std::iter::once(folder.to_path_buf())
+            .chain(Category::ALL.map(|category| folder.join(category.folder())))
+        {
+            let entries = match std::fs::read_dir(&directory) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(format!("Could not open {}: {error}", directory.display()))
+                }
+            };
+            for entry in entries {
+                let entry = entry.map_err(|error| error.to_string())?;
+                if entry
+                    .file_type()
+                    .map_err(|error| error.to_string())?
+                    .is_file()
+                {
+                    paths.push(entry.path());
+                }
+            }
+        }
+        let mut current = self.preferences.clone();
+        for path in paths {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let Some(id) = name
+                .strip_prefix("preset-")
+                .and_then(|name| name.strip_suffix(".ini"))
+            else {
+                continue;
+            };
+            let data = std::fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
+            let mut data = decode(&data).map_err(|error| format!("{name}: {error}"))?;
+            if data.custom_profiles.len() != 1 || data.custom_profiles[0].id != id {
+                return Err(format!("Preset ID does not match {name}."));
+            }
+            current.custom_profiles.append(&mut data.custom_profiles);
+        }
+        current.validate()?;
+        current
+            .custom_profiles
+            .sort_by_key(|profile| profile.name.to_lowercase());
+        self.preferences = current;
+        Ok(())
+    }
+
+    fn profile_path(&self, profile: &LightingProfile) -> PathBuf {
+        let filename = format!("preset-{}.ini", profile.id);
+        let root = self.path.with_file_name(&filename);
+        let folder = root.parent().expect("preset settings has a parent");
+        if let Some(existing) = std::iter::once(root.clone())
+            .chain(Category::ALL.map(|category| folder.join(category.folder()).join(&filename)))
+            .find(|path| path.is_file())
+        {
+            existing
+        } else {
+            folder.join(profile.category.folder()).join(filename)
+        }
+    }
+
+    pub fn add_automatic_import(&mut self, mut profile: LightingProfile) -> Result<bool, String> {
+        if let Some(error) = self.error() {
+            return Err(error);
+        }
+        if self.preferences.contains(&profile.id)
+            || self.preferences.hidden_imports.contains(&profile.id)
+        {
+            return Ok(false);
+        }
+
+        let names: std::collections::HashSet<_> = lighting::default_profiles()
+            .iter()
+            .chain(&self.preferences.custom_profiles)
+            .map(|profile| profile.name.trim().to_lowercase())
+            .collect();
+        if names.contains(&profile.name.to_lowercase()) {
+            let original = profile.name.clone();
+            for suffix in 2.. {
+                let marker = format!(" ({suffix})");
+                profile.name = original
+                    .chars()
+                    .take(128 - marker.len())
+                    .collect::<String>()
+                    + &marker;
+                if !names.contains(&profile.name.to_lowercase()) {
+                    break;
+                }
+            }
+        }
+        let path = self.profile_path(&profile);
+        if path.exists() {
+            return Ok(false);
+        }
+        atomic_save(&path, &encode_profile(&profile)?)
+            .map_err(|error| format!("Could not create {}: {error}", path.display()))?;
+        self.preferences.custom_profiles.push(profile);
+        Ok(true)
+    }
+
+    pub fn error(&self) -> Option<String> {
+        self.load_error.clone()
+    }
+
+    pub fn change(
+        &mut self,
+        edit: impl FnOnce(&mut Preferences) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if let Some(error) = self.error() {
+            return Err(error);
+        }
+
+        let mut next = self.preferences.clone();
+        edit(&mut next)?;
+        next.validate()?;
+        let settings = encode_settings(&next)?;
+        let old_settings = encode_settings(&self.preferences)?;
+        let previous: std::collections::HashMap<_, _> = self
+            .preferences
+            .custom_profiles
+            .iter()
+            .map(|profile| (profile.id.as_str(), profile))
+            .collect();
+        for profile in &next.custom_profiles {
+            let old = previous.get(profile.id.as_str()).copied();
+            if old == Some(profile) {
+                continue;
+            }
+            let bytes = encode_profile(profile)?;
+            let old = old.map(encode_profile).transpose()?;
+
+            let path = self.profile_path(profile);
+            atomic_save(&path, &bytes)
+                .map_err(|error| format!("Could not save preset: {error}"))?;
+            if let Err(error) = atomic_save(&self.path, &settings) {
+                let rollback = match old {
+                    Some(bytes) => atomic_save(&path, &bytes),
+                    None => std::fs::remove_file(&path),
+                };
+                return Err(match rollback {
+                    Ok(()) => format!("Could not save preset settings: {error}"),
+                    Err(rollback) => format!("Could not save preset settings: {error}. Could not restore the preset file: {rollback}"),
+                });
+            }
+            self.preferences = next;
+            return Ok(());
+        }
+
+        atomic_save(&self.path, &settings)
+            .map_err(|error| format!("Could not save preset settings: {error}"))?;
+        if let Some(removed) = self.preferences.custom_profiles.iter().find(|old| {
+            !next
+                .custom_profiles
+                .iter()
+                .any(|profile| profile.id == old.id)
+        }) {
+            let path = self.profile_path(removed);
+            if let Err(error) = std::fs::remove_file(path) {
+                if error.kind() != io::ErrorKind::NotFound {
+                    return match atomic_save(&self.path, &old_settings) {
+                        Ok(()) => Err(format!("Could not delete preset: {error}")),
+                        Err(rollback) => Err(format!("Could not delete preset: {error}. Could not restore preset settings: {rollback}")),
+                    };
+                }
+            }
+        }
+        self.preferences = next;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wheel() -> crate::devices::DeviceSummary {
+        crate::devices::DeviceSummary {
+            id: "wheel".into(),
+            name: "CS".into(),
+            model: "CS".into(),
+            manufacturer: "MOZA".into(),
+            kind: crate::devices::DeviceKind::Wheel,
+            connected: true,
+            firmware: None,
+            port: None,
+        }
+    }
+
+    #[test]
+    fn follow_game_restores_manual_selection() {
+        let mut prefs = Preferences {
+            manual_profile: "night".into(),
+            follow_game: true,
+            ..Preferences::default()
+        };
+        prefs
+            .assignments
+            .insert("Assetto Corsa(CM)".into(), "race".into());
+        assert_eq!(
+            prefs.effective_profile(
+                &["Unassigned".into(), "Assetto Corsa(CM)".into()],
+                &[wheel()]
+            ),
+            "race"
+        );
+        assert_eq!(prefs.effective_profile(&[], &[wheel()]), "night");
+        prefs.follow_game = false;
+        assert_eq!(
+            prefs.effective_profile(&["Assetto Corsa(CM)".into()], &[wheel()]),
+            "night"
+        );
+    }
+
+    #[test]
+    fn saves_presets_and_assignments_across_restarts() {
+        let folder = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = folder.join("settings.ini");
+        let legacy = folder.join("active-lighting-profile");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&legacy, "night").unwrap();
+        let mut store = Store::open(path.clone(), &legacy);
+        assert_eq!(store.preferences.manual_profile, "night");
+        let mut custom = lighting::default_profiles().remove(0);
+        custom.id = "custom".into();
+        custom.name = "Truck rig".into();
+        custom.description = "First line\nC:\\Games #2; \"Rig\"".into();
+        store
+            .change(|prefs| {
+                prefs.custom_profiles.push(custom);
+                prefs
+                    .assignments
+                    .insert("American Truck Simulator".into(), "custom".into());
+                prefs.follow_game = true;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .change(|prefs| {
+                prefs.manual_profile = "off".into();
+                Ok(())
+            })
+            .unwrap();
+        let reopened = Store::open(path, &legacy);
+        assert_eq!(
+            reopened
+                .preferences
+                .effective_profile(&["American Truck Simulator".into()], &[wheel()]),
+            "custom"
+        );
+        assert_eq!(
+            reopened.preferences.effective_profile(&[], &[wheel()]),
+            "off"
+        );
+        assert!(folder
+            .join("Steering Wheel")
+            .join("preset-custom.ini")
+            .is_file());
+        assert_eq!(
+            reopened.preferences.custom_profiles[0].description,
+            "First line\nC:\\Games #2; \"Rig\""
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn stores_ambient_and_wheelbase_in_their_own_folders() {
+        let folder = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let settings = folder.join("settings.ini");
+        let legacy = folder.join("legacy");
+        let mut store = Store::open(settings.clone(), &legacy);
+        for (category, id, name) in [
+            (Category::Lighting, "ambient", "Ambient rig"),
+            (Category::Wheelbase, "base", "Wheel base rig"),
+        ] {
+            let mut profile = lighting::default_profiles().remove(0);
+            profile.id = id.into();
+            profile.name = name.into();
+            profile.category = category;
+            store
+                .change(|prefs| {
+                    prefs.custom_profiles.push(profile);
+                    Ok(())
+                })
+                .unwrap();
+            assert!(folder
+                .join(category.folder())
+                .join(format!("preset-{id}.ini"))
+                .is_file());
+        }
+        let reopened = Store::open(settings, &legacy);
+        assert_eq!(reopened.preferences.custom_profiles.len(), 2);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}

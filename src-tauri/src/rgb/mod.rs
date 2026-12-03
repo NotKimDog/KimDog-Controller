@@ -1,0 +1,413 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+#[cfg(windows)]
+mod bluetooth;
+pub mod effects;
+mod output;
+
+pub const EFFECTS: &[&str] = &[
+    "Static",
+    "Rainbow Wave",
+    "Rainbow Cycle",
+    "Breathing",
+    "Colour Pulse",
+    "Knight Rider",
+    "Comet",
+    "Meteor",
+    "Colour Chase",
+    "Dual Chase",
+    "Alternating",
+    "Colour Wipe",
+    "Sparkle",
+    "Twinkle",
+    "Police Lights",
+    "Fire Effect",
+    "Ocean Wave",
+    "Purple Wave",
+    "Custom Gradient",
+    "LED Off",
+    "Candlelight",
+    "Aurora",
+    "Sunset",
+    "Colour drift",
+    "Alternating fade",
+];
+pub const STARTUP: &[&str] = &[
+    "Classic Boot",
+    "Gentle RGB startup",
+    "Rainbow Sweep",
+    "Purple Sweep",
+    "Sequential LED Fill",
+    "Dual-Sided Fill",
+    "Centre-Out Animation",
+    "Outside-In Animation",
+    "Knight Rider Boot",
+    "Colour Wave",
+    "Custom Startup Sequence",
+    "No Animation",
+];
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub enabled: bool,
+    pub effect: String,
+    pub primary: String,
+    pub secondary: String,
+    pub brightness: u8,
+    pub speed: f64,
+    pub intensity: f64,
+    pub trail: usize,
+    pub reverse: bool,
+    pub repeat: bool,
+    pub startup: String,
+    pub synchronize_startup: bool,
+    pub startup_primary: String,
+    pub startup_secondary: String,
+    pub startup_speed: f64,
+    pub startup_brightness: u8,
+    pub startup_sequence: String,
+    pub telemetry: bool,
+    pub max_rpm: u32,
+    pub redline_flash: bool,
+    pub redline_percent: u8,
+    pub idle_rpm: u32,
+    pub indicators: bool,
+    pub indicator_colour: String,
+    pub indicator_brightness: u8,
+    pub indicator_priority: bool,
+    pub redline_colour: String,
+    pub wheel_palette: Vec<String>,
+    pub palette_in_standby: bool,
+    pub palette_in_telemetry: bool,
+    pub devices: String,
+    pub auto_connect_lights: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            effect: "Static".into(),
+            primary: "#CC00CC".into(),
+            secondary: "#00DDFF".into(),
+            brightness: 75,
+            speed: 1.0,
+            intensity: 1.0,
+            trail: 4,
+            reverse: false,
+            repeat: true,
+            startup: "Classic Boot".into(),
+            synchronize_startup: true,
+            startup_primary: "#CC00CC".into(),
+            startup_secondary: "#00DDFF".into(),
+            startup_speed: 1.0,
+            startup_brightness: 75,
+            startup_sequence: "#CC00CC@300;#00DDFF@300;#FFFFFF@200".into(),
+            telemetry: true,
+            max_rpm: 8000,
+            redline_flash: true,
+            redline_percent: 90,
+            idle_rpm: 1000,
+            indicators: true,
+            indicator_colour: "#FF7D00".into(),
+            indicator_brightness: 100,
+            indicator_priority: true,
+            redline_colour: "#FF0000".into(),
+            wheel_palette: (0..10)
+                .map(|i| {
+                    match i {
+                        0..=3 => "#00FF00",
+                        4..=6 => "#FFDD00",
+                        _ => "#FF0000",
+                    }
+                    .to_owned()
+                })
+                .collect(),
+            palette_in_standby: false,
+            palette_in_telemetry: false,
+            devices: String::new(),
+            auto_connect_lights: true,
+        }
+    }
+}
+
+impl Settings {
+    pub fn validate(&self) -> Result<(), String> {
+        let colours = [
+            &self.primary,
+            &self.secondary,
+            &self.startup_primary,
+            &self.startup_secondary,
+            &self.indicator_colour,
+            &self.redline_colour,
+        ];
+        if !EFFECTS.contains(&self.effect.as_str())
+            || !STARTUP.contains(&self.startup.as_str())
+            || colours
+                .iter()
+                .any(|colour| crate::lighting::parse_colour(colour).is_none())
+            || !(0.1..=5.0).contains(&self.speed)
+            || !(0.1..=5.0).contains(&self.startup_speed)
+            || !(0.0..=1.0).contains(&self.intensity)
+            || !(1..=10).contains(&self.trail)
+            || self.brightness > 100
+            || self.startup_brightness > 100
+            || self.indicator_brightness > 100
+            || self.wheel_palette.len() != 10
+            || self
+                .wheel_palette
+                .iter()
+                .any(|colour| crate::lighting::parse_colour(colour).is_none())
+            || self.idle_rpm >= self.max_rpm
+            || self.max_rpm > 50000
+            || !(1..=100).contains(&self.redline_percent)
+            || self.devices.chars().count() > 4000
+        {
+            return Err("One or more lighting settings are outside their supported range.".into());
+        }
+        if self.startup == "Custom Startup Sequence" {
+            effects::sequence(&self.startup_sequence)?;
+        }
+        for device in self
+            .devices
+            .split([',', '\n'])
+            .map(str::trim)
+            .filter(|device| !device.is_empty())
+        {
+            if bluetooth_address(device).is_none() {
+                return Err("Enter Bluetooth addresses in the form AA:BB:CC:DD:EE:FF.".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn bluetooth_address(text: &str) -> Option<u64> {
+    let digits = text.replace([':', '-'], "");
+    (digits.len() == 12)
+        .then(|| u64::from_str_radix(&digits, 16).ok())
+        .flatten()
+}
+
+pub struct Channel {
+    path: PathBuf,
+    pub settings: Settings,
+    pub status: String,
+    pub started: Instant,
+    pub boot: Option<Instant>,
+    error: Option<String>,
+}
+
+impl Channel {
+    fn open(
+        path: PathBuf,
+        legacy: Option<&Path>,
+        application: Option<&Path>,
+        ambient: bool,
+    ) -> Self {
+        let mut settings = Settings::default();
+        let mut error = None;
+        match crate::migration::load_ini(&path, "RGB") {
+            Ok(Some(saved)) => settings = saved,
+            Ok(None) => {
+                if let Some(source) =
+                    legacy.and_then(|source| crate::migration::read_json(source).ok())
+                {
+                    let application =
+                        application.and_then(|source| crate::migration::read_json(source).ok());
+                    settings = migrate(&source, application.as_ref(), ambient);
+                    if let Err(reason) =
+                        crate::migration::save_ini(&path, "RGB", &settings, Some(&source))
+                    {
+                        error = Some(reason);
+                    }
+                }
+            }
+            Err(reason) => error = Some(reason),
+        }
+        if let Err(reason) = settings.validate() {
+            error = Some(reason);
+            settings.enabled = false;
+        }
+        let status = error
+            .clone()
+            .unwrap_or_else(|| "Waiting for hardware".into());
+        Self {
+            path,
+            settings,
+            status,
+            started: Instant::now(),
+            boot: None,
+            error,
+        }
+    }
+
+    pub fn save(&mut self, settings: Settings, replay: bool) -> Result<(), String> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
+        }
+        settings.validate()?;
+        crate::migration::save_ini(&self.path, "RGB", &settings, None)?;
+        self.started = Instant::now();
+        if replay {
+            self.boot = Some(self.started);
+        }
+        self.settings = settings;
+        Ok(())
+    }
+}
+
+pub struct Store {
+    pub wheel: Channel,
+    pub ambient: Channel,
+}
+
+impl Store {
+    pub fn open(presets: &Path, sources: &crate::migration::Sources) -> Self {
+        Self {
+            wheel: Channel::open(
+                presets.join("Steering Wheel").join("wheel-rgb.ini"),
+                sources.wheel.as_deref(),
+                sources.application.as_deref(),
+                false,
+            ),
+            ambient: Channel::open(
+                presets.join("Lighting").join("ambient-rgb.ini"),
+                sources.ambient.as_deref(),
+                None,
+                true,
+            ),
+        }
+    }
+    pub fn channel(&mut self, ambient: bool) -> &mut Channel {
+        if ambient {
+            &mut self.ambient
+        } else {
+            &mut self.wheel
+        }
+    }
+}
+
+pub fn migrate(raw: &Value, application: Option<&Value>, ambient: bool) -> Settings {
+    let mut out = Settings::default();
+    let text = |v: &Value, fallback: &str| v.as_str().unwrap_or(fallback).to_owned();
+    let bounded =
+        |v: &Value, default: f64, min: f64, max: f64| v.as_f64().unwrap_or(default).clamp(min, max);
+    let colour = |v: &Value, default: &str| {
+        v.as_str()
+            .filter(|hex| crate::lighting::parse_colour(hex).is_some())
+            .unwrap_or(default)
+            .to_owned()
+    };
+    let number = |v: &Value, default: u32| {
+        v.as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .or_else(|| v.as_str()?.parse().ok())
+            .unwrap_or(default)
+            .min(50000)
+    };
+    if ambient {
+        out.enabled = raw["Enabled"].as_bool().unwrap_or(false);
+        out.effect = match raw["Effect"].as_str() {
+            Some("Synchronized rainbow") => "Rainbow Cycle",
+            Some("Rainbow wave") => "Rainbow Wave",
+            Some("Pulse") => "Colour Pulse",
+            Some("Ocean") => "Ocean Wave",
+            Some(effect) if EFFECTS.contains(&effect) => effect,
+            _ => "Static",
+        }
+        .into();
+        out.primary = colour(&raw["Color"], &out.primary);
+        out.brightness = bounded(&raw["Brightness"], 75.0, 0., 100.) as u8;
+        out.speed = (bounded(&raw["Speed"], 45., 1., 100.) / 25.).clamp(0.1, 5.);
+        out.startup = if raw["BootAnimation"].as_bool().unwrap_or(false) {
+            "Gentle RGB startup"
+        } else {
+            "No Animation"
+        }
+        .into();
+        out.startup_brightness = bounded(&raw["BootBrightness"], 30., 0., 100.) as u8;
+        out.startup_speed =
+            (3400.0 / bounded(&raw["BootDurationMs"], 3400., 500., 10000.)).clamp(0.1, 5.);
+        out.synchronize_startup = raw["SynchronizeStartup"].as_bool().unwrap_or(true);
+        out.startup_primary = "#CC00CC".into();
+        out.telemetry = raw["TelemetryEnabled"].as_bool().unwrap_or(false);
+        let mut addresses = std::collections::BTreeMap::new();
+        for (id, device) in raw["Devices"].as_object().into_iter().flatten() {
+            if device["AutoConnect"].as_bool().unwrap_or(true)
+                && device["Enabled"].as_bool().unwrap_or(true)
+            {
+                if let Some(address) = bluetooth_address(id) {
+                    addresses.insert(address, id.clone());
+                }
+            }
+        }
+        out.devices = addresses.into_values().collect::<Vec<_>>().join(", ");
+    } else {
+        out.enabled = application
+            .and_then(|raw| raw["AutoConnect"].as_bool())
+            .unwrap_or(false);
+        let lighting = if raw["Lighting"].is_object() {
+            &raw["Lighting"]
+        } else {
+            raw
+        };
+        let effect = &lighting["Standby"];
+        let boot = &lighting["Startup"];
+        out.effect = text(&effect["Effect"], &out.effect);
+        if !EFFECTS.contains(&out.effect.as_str()) {
+            out.effect = "Static".into();
+        }
+        out.primary = colour(&effect["Primary"], &out.primary);
+        out.secondary = colour(&effect["Secondary"], &out.secondary);
+        out.brightness = (bounded(&effect["Brightness"], 1., 0., 1.) * 100.) as u8;
+        out.speed = bounded(&effect["Speed"], 1., 0.1, 5.);
+        out.intensity = bounded(&effect["Intensity"], 1., 0., 1.);
+        out.trail = bounded(&effect["Trail"], 4., 1., 10.) as usize;
+        out.reverse = effect["Reverse"].as_bool().unwrap_or(false);
+        out.repeat = effect["Loop"].as_bool().unwrap_or(true);
+        out.startup = if boot["Enabled"].as_bool().unwrap_or(false) {
+            text(&boot["Animation"], &out.startup)
+        } else {
+            "No Animation".into()
+        };
+        if !STARTUP.contains(&out.startup.as_str()) {
+            out.startup = "No Animation".into();
+        }
+        out.startup_primary = colour(&boot["Primary"], &out.startup_primary);
+        out.startup_secondary = colour(&boot["Secondary"], &out.startup_secondary);
+        out.startup_speed = bounded(&boot["Speed"], 1., 0.1, 5.);
+        out.startup_brightness = bounded(&raw["Brightness"], 100., 0., 100.) as u8;
+        out.startup_sequence = text(&boot["Sequence"], &out.startup_sequence);
+        out.telemetry = raw["Telemetry"]["EnableEngineRpmLeds"]
+            .as_bool()
+            .unwrap_or(true);
+        out.redline_flash = raw["Telemetry"]["LimiterFlash"].as_bool().unwrap_or(true);
+        out.indicators = raw["Telemetry"]["GameSyncedIndicators"]
+            .as_bool()
+            .unwrap_or(true);
+        out.indicator_colour = colour(
+            &raw["Telemetry"]["IndicatorColourHex"],
+            &out.indicator_colour,
+        );
+        out.indicator_brightness =
+            (bounded(&raw["Telemetry"]["IndicatorBrightness"], 100., 0., 100.)) as u8;
+        out.palette_in_telemetry = lighting["UsePerLedRpm"].as_bool().unwrap_or(false);
+        if let Some(values) = raw["Colours"].as_array().filter(|items| items.len() == 10) {
+            for (destination, value) in out.wheel_palette.iter_mut().zip(values) {
+                *destination = colour(value, destination);
+            }
+        }
+        out.max_rpm = number(&raw["MaxRpm"], out.max_rpm).max(500);
+        out.idle_rpm = number(&raw["IdleRpm"], out.idle_rpm).min(out.max_rpm - 1);
+    }
+    out
+}
+
+pub fn start(app: &std::sync::Arc<crate::state::AppState>) {
+    output::start(app);
+}

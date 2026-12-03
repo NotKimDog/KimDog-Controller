@@ -1,0 +1,866 @@
+use crate::devices::{self, DeviceSummary, LedState};
+use crate::lighting::{LightingProfile, LightingStatus};
+use crate::state::{AppInfo, AppState, NavItem};
+use crate::telemetry::TelemetryStatus;
+use std::sync::Arc;
+use tauri::State;
+
+#[tauri::command]
+pub fn get_app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
+    state.info.clone()
+}
+
+#[tauri::command]
+pub fn get_navigation() -> Vec<NavItem> {
+    vec![
+        NavItem {
+            id: "overview".into(),
+            label: "Overview".into(),
+            icon: "home".into(),
+            section: None,
+        },
+        NavItem {
+            id: "devices".into(),
+            label: "Device Manager".into(),
+            icon: "devices".into(),
+            section: None,
+        },
+        NavItem {
+            id: "wheelbase".into(),
+            label: "Wheelbase".into(),
+            icon: "wheelbase".into(),
+            section: None,
+        },
+        NavItem {
+            id: "mapping".into(),
+            label: "Button mapping".into(),
+            icon: "edit".into(),
+            section: None,
+        },
+        NavItem {
+            id: "stalks".into(),
+            label: "Indicator Stalks".into(),
+            icon: "stalks".into(),
+            section: None,
+        },
+        NavItem {
+            id: "profiles".into(),
+            label: "Profiles".into(),
+            icon: "library".into(),
+            section: None,
+        },
+        NavItem {
+            id: "led-studio".into(),
+            label: "Lighting Studio".into(),
+            icon: "light".into(),
+            section: Some("lighting".into()),
+        },
+        NavItem {
+            id: "ambient".into(),
+            label: "Ambient RGB".into(),
+            icon: "ambient".into(),
+            section: Some("lighting".into()),
+        },
+        NavItem {
+            id: "games".into(),
+            label: "Game integrations".into(),
+            icon: "games".into(),
+            section: Some("integrations".into()),
+        },
+        NavItem {
+            id: "community".into(),
+            label: "Community".into(),
+            icon: "people".into(),
+            section: Some("integrations".into()),
+        },
+        NavItem {
+            id: "settings".into(),
+            label: "Settings & Sync".into(),
+            icon: "settings".into(),
+            section: Some("footer".into()),
+        },
+    ]
+}
+
+#[tauri::command]
+pub fn list_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
+    state.devices.read().clone()
+}
+
+#[tauri::command]
+pub fn scan_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
+    let devices = devices::scan_devices();
+    *state.devices.write() = devices.clone();
+    devices
+}
+
+#[tauri::command]
+pub fn get_lighting_status(state: State<'_, Arc<AppState>>) -> LightingStatus {
+    state.lighting_status()
+}
+
+#[tauri::command]
+pub fn list_lighting_profiles(state: State<'_, Arc<AppState>>) -> Vec<ProfileView> {
+    let devices = state.devices.read();
+    profile_views(&state.presets.read().preferences, &devices)
+        .into_iter()
+        .filter(|profile| profile.category == crate::presets::Category::SteeringWheel)
+        .collect()
+}
+
+#[tauri::command]
+pub fn set_active_profile(
+    state: State<'_, Arc<AppState>>,
+    profile_id: String,
+) -> Result<LightingStatus, String> {
+    let devices = state.devices.read().clone();
+    state.presets.write().change(|preferences| {
+        if !preferences.is_available(&profile_id, &devices) {
+            return Err("This preset requires compatible connected hardware.".into());
+        }
+        preferences.manual_profile = profile_id;
+        Ok(())
+    })?;
+    Ok(state.lighting_status())
+}
+
+#[tauri::command]
+pub fn set_wheel_leds_active(state: State<'_, Arc<AppState>>, active: bool) -> LightingStatus {
+    let mut lighting = state.lighting.write();
+    lighting.wheel_leds_active = active;
+    lighting.clone()
+}
+
+#[tauri::command]
+pub fn preview_led_frame(leds: Vec<LedState>) -> Vec<u8> {
+    devices::build_led_frame(&leds)
+}
+
+#[tauri::command]
+pub fn preview_solid_colour(r: u8, g: u8, b: u8) -> Vec<u8> {
+    devices::solid_colour_frame(r, g, b)
+}
+
+#[tauri::command]
+pub fn get_telemetry_status(state: State<'_, Arc<AppState>>) -> TelemetryStatus {
+    state.telemetry.read().clone()
+}
+
+#[tauri::command]
+pub fn get_input(state: State<'_, Arc<AppState>>) -> crate::input::View {
+    state.input.read().view.clone()
+}
+#[tauri::command]
+pub fn save_input(
+    state: State<'_, Arc<AppState>>,
+    settings: crate::input::Settings,
+) -> Result<(), String> {
+    state.input.write().save(settings)
+}
+#[tauri::command]
+pub fn learn_input(state: State<'_, Arc<AppState>>, enabled: bool) {
+    *state.input_learning.write() = enabled.then(std::time::Instant::now);
+}
+#[derive(serde::Serialize)]
+pub struct RgbView {
+    settings: crate::rgb::Settings,
+    effects: &'static [&'static str],
+    startup: &'static [&'static str],
+    status: String,
+}
+#[tauri::command]
+pub fn get_rgb(state: State<'_, Arc<AppState>>, ambient: bool) -> RgbView {
+    let rgb = state.rgb.read();
+    let channel = if ambient { &rgb.ambient } else { &rgb.wheel };
+    RgbView {
+        settings: channel.settings.clone(),
+        effects: crate::rgb::EFFECTS,
+        startup: crate::rgb::STARTUP,
+        status: channel.status.clone(),
+    }
+}
+#[tauri::command]
+pub fn save_rgb(
+    state: State<'_, Arc<AppState>>,
+    ambient: bool,
+    settings: crate::rgb::Settings,
+    replay: bool,
+) -> Result<(), String> {
+    let synchronized = ambient && replay && settings.synchronize_startup;
+    let mut rgb = state.rgb.write();
+    rgb.channel(ambient).save(settings, replay)?;
+    if synchronized && rgb.wheel.settings.enabled {
+        let now = std::time::Instant::now();
+        rgb.wheel.boot = Some(now);
+        rgb.ambient.boot = Some(
+            now + std::time::Duration::from_secs_f64(crate::rgb::effects::startup_duration(
+                &rgb.wheel.settings,
+            )),
+        );
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn preview_rgb(
+    settings: crate::rgb::Settings,
+    seconds: f64,
+    boot: bool,
+    count: usize,
+    preview_rpm: Option<u32>,
+) -> Vec<[u8; 3]> {
+    let telemetry = preview_rpm.map(|rpm| {
+        let mut sample = crate::telemetry::TelemetryStatus::default_status();
+        sample.connected = true;
+        sample.rpm = Some(rpm.min(50_000));
+        sample.max_rpm = Some(settings.max_rpm);
+        sample
+    });
+    crate::rgb::effects::render(
+        &settings,
+        seconds.clamp(0.0, 86400.0),
+        boot.then_some(seconds),
+        telemetry.as_ref(),
+        count,
+    )
+}
+
+#[tauri::command]
+pub fn get_game_config(
+    state: State<'_, Arc<AppState>>,
+) -> Result<crate::game_config::GameConfigView, String> {
+    crate::game_config::read(&state.documents)
+}
+
+#[derive(serde::Serialize)]
+pub struct ProfileView {
+    id: String,
+    name: String,
+    description: String,
+    rpm_enabled: bool,
+    flags_enabled: bool,
+    brightness: u8,
+    colour: String,
+    games: Vec<String>,
+    category: crate::presets::Category,
+    automatic_import: bool,
+    ambient: Option<crate::lighting::AmbientSettings>,
+    moza: Option<MozaSummary>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MozaSummary {
+    id: String,
+    name: String,
+    device_type: String,
+    devices: Vec<String>,
+}
+
+fn profile_views(
+    preferences: &crate::presets::Preferences,
+    devices: &[DeviceSummary],
+) -> Vec<ProfileView> {
+    crate::lighting::default_profiles()
+        .iter()
+        .chain(&preferences.custom_profiles)
+        .filter(|profile| crate::preset_compatibility::matches(profile, devices))
+        .map(|profile| ProfileView {
+            id: profile.id.clone(),
+            name: profile.name.clone(),
+            description: profile.description.clone(),
+            rpm_enabled: profile.rpm_enabled,
+            flags_enabled: profile.flags_enabled,
+            brightness: profile.brightness,
+            colour: profile.colour.clone(),
+            games: profile.games.clone(),
+            category: profile.category,
+            automatic_import: profile.automatic_import,
+            ambient: profile.ambient.clone(),
+            moza: profile.moza.as_ref().map(|preset| MozaSummary {
+                id: preset.id.clone(),
+                name: preset.name.clone(),
+                device_type: preset.device_type.clone(),
+                devices: preset.devices.clone(),
+            }),
+        })
+        .collect()
+}
+
+#[derive(serde::Serialize)]
+pub struct PresetsView {
+    profiles: Vec<ProfileView>,
+    manual_profile: String,
+    effective_profile: String,
+    running_games: Vec<String>,
+    follow_game: bool,
+    assignments: std::collections::BTreeMap<String, String>,
+    error: Option<String>,
+    folder: std::path::PathBuf,
+}
+
+#[tauri::command]
+pub fn get_presets(state: State<'_, Arc<AppState>>, device_id: Option<String>) -> PresetsView {
+    let connected = state.devices.read();
+    let scoped: Vec<_>;
+    let devices = if let Some(id) = device_id {
+        scoped = connected
+            .iter()
+            .filter(|device| device.id == id && device.connected)
+            .cloned()
+            .collect();
+        &scoped
+    } else {
+        &connected
+    };
+    let store = state.presets.read();
+    PresetsView {
+        profiles: profile_views(&store.preferences, devices),
+        manual_profile: store.preferences.manual_profile.clone(),
+        effective_profile: store
+            .preferences
+            .effective_profile(&store.running_games, devices),
+        running_games: store.running_games.clone(),
+        follow_game: store.preferences.follow_game,
+        assignments: store.preferences.assignments.clone(),
+        error: store.error(),
+        folder: state.preset_folder.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn set_follow_game(state: State<'_, Arc<AppState>>, enabled: bool) -> Result<(), String> {
+    state.presets.write().change(|preferences| {
+        preferences.follow_game = enabled;
+        Ok(())
+    })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetDraft {
+    id: Option<String>,
+    name: String,
+    notes: String,
+    brightness: u8,
+    colour: String,
+    rpm_enabled: bool,
+    flags_enabled: bool,
+    games: Vec<String>,
+    game_default: bool,
+    moza_id: Option<String>,
+    #[serde(default)]
+    category: crate::presets::Category,
+    ambient: Option<crate::lighting::AmbientSettings>,
+}
+
+#[tauri::command]
+pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Result<String, String> {
+    if draft.notes.chars().count() > 1000 {
+        return Err("Preset notes must fit within 1,000 characters.".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    let games: Vec<_> = draft
+        .games
+        .into_iter()
+        .filter(|name| seen.insert(name.clone()))
+        .collect();
+    let game_default = draft.game_default;
+    let selected_moza = draft.moza_id;
+    let mut store = state.presets.write();
+    let existing = match draft.id {
+        Some(id) => Some(
+            store
+                .preferences
+                .custom_profiles
+                .iter()
+                .find(|profile| profile.id == id)
+                .ok_or("Only saved KimDog presets can be edited.")?
+                .clone(),
+        ),
+        None => None,
+    };
+    let moza = match selected_moza {
+        Some(id) => {
+            if let Some(previous) = existing
+                .as_ref()
+                .and_then(|preset| preset.moza.as_ref())
+                .filter(|preset| preset.id == id)
+            {
+                Some(previous.clone())
+            } else {
+                let catalog = moza_catalog(&state)?;
+                Some(
+                    catalog
+                        .get(&id)
+                        .ok_or("The selected MOZA preset is unavailable.")?
+                        .clone(),
+                )
+            }
+        }
+        None => None,
+    };
+    let id = existing.as_ref().map_or_else(
+        || uuid::Uuid::new_v4().to_string(),
+        |profile| profile.id.clone(),
+    );
+    let category = existing
+        .as_ref()
+        .map_or(draft.category, |profile| profile.category);
+    let ambient = draft.ambient.or_else(|| {
+        existing
+            .as_ref()
+            .and_then(|profile| profile.ambient.clone())
+    });
+    let target_model = existing
+        .as_ref()
+        .and_then(|profile| profile.target_model.clone());
+    let automatic_import = existing
+        .as_ref()
+        .is_some_and(|profile| profile.automatic_import);
+    let rgb_settings = existing
+        .as_ref()
+        .and_then(|profile| profile.rgb_settings.clone());
+    let legacy_rgb = existing
+        .as_ref()
+        .and_then(|profile| profile.legacy_rgb.clone());
+    let wheelbase = existing.and_then(|profile| profile.wheelbase);
+    let preset = LightingProfile {
+        id: id.clone(),
+        name: draft.name.trim().to_owned(),
+        description: draft.notes,
+        brightness: draft.brightness,
+        colour: draft.colour,
+        rpm_enabled: draft.rpm_enabled,
+        flags_enabled: draft.flags_enabled,
+        games,
+        category,
+        automatic_import,
+        target_model,
+        rgb_settings,
+        legacy_rgb,
+        wheelbase,
+        ambient,
+        moza,
+    };
+    store.change(|preferences| {
+        preferences
+            .assignments
+            .retain(|_, assigned| assigned != &id);
+        if game_default {
+            for game in &preset.games {
+                preferences.assignments.insert(game.clone(), id.clone());
+            }
+        }
+        if let Some(previous) = preferences
+            .custom_profiles
+            .iter_mut()
+            .find(|previous| previous.id == id)
+        {
+            *previous = preset;
+        } else {
+            preferences.custom_profiles.push(preset);
+        }
+        preferences.manual_profile = id.clone();
+        Ok(())
+    })?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn delete_preset(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    state.presets.write().change(|preferences| {
+        let index = preferences
+            .custom_profiles
+            .iter()
+            .position(|profile| profile.id == id)
+            .ok_or("Only saved KimDog presets can be deleted.")?;
+        if preferences.custom_profiles.remove(index).automatic_import {
+            preferences.hidden_imports.insert(id.clone());
+        }
+        preferences
+            .assignments
+            .retain(|_, assigned| assigned != &id);
+        if preferences.manual_profile == id {
+            preferences.manual_profile = "default".into();
+        }
+        Ok(())
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct MozaBasesView {
+    bases: Vec<crate::moza_presets::MozaBase>,
+    warnings: Vec<String>,
+}
+
+fn moza_catalog(state: &AppState) -> Result<crate::moza_presets::Catalog, String> {
+    let mut catalog = crate::moza_presets::Catalog::read(
+        &state.documents.join("MOZA Pit House").join("Presets"),
+    )?;
+    catalog.include_folder(&state.preset_folder)?;
+    Ok(catalog)
+}
+
+#[tauri::command]
+pub fn list_moza_bases(state: State<'_, Arc<AppState>>) -> Result<MozaBasesView, String> {
+    let catalog = moza_catalog(&state)?;
+    Ok(MozaBasesView {
+        bases: catalog
+            .bases()
+            .into_iter()
+            .filter(|base| {
+                crate::preset_compatibility::vendor_matches(
+                    &base.device_type,
+                    &base.devices,
+                    &state.devices.read(),
+                )
+            })
+            .collect(),
+        warnings: catalog.warnings,
+    })
+}
+
+#[tauri::command]
+pub fn get_moza_lighting_defaults(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<LightingProfile, String> {
+    let catalog = moza_catalog(&state)?;
+    let source = catalog.get(&id).ok_or("MOZA preset not found.")?;
+    if !crate::preset_compatibility::vendor_matches(
+        &source.device_type,
+        &source.devices,
+        &state.devices.read(),
+    ) {
+        return Err("This MOZA preset requires compatible connected hardware.".into());
+    }
+    let mut profile = crate::lighting::default_profiles().remove(0);
+    source.apply_lighting_defaults(&mut profile);
+    profile.name = source.name.clone();
+    Ok(profile)
+}
+
+#[tauri::command]
+pub fn import_moza_preset(state: State<'_, Arc<AppState>>, bytes: Vec<u8>) -> Result<(), String> {
+    crate::moza_presets::import(&state.preset_folder, bytes)
+}
+
+#[derive(serde::Serialize)]
+pub struct WheelbaseView {
+    controls: &'static [crate::wheelbase::Control],
+    profile_id: String,
+    profile_name: String,
+    values: crate::wheelbase::Values,
+    can_update: bool,
+}
+
+fn wheelbase_profile(profile: &LightingProfile, devices: &[DeviceSummary]) -> bool {
+    (matches!(profile.id.as_str(), "default" | "race" | "night" | "off")
+        || profile.category == crate::presets::Category::Wheelbase)
+        && crate::preset_compatibility::matches(profile, devices)
+}
+
+fn wheelbase_scope(state: &AppState, device_id: Option<&str>) -> Vec<DeviceSummary> {
+    state
+        .devices
+        .read()
+        .iter()
+        .filter(|device| device.connected && device.kind == devices::DeviceKind::Wheelbase)
+        .find(|device| device_id.is_none_or(|id| device.id == id))
+        .cloned()
+        .into_iter()
+        .collect()
+}
+
+#[tauri::command]
+pub fn get_wheelbase_settings(
+    state: State<'_, Arc<AppState>>,
+    profile_id: Option<String>,
+    device_id: Option<String>,
+) -> Result<WheelbaseView, String> {
+    let devices = wheelbase_scope(&state, device_id.as_deref());
+    let store = state.presets.read();
+    let lookup = |id: &str| {
+        store
+            .preferences
+            .profiles()
+            .find(|profile| profile.id == id && wheelbase_profile(profile, &devices))
+    };
+    let profile = if let Some(id) = profile_id {
+        lookup(&id).ok_or("This preset requires a compatible wheelbase.")?
+    } else {
+        let id = store
+            .preferences
+            .effective_profile(&store.running_games, &devices);
+        lookup(&id)
+            .or_else(|| lookup("default"))
+            .expect("built-in default profile")
+    };
+    let values = crate::wheelbase::settings(&profile);
+    Ok(WheelbaseView {
+        controls: crate::wheelbase::CONTROLS,
+        values,
+        can_update: matches!(profile.category, crate::presets::Category::Wheelbase),
+        profile_id: profile.id,
+        profile_name: profile.name,
+    })
+}
+
+#[tauri::command]
+pub fn save_wheelbase_settings(
+    state: State<'_, Arc<AppState>>,
+    profile_id: String,
+    new_name: Option<String>,
+    values: crate::wheelbase::Values,
+    device_id: Option<String>,
+) -> Result<String, String> {
+    let devices = wheelbase_scope(&state, device_id.as_deref());
+    let base = devices
+        .first()
+        .ok_or("Connect a wheelbase to save its preset.")?;
+    crate::wheelbase::validate(&values)?;
+    let mut result = profile_id.clone();
+    state.presets.write().change(|prefs| {
+        if let Some(name) = new_name {
+            let mut profile = prefs
+                .profiles()
+                .find(|profile| profile.id == profile_id && wheelbase_profile(profile, &devices))
+                .ok_or("This preset requires a compatible wheelbase.")?;
+            result = uuid::Uuid::new_v4().to_string();
+            profile.id = result.clone();
+            profile.category = crate::presets::Category::Wheelbase;
+            profile.target_model = Some(base.model.clone());
+            profile.name = name.trim().to_owned();
+            profile.games.clear();
+            profile.automatic_import = false;
+            profile.wheelbase = Some(values);
+            profile.ambient = None;
+            profile.rgb_settings = None;
+            profile.legacy_rgb = None;
+            prefs.custom_profiles.push(profile);
+            prefs.manual_profile = result.clone();
+        } else {
+            let profile = prefs
+                .custom_profiles
+                .iter_mut()
+                .find(|profile| {
+                    profile.id == profile_id
+                        && matches!(profile.category, crate::presets::Category::Wheelbase)
+                        && wheelbase_profile(profile, &devices)
+                })
+                .ok_or("Choose Save as new preset to create a wheelbase preset.")?;
+            profile.wheelbase = Some(values);
+        }
+        Ok(())
+    })?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn save_ambient_preset(
+    state: State<'_, Arc<AppState>>,
+    id: Option<String>,
+    name: String,
+    brightness: u8,
+    colour: String,
+    ambient: crate::lighting::AmbientSettings,
+) -> Result<String, String> {
+    let mut result = String::new();
+    state.presets.write().change(|prefs| {
+        let index = if let Some(id) = id {
+            prefs
+                .custom_profiles
+                .iter()
+                .position(|profile| {
+                    profile.id == id
+                        && matches!(profile.category, crate::presets::Category::Lighting)
+                })
+                .ok_or("Ambient RGB preset not found.")?
+        } else {
+            let mut profile = crate::lighting::default_profiles().remove(0);
+            profile.id = uuid::Uuid::new_v4().to_string();
+            profile.description.clear();
+            profile.category = crate::presets::Category::Lighting;
+            profile.rpm_enabled = false;
+            profile.flags_enabled = false;
+            prefs.custom_profiles.push(profile);
+            prefs.custom_profiles.len() - 1
+        };
+        let profile = &mut prefs.custom_profiles[index];
+        profile.name = name.trim().to_owned();
+        profile.colour = colour;
+        profile.brightness = brightness;
+        profile.ambient = Some(ambient);
+        result = profile.id.clone();
+        Ok(())
+    })?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn get_wheelbase_apply_status(
+    state: State<'_, Arc<AppState>>,
+) -> crate::wheelbase_apply::Status {
+    state.wheelbase_status.read().clone()
+}
+
+#[derive(serde::Serialize)]
+pub struct RgbPresetView {
+    id: String,
+    name: String,
+    settings: crate::rgb::Settings,
+}
+
+#[tauri::command]
+pub fn list_rgb_profiles(state: State<'_, Arc<AppState>>, ambient: bool) -> Vec<RgbPresetView> {
+    let category = if ambient {
+        crate::presets::Category::Lighting
+    } else {
+        crate::presets::Category::SteeringWheel
+    };
+    let store = state.presets.read();
+    store
+        .preferences
+        .custom_profiles
+        .iter()
+        .filter(|profile| profile.category == category)
+        .filter_map(|profile| {
+            Some(RgbPresetView {
+                id: profile.id.clone(),
+                name: profile.name.clone(),
+                settings: profile.rgb_settings.clone()?,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn save_rgb_profile(
+    state: State<'_, Arc<AppState>>,
+    ambient: bool,
+    id: Option<String>,
+    name: String,
+    settings: crate::rgb::Settings,
+) -> Result<String, String> {
+    settings.validate()?;
+    let category = if ambient {
+        crate::presets::Category::Lighting
+    } else {
+        crate::presets::Category::SteeringWheel
+    };
+    let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let mut store = state.presets.write();
+    store.change(|prefs| {
+        if let Some(profile) = prefs
+            .custom_profiles
+            .iter_mut()
+            .find(|profile| profile.id == id)
+        {
+            if profile.category != category || profile.rgb_settings.is_none() {
+                return Err("Matching RGB preset is unavailable.".into());
+            }
+            profile.name = name.trim().to_owned();
+            profile.rgb_settings = Some(settings);
+        } else {
+            let mut profile = crate::lighting::default_profiles().remove(0);
+            profile.id = id.clone();
+            profile.name = name.trim().to_owned();
+            profile.description.clear();
+            profile.category = category;
+            profile.colour = settings.primary.clone();
+            profile.brightness = settings.brightness;
+            profile.rgb_settings = Some(settings);
+            prefs.custom_profiles.push(profile);
+        }
+        Ok(())
+    })?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn install_game_telemetry(
+    state: State<'_, Arc<AppState>>,
+    game: String,
+    directory: Option<String>,
+) -> Result<std::path::PathBuf, String> {
+    let title = crate::telemetry::supported_games()
+        .into_iter()
+        .find(|item| item.id == game)
+        .ok_or("Unknown game.")?
+        .name;
+    if state.presets.read().running_games.contains(&title) {
+        return Err("Close the game before installing its telemetry feed.".into());
+    }
+    crate::telemetry::install::install(&game, &state.documents, directory.as_deref())
+}
+
+#[derive(serde::Serialize)]
+pub struct StalkView {
+    settings: crate::stalks::Settings,
+    actions: &'static [crate::stalks::Action],
+    status: String,
+    device_name: Option<String>,
+    devices: Vec<crate::input::Device>,
+}
+
+#[tauri::command]
+pub fn get_stalks(state: State<'_, Arc<AppState>>) -> StalkView {
+    let store = state.stalks.read();
+    StalkView {
+        settings: store.settings.clone(),
+        actions: crate::stalks::ACTIONS,
+        status: store.status.clone(),
+        device_name: store.device_name.clone(),
+        devices: state.input.read().view.devices.clone(),
+    }
+}
+#[tauri::command]
+pub fn save_stalks(
+    state: State<'_, Arc<AppState>>,
+    settings: crate::stalks::Settings,
+) -> Result<(), String> {
+    state.stalks.write().save(settings)
+}
+#[tauri::command]
+pub fn reset_stalks(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state
+        .stalks
+        .write()
+        .save(crate::stalks::Settings::default())
+}
+
+#[tauri::command]
+pub fn get_application_settings(
+    state: State<'_, Arc<AppState>>,
+) -> crate::settings_sync::Preferences {
+    crate::settings_sync::preferences(&state.documents.join("KimDog Controller"))
+}
+#[tauri::command]
+pub fn save_application_settings(
+    state: State<'_, Arc<AppState>>,
+    settings: crate::settings_sync::Preferences,
+) -> Result<(), String> {
+    crate::settings_sync::save_preferences(&state.documents.join("KimDog Controller"), settings)
+}
+#[tauri::command]
+pub fn list_settings_backups(state: State<'_, Arc<AppState>>) -> crate::settings_sync::Inventory {
+    crate::settings_sync::inventory(&state.documents.join("KimDog Controller"))
+}
+#[tauri::command]
+pub fn create_settings_backup(state: State<'_, Arc<AppState>>) -> Result<String, String> {
+    crate::settings_sync::export(&state.documents.join("KimDog Controller"))
+}
+#[tauri::command]
+pub fn queue_settings_restore(state: State<'_, Arc<AppState>>, name: String) -> Result<(), String> {
+    crate::settings_sync::queue_restore(&state.documents.join("KimDog Controller"), &name)
+}
+#[tauri::command]
+pub fn import_settings_backup(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<String, String> {
+    crate::settings_sync::import_file(
+        &state.documents.join("KimDog Controller"),
+        std::path::Path::new(&path),
+    )
+}
