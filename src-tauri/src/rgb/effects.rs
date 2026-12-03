@@ -308,6 +308,26 @@ pub fn render(
     telemetry: Option<&TelemetryStatus>,
     count: usize,
 ) -> Vec<Pixel> {
+    render_channel(settings, elapsed, boot_time, telemetry, count, false)
+}
+
+pub(crate) fn render_wheel(
+    settings: &Settings,
+    elapsed: f64,
+    boot_time: Option<f64>,
+    telemetry: Option<&TelemetryStatus>,
+) -> Vec<Pixel> {
+    render_channel(settings, elapsed, boot_time, telemetry, 10, true)
+}
+
+fn render_channel(
+    settings: &Settings,
+    elapsed: f64,
+    boot_time: Option<f64>,
+    telemetry: Option<&TelemetryStatus>,
+    count: usize,
+    wheel: bool,
+) -> Vec<Pixel> {
     let count = count.clamp(1, 32);
     match mode(settings, boot_time, telemetry) {
         Mode::Startup => return boot(settings, boot_time.unwrap_or(0.), count),
@@ -325,7 +345,8 @@ pub fn render(
     );
     let signalling =
         |index| (index <= (count - 1) / 2 && sample.left) || (index >= count / 2 && sample.right);
-    if settings.indicators && settings.indicator_priority && (left_active || right_active) {
+    if !wheel && settings.indicators && settings.indicator_priority && (left_active || right_active)
+    {
         return (0..count)
             .map(|index| if signalling(index) { signal } else { OFF })
             .collect();
@@ -345,14 +366,23 @@ pub fn render(
         .max(settings.idle_rpm + 1);
     let fraction =
         f64::from(rpm.saturating_sub(settings.idle_rpm)) / f64::from(max - settings.idle_rpm);
-    let n = (fraction.clamp(0., 1.) * count as f64).ceil() as usize;
+    let travel = fraction.clamp(0., 1.) * count as f64;
     (0..count)
         .map(|i| {
             let j = if settings.reverse { count - 1 - i } else { i };
-            if settings.indicators && signalling(i) {
-                return signal;
+            if settings.indicators {
+                if signalling(i) {
+                    return signal;
+                }
+                if wheel
+                    && settings.indicator_priority
+                    && sample.turns.is_some()
+                    && ((i < count.div_ceil(2) && left_active) || (i >= count / 2 && right_active))
+                {
+                    return OFF;
+                }
             }
-            let led = if j < n {
+            let led = if (j as f64) < travel {
                 if settings.palette_in_telemetry {
                     settings
                         .wheel_palette
@@ -364,7 +394,12 @@ pub fn render(
             } else {
                 OFF
             };
-            scale(led, brightness)
+            let coverage = if wheel {
+                (travel - j as f64).clamp(0., 1.)
+            } else {
+                1.
+            };
+            scale(led, brightness * coverage)
         })
         .collect()
 }
@@ -408,6 +443,27 @@ mod tests {
         sample.connected = false;
         sample.active_game = None;
         assert_eq!(mode(&settings, None, Some(&sample)), Mode::Standby);
+    }
+
+    #[test]
+    fn wheel_indicator_keeps_rpm_visible_on_the_other_side() {
+        let settings = Settings {
+            redline_flash: false,
+            ..Settings::default()
+        };
+        let mut sample = TelemetryStatus::default_status();
+        sample.connected = true;
+        sample.rpm = Some(2000);
+        sample.max_rpm = Some(2200);
+        sample.turns = Some((true, false));
+        let dark_phase = render_wheel(&settings, 0.0, None, Some(&sample));
+        assert_eq!(&dark_phase[..5], &[OFF; 5]);
+        assert_ne!(dark_phase[5], OFF);
+
+        sample.left = true;
+        let lit_phase = render_wheel(&settings, 0.0, None, Some(&sample));
+        assert_ne!(lit_phase[0], OFF);
+        assert_eq!(&dark_phase[5..], &lit_phase[5..]);
     }
 
     #[test]

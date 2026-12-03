@@ -236,12 +236,20 @@ fn wheel(state: Weak<AppState>) {
                         }
                     }
 
-                    let active = app.lighting_status().active_profile;
-                    if let Some(id) = active {
+                    if settings.follow_rig_preset {
+                        let devices = app.devices.read();
                         let store = app.presets.read();
-                        if let Some(profile) = store.preferences.custom_profiles.iter().find(|p| {
-                            p.id == id && p.category == crate::presets::Category::SteeringWheel
-                        }) {
+                        let id = store.preferences.effective_for(
+                            crate::presets::Category::SteeringWheel,
+                            &store.running_games,
+                            &devices,
+                        );
+                        if let Some(profile) = store
+                            .preferences
+                            .custom_profiles
+                            .iter()
+                            .find(|p| Some(p.id.as_str()) == id.as_deref())
+                        {
                             if let Some(saved) = &profile.rgb_settings {
                                 // Profiles can change appearance. The live telemetry switch and
                                 // limiter controls belong to the wheel channel.
@@ -269,11 +277,12 @@ fn wheel(state: Weak<AppState>) {
                         .filter(|(_, until)| Instant::now() < *until)
                         .map(|(rgb, _)| rgb);
                     let frame = preview.map_or_else(
-                        || effects::render(&settings, elapsed, boot, Some(&telemetry), 10),
+                        || effects::render_wheel(&settings, elapsed, boot, Some(&telemetry)),
                         |colour| vec![colour; 10],
                     );
+                    // Maintain ownership during a steady colour or an all-black frame.
                     if last_frame.as_ref() != Some(&frame)
-                        || last_sent.elapsed() >= Duration::from_millis(500)
+                        || last_sent.elapsed() >= Duration::from_millis(80)
                     {
                         send_frame(port, &frame).map_err(|err| err.to_string())?;
                         last_frame = Some(frame);
@@ -289,7 +298,13 @@ fn wheel(state: Weak<AppState>) {
                     app.rgb.write().wheel.status = format!("Wheel RGB unavailable: {error}");
                 } else {
                     telemetry_game = game.clone();
-                    app.rgb.write().wheel.status =
+                    app.rgb.write().wheel.status = if app
+                        .wheel_colour_preview
+                        .read()
+                        .is_some_and(|(_, until)| Instant::now() < until)
+                    {
+                        "Wheel RGB · live colour preview".into()
+                    } else {
                         match effects::mode(&settings, boot, Some(&telemetry)) {
                             effects::Mode::Startup => "Wheel RGB · startup animation".into(),
                             effects::Mode::Standby => "Wheel RGB · standby".into(),
@@ -305,7 +320,8 @@ fn wheel(state: Weak<AppState>) {
                                 Some(rpm) => format!("Wheel RGB · telemetry · {rpm} RPM"),
                                 None => "Wheel RGB · telemetry · waiting for engine RPM".into(),
                             },
-                        };
+                        }
+                    };
                 }
             }
         }
@@ -360,7 +376,7 @@ async fn ambient(state: Weak<AppState>) {
             app.ambient_stopped.store(true, Ordering::Release);
             return;
         }
-        let (settings, elapsed, mut boot) = {
+        let (mut settings, elapsed, mut boot) = {
             let rgb = app.rgb.read();
             (
                 rgb.ambient.settings.clone(),
@@ -368,6 +384,45 @@ async fn ambient(state: Weak<AppState>) {
                 rgb.ambient.boot.map(|time| time.elapsed().as_secs_f64()),
             )
         };
+        if settings.enabled && settings.follow_rig_preset {
+            let devices = app.devices.read();
+            let store = app.presets.read();
+            let id = store.preferences.effective_for(
+                crate::presets::Category::Lighting,
+                &store.running_games,
+                &devices,
+            );
+            if let Some(profile) = store
+                .preferences
+                .custom_profiles
+                .iter()
+                .find(|profile| Some(profile.id.as_str()) == id.as_deref())
+            {
+                if let Some(saved) = &profile.rgb_settings {
+                    let mut selected = saved.clone();
+                    selected.enabled = settings.enabled;
+                    selected.auto_connect_lights = settings.auto_connect_lights;
+                    selected.devices = settings.devices;
+                    settings = selected;
+                } else if let Some(legacy) = &profile.ambient {
+                    use crate::lighting::AmbientEffect;
+                    if !legacy.enabled || legacy.effect == AmbientEffect::Off {
+                        settings.effect = "LED Off".into();
+                        settings.telemetry = false;
+                        settings.indicators = false;
+                        boot = None;
+                    } else if legacy.effect == AmbientEffect::Solid {
+                        settings.effect = "Static".into();
+                        settings.primary.clone_from(&profile.colour);
+                        settings.brightness = profile.brightness;
+                        settings.palette_in_standby = false;
+                        settings.telemetry = false;
+                        settings.indicators = false;
+                        boot = None;
+                    }
+                }
+            }
+        }
         if settings.enabled && settings.auto_connect_lights {
             if discovery.is_none()
                 && (discovery_error.is_none() || last_scan.elapsed() >= Duration::from_secs(12))

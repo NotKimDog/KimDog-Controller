@@ -79,7 +79,7 @@
 
     <div class="device-grid">
       {#each [{ kind: "wheel", label: "Steering wheel", device: wheel, page: "led-studio", action: "Wheel lighting" },
-        { kind: "pedals", label: "Pedals", device: pedals, page: "devices", action: "View devices" }] as item}
+        { kind: "pedals", label: "Pedals", device: pedals, page: "pedals", action: "Pedal settings" }] as item}
         <section class="card device">
           <div><p class="category">{item.label}</p><h2>{item.device?.model ?? (scanning ? "Detecting…" : "No device detected")}</h2>
           {#if item.device}<p class="status"><i></i> Connected{item.device.port ? " · " + item.device.port : ""}</p>{/if}</div>

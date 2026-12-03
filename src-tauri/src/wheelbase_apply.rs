@@ -201,9 +201,13 @@ fn register_values(
 fn desired(app: &AppState) -> Result<Option<Job>, String> {
     let devices = app.devices.read();
     let store = app.presets.read();
-    let id = store
-        .preferences
-        .effective_profile(&store.running_games, &devices);
+    let Some(id) = store.preferences.effective_for(
+        crate::presets::Category::Wheelbase,
+        &store.running_games,
+        &devices,
+    ) else {
+        return Ok(None);
+    };
     let Some(profile) = store.preferences.custom_profiles.iter().find(|profile| {
         profile.id == id && profile.category == crate::presets::Category::Wheelbase
     }) else {
@@ -431,6 +435,11 @@ pub(crate) fn open_device(
         .open()
         .map_err(|error| {
             if error.kind() == serialport::ErrorKind::Io(io::ErrorKind::PermissionDenied) {
+                #[cfg(target_os = "linux")]
+                return format!(
+                    "Permission denied for {port_name}. Grant your Linux session access to the MOZA serial device, then retry."
+                );
+                #[cfg(not(target_os = "linux"))]
                 format!("{port_name} is unavailable: {error} Close any other KimDog Controller instance or wheel tool using the port, then retry.")
             } else {
                 format!("Could not open {port_name}: {error}")

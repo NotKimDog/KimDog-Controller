@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
     Wheelbase,
@@ -45,6 +45,7 @@ impl Category {
 #[serde(default)]
 pub struct Preferences {
     pub manual_profile: String,
+    pub manual_by_category: BTreeMap<Category, String>,
     pub follow_game: bool,
     pub assignments: BTreeMap<String, String>,
     pub custom_profiles: Vec<LightingProfile>,
@@ -55,6 +56,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             manual_profile: "default".into(),
+            manual_by_category: BTreeMap::new(),
             follow_game: false,
             assignments: BTreeMap::new(),
             custom_profiles: Vec::new(),
@@ -80,6 +82,72 @@ impl Preferences {
             || self.custom_profiles.iter().any(|profile| {
                 profile.id == id && crate::preset_compatibility::matches(profile, devices)
             })
+    }
+
+    fn category_of(&self, id: &str) -> Option<Category> {
+        if matches!(id, "default" | "race" | "night" | "off") {
+            return Some(Category::SteeringWheel);
+        }
+        self.custom_profiles
+            .iter()
+            .find(|profile| profile.id == id)
+            .map(|profile| profile.category)
+    }
+
+    pub fn select_manual(&mut self, id: String) {
+        // Keep a pre-upgrade selection when selecting a preset from another category.
+        if let Some(category) = self.category_of(&self.manual_profile) {
+            self.manual_by_category
+                .entry(category)
+                .or_insert_with(|| self.manual_profile.clone());
+        }
+        if let Some(category) = self.category_of(&id) {
+            self.manual_by_category.insert(category, id.clone());
+        }
+        self.manual_profile = id;
+    }
+
+    pub fn effective_for(
+        &self,
+        category: Category,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+    ) -> Option<String> {
+        let compatible =
+            |id: &str| self.category_of(id) == Some(category) && self.is_available(id, devices);
+        if self.follow_game {
+            if let Some(id) = running_games
+                .iter()
+                .filter_map(|game| self.assignments.get(game))
+                .find(|id| compatible(id))
+            {
+                return Some(id.clone());
+            }
+        }
+        self.manual_by_category
+            .get(&category)
+            .filter(|id| compatible(id))
+            .cloned()
+            .or_else(|| compatible(&self.manual_profile).then(|| self.manual_profile.clone()))
+    }
+
+    pub fn remember_active(
+        &mut self,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+    ) {
+        let active = self.effective_profile(running_games, devices);
+        let by_category = Category::ALL
+            .into_iter()
+            .filter_map(|category| {
+                self.effective_for(category, running_games, devices)
+                    .map(|id| (category, id))
+            })
+            .collect::<Vec<_>>();
+        if active != "default" {
+            self.select_manual(active);
+        }
+        self.manual_by_category.extend(by_category);
     }
 
     pub fn effective_profile(
@@ -141,6 +209,10 @@ fn decode(bytes: &[u8]) -> Result<Preferences, String> {
         if let Some(profile) = general.get("manual_profile") {
             prefs.manual_profile = profile.to_owned();
         }
+        if let Some(categories) = general.get("manual_by_category") {
+            prefs.manual_by_category =
+                serde_json::from_str(categories).map_err(|error| error.to_string())?;
+        }
         if let Some(follow) = general.get("follow_game") {
             prefs.follow_game = follow.parse::<bool>().map_err(|error| error.to_string())?;
         }
@@ -183,6 +255,10 @@ fn encode_settings(prefs: &Preferences) -> Result<Vec<u8>, String> {
     let mut ini = ini::Ini::new();
     ini.with_section(Some("General"))
         .set("manual_profile", &prefs.manual_profile)
+        .set(
+            "manual_by_category",
+            serde_json::to_string(&prefs.manual_by_category).map_err(|error| error.to_string())?,
+        )
         .set("follow_game", prefs.follow_game.to_string())
         .set(
             "hidden_imports",
@@ -483,6 +559,37 @@ mod tests {
         assert_eq!(
             prefs.effective_profile(&["Assetto Corsa(CM)".into()], &[wheel()]),
             "night"
+        );
+    }
+
+    #[test]
+    fn shutdown_remembers_game_selection_without_losing_other_categories() {
+        let mut prefs = Preferences::default();
+        let mut base = lighting::default_profiles().remove(0);
+        base.category = Category::Lighting;
+        base.id = "ambient-test".into();
+        base.name = "Ambient test".into();
+        prefs.custom_profiles.push(base);
+        prefs.select_manual("ambient-test".into());
+        prefs.select_manual("night".into());
+        prefs.follow_game = true;
+        prefs.assignments.insert("ATS".into(), "race".into());
+        prefs.remember_active(&["ATS".into()], &[wheel()]);
+
+        let mut reloaded = decode(&encode_settings(&prefs).unwrap()).unwrap();
+        reloaded.custom_profiles = prefs.custom_profiles;
+        assert_eq!(reloaded.effective_profile(&[], &[wheel()]), "race");
+        assert_eq!(
+            reloaded
+                .effective_for(Category::SteeringWheel, &[], &[wheel()])
+                .as_deref(),
+            Some("race")
+        );
+        assert_eq!(
+            reloaded
+                .effective_for(Category::Lighting, &[], &[wheel()])
+                .as_deref(),
+            Some("ambient-test")
         );
     }
 

@@ -21,6 +21,7 @@
   };
   type Presets = {
     profiles: Profile[]; manual_profile: string; effective_profile: string;
+    manual_by_category: Partial<Record<Category, string>>; active_by_category: Partial<Record<Category, string>>;
     follow_game: boolean; running_games: string[]; assignments: Record<string, string>;
     folder: string; error: string | null;
   };
@@ -242,7 +243,9 @@
     </div>
     <div class="list">
       {#each filtered.slice(0, visibleCount) as profile (profile.id)}
-        <article class="card profile" class:active={presets.effective_profile === profile.id}>
+        {@const active = presets.active_by_category[profile.category] === profile.id || presets.effective_profile === profile.id}
+        {@const manual = (presets.manual_by_category[profile.category] ?? presets.manual_profile) === profile.id}
+        <article class="card profile" class:active>
           <div>
             <div class="name">{profile.name}</div>
             <p class="meta">{categories[profile.category]}</p>
@@ -252,10 +255,10 @@
             {#if profile.games.length}<p class="meta">{profile.games.map((game) => presets?.assignments[game] === profile.id ? game + " (default)" : game).join(", ")}</p>{/if}
           </div>
           <div class="actions">
-            {#if presets.effective_profile === profile.id}<span class="badge">Active</span>{/if}
+            {#if active}<span class="badge">Active</span>{/if}
             <button class="btn" onclick={() => run(() => invoke("set_active_profile", { profileId: profile.id }))}
-              disabled={saving || presets.manual_profile === profile.id || !!presets.error}>
-              {presets.manual_profile === profile.id ? "Manual preset" : "Use manually"}
+              disabled={saving || manual || !!presets.error}>
+              {manual ? "Manual preset" : "Use manually"}
             </button>
             {#if !builtinIds.includes(profile.id)}
               <button class="btn" onclick={() => openEditor(profile)} disabled={saving || !!presets.error}>Edit</button>

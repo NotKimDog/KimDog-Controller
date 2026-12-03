@@ -39,12 +39,26 @@
   let presetName = $state("");
   let savingPreset = $state(false);
   let hardwarePreviewPending = $state(false);
+  let wheel = $state<{ wheel_connected: boolean; wheel_preview_active: boolean } | null>(null);
 
   onMount(() => {
     void load();
+    void refreshWheel();
     const interval = window.setInterval(load, 2000);
-    return () => window.clearInterval(interval);
+    const wheelTimer = window.setInterval(refreshWheel, 250);
+    return () => {
+      window.clearInterval(interval);
+      window.clearInterval(wheelTimer);
+    };
   });
+
+  async function refreshWheel() {
+    try {
+      wheel = await invoke("get_rgb", { ambient: false });
+    } catch {
+      wheel = null;
+    }
+  }
 
   async function load() {
     try {
@@ -81,7 +95,8 @@
     hardwarePreviewPending = true;
     try {
       await invoke("set_wheel_colour_preview", { colour: [r, g, b] });
-      message = "Wheel preview requested for five seconds.";
+      await refreshWheel();
+      message = "";
     } catch (reason) {
       message = String(reason);
     } finally {
@@ -92,7 +107,8 @@
   async function stopPreview() {
     try {
       await invoke("set_wheel_colour_preview", { colour: null });
-      message = "Wheel preview stopped.";
+      await refreshWheel();
+      message = "";
     } catch (reason) { message = String(reason); }
   }
 
@@ -129,7 +145,7 @@
   {:else}
     <div class="grid">
       <div class="card">
-        <h3>Profiles</h3>
+        <h3>Rig presets</h3>
         <div class="profiles">
           {#each profiles as p}
             <button
@@ -166,8 +182,8 @@
           <input type="color" aria-label="Preview colour" bind:value={previewColour} />
           <code>{previewColour}</code>
           <button class="btn" onclick={() => sendPreview()}>Preview on screen</button>
-          <button class="btn primary" disabled={hardwarePreviewPending} onclick={() => sendPreview(true)}>Preview on wheel</button>
-          <button class="btn" disabled={hardwarePreviewPending} onclick={stopPreview}>Stop wheel preview</button>
+          <button class="btn primary" disabled={hardwarePreviewPending || !wheel?.wheel_connected} onclick={() => sendPreview(true)}>Preview on wheel</button>
+          <button class="btn" disabled={hardwarePreviewPending || !wheel?.wheel_preview_active} onclick={stopPreview}>Stop wheel preview</button>
         </div>
         {#if renderedColour}
           <div class="led-strip" role="img" aria-label={`Ten LEDs previewing ${renderedColour}`}>
@@ -176,7 +192,10 @@
             {/each}
           </div>
         {/if}
-        <p class="hint">Wheel preview uses the connected rim and returns to normal lighting after five seconds.</p>
+        <p class="hint" role="status">
+          {wheel?.wheel_preview_active ? "Live wheel preview running. Normal lighting resumes after five seconds." :
+            wheel?.wheel_connected ? "Wheel connected and ready for preview." : "Enable wheel RGB and wait for the wheel to connect to preview on hardware."}
+        </p>
         <form class="preview-row save-row" onsubmit={saveWheelLights}>
           <label>Preset name <input required maxlength="128" bind:value={presetName} /></label>
           <button class="btn" disabled={savingPreset || !presetName.trim()}>Save steering wheel lights</button>

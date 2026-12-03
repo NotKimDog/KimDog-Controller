@@ -60,7 +60,7 @@ All user configurations and preset libraries are stored under `Documents/KimDog 
 
 ### Prerequisites
 * **Windows:** Rust toolchain, Node.js, Visual C++ Build Tools, and Microsoft Edge WebView2.
-* **Linux:** Standard Tauri build dependencies (bundle icon sizes are configured; packaging and hardware support are pending verification).
+* **Linux:** Standard Tauri build dependencies plus an AppIndicator library for packaging. On CachyOS, the package is `libayatana-appindicator`.
 
 ### Development Setup
 From the project root directory:
@@ -68,3 +68,18 @@ From the project root directory:
 ```sh
 npm install
 npm run tauri dev
+```
+
+### Desktop builds
+
+Run `npm run tauri build` from the project root. Windows x64 builds go in `builds/win64/` and Linux x64 builds go in `builds/linux/`. Look under `release/bundle/` inside that folder for the packages and installers. Other architectures get their own folders. With an explicit `--target`, Cargo also inserts the Rust target triple before `release/`.
+
+Set `CARGO_TARGET_DIR` to use another base directory for these platform folders. On Linux, use an executable filesystem for the checkout and build output so Vite and Cargo can load and run their native tools.
+
+### Linux button mapping
+
+Open **Button mapping**, press a physical button, and choose **Add mapping** followed by **Use last input**. Choose a keyboard key, a virtual controller button, or both. Enable the corresponding outputs and save. Linux virtual buttons 1 to 56 are available on **KimDog Virtual Controller** regardless of app focus. Keyboard mappings can be limited to a configured foreground game where focus detection is available. If focus cannot be verified, the app keeps keyboard output off while the foreground restriction is enabled.
+
+The **Shifter**, **Pedals**, and **Handbrake** pages use the same Linux virtual controller. Assign the H-pattern gears to buttons, pedals to X/Y/Z, and the handbrake to an auxiliary axis or a button. After importing Windows settings, use the live captures to confirm the shifter buttons and select Linux pedal and handbrake axes.
+
+Linux needs read access to the controller's joystick event device and write access to `/dev/uinput`. If the game lists devices only at launch, enable the virtual controller before opening it.

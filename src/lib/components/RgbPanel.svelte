@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   type Settings = {
-    enabled:boolean;effect:string;primary:string;secondary:string;brightness:number;speed:number;intensity:number;trail:number;
+    enabled:boolean;follow_rig_preset:boolean;effect:string;primary:string;secondary:string;brightness:number;speed:number;intensity:number;trail:number;
     reverse:boolean;repeat:boolean;startup:string;synchronize_startup:boolean;startup_primary:string;startup_secondary:string;startup_speed:number;
     startup_brightness:number;startup_sequence:string;telemetry:boolean;max_rpm:number;redline_flash:boolean;redline_percent:number;idle_rpm:number;indicators:boolean;devices:string;auto_connect_lights:boolean;indicator_colour:string;indicator_brightness:number;indicator_priority:boolean;redline_colour:string;wheel_palette:string[];palette_in_standby:boolean;palette_in_telemetry:boolean;
   };
@@ -17,12 +17,14 @@
   let error = $state("");
   let message = $state("");
   let saving = $state(false);
+  let playing = $state(true);
+  let previewVersion = 0;
   let bootStart = $state<number | null>(null);
   let previewRpm = $state<number | null>(null);
   let previewStart = 0;
   let pending = false;
   let tab = $state("Standby");
-  const tabs = ["Standby","Startup","RPM & limiter","Indicators","LED colours"];
+  const tabs = $derived(["Standby", "Startup", "RPM & limiter", "Indicators", "LED colours", ...(ambient ? ["Bluetooth devices"] : [])]);
 
   onMount(() => {
     previewStart = performance.now();
@@ -39,13 +41,15 @@
   }
 
   async function preview() {
-    if (!draft || pending) return;
+    if (!draft || pending || !playing) return;
     pending = true;
     const now = performance.now();
     if (bootStart !== null && now - bootStart > 60000) bootStart = null;
     try {
-      pixels = await invoke<number[][]>("preview_rgb", {settings: $state.snapshot(draft), boot: bootStart !== null,
+      const version = previewVersion;
+      const frame = await invoke<number[][]>("preview_rgb", {settings: $state.snapshot(draft), boot: bootStart !== null,
         seconds: (now-(bootStart ?? previewStart))/1000, count: ambient ? 6 : 10, previewRpm});
+      if (playing && version === previewVersion) pixels = frame;
     } catch (reason) { error = String(reason); }
     finally { pending = false; }
   }
@@ -60,33 +64,69 @@
     const profile = profiles.find((item) => item.id === id);
     presetName = profile?.name ?? "";
     if (profile && draft) {
-      draft = {...profile.settings, enabled: draft.enabled, devices: draft.devices};
-      previewStart = performance.now();
+      draft = {
+        ...structuredClone($state.snapshot(profile.settings)),
+        enabled: draft.enabled,
+        devices: draft.devices,
+        auto_connect_lights: draft.auto_connect_lights,
+        follow_rig_preset: draft.follow_rig_preset,
+      };
+      resetPreview();
     }
   }
 
-  async function saveProfile() {
+  function resetPreview() {
+    previewVersion += 1;
+    playing = true;
+    previewRpm = null;
+    bootStart = null;
+    previewStart = performance.now();
+  }
+
+  async function reloadSaved() {
+    if (saving) return;
+    saving = true;
+    error = "";
+    message = "";
+    try {
+      const saved = await invoke<View>("get_rgb", { ambient });
+      view = saved;
+      draft = saved.settings;
+      presetId = "";
+      presetName = "";
+      resetPreview();
+      message = "Reloaded saved lighting settings.";
+    } catch (reason) {
+      error = String(reason);
+    } finally { saving = false; }
+  }
+
+  async function saveProfile(copy = false) {
     if (!draft || !presetName.trim() || saving) return;
     error = "";
     message = "";
     saving = true;
     try {
-      presetId = await invoke<string>("save_rgb_profile", {ambient, id:presetId || null, name:presetName, settings:$state.snapshot(draft)});
+      presetId = await invoke<string>("save_rgb_profile", {ambient, id:copy ? null : presetId || null, name:presetName, settings:$state.snapshot(draft)});
       await loadProfiles();
       message = ambient ? "Saved the preset in Lighting." : "Saved the preset in Steering Wheel.";
     } catch (reason) { error = String(reason); }
     finally { saving = false; }
   }
 
-  async function save(replay: boolean) {
+  async function save(replay: boolean, usePreset = false) {
     if (!draft || saving || (replay && !hardwareAvailable)) return;
     error = "";
     message = "";
     saving = true;
     try {
-      await invoke("save_rgb",{settings:$state.snapshot(draft),ambient,replay});
+      const settings = $state.snapshot(draft);
+      if (usePreset) settings.follow_rig_preset = false;
+      await invoke("save_rgb", { settings, ambient, replay });
+      draft.follow_rig_preset = settings.follow_rig_preset;
       await load();
-      message = replay ? "Saved and queued startup on connected lights." : "Lighting settings saved.";
+      message = replay ? "Saved and queued startup on connected lights." :
+        usePreset ? "Preset applied to lighting settings." : "Lighting settings saved.";
     } catch (reason) { error = String(reason); }
     finally { saving = false; }
   }
@@ -98,6 +138,9 @@
       <label><input type="checkbox" bind:checked={draft.enabled} disabled={!hardwareAvailable} /> Send RGB to hardware</label>
       <span role="status">{hardwareAvailable ? view.status : "Bluetooth RGB output is available on Windows. Effects can still be edited and previewed."}</span>
     </div>
+    <label><input type="checkbox" bind:checked={draft.follow_rig_preset} />
+      Follow the active rig preset’s {ambient ? "ambient lighting" : "wheel colours"}
+    </label>
     <div class="preset-row">
       <label>RGB preset
         <select value={presetId} onchange={(event)=>pickProfile(event.currentTarget.value)}>
@@ -106,14 +149,23 @@
         </select>
       </label>
       <label>Preset name <input maxlength="128" bind:value={presetName} /></label>
-      <button onclick={saveProfile} disabled={saving || !presetName.trim()}>Save preset</button>
-      {#if ambient && presetId}<button onclick={() => save(false)} disabled={saving}>Apply preset settings</button>{/if}
+      <button onclick={() => saveProfile()} disabled={saving || !presetName.trim()}>{presetId ? "Update preset" : "Save preset"}</button>
+      {#if presetId}
+        <button onclick={() => saveProfile(true)} disabled={saving || !presetName.trim()}>Save as copy</button>
+        <button onclick={() => save(false, true)} disabled={saving}>Apply preset settings</button>
+      {/if}
+    </div>
+    <div class="top">
+      <span>On-screen preview</span>
+      <button onclick={() => {
+        if (playing) { previewVersion += 1; playing = false; } else { resetPreview(); }
+      }}>{playing ? "Pause preview" : "Resume preview"}</button>
     </div>
     <div class="strip" aria-label="RGB preview">
       {#each pixels as pixel}<span style:background={`rgb(${pixel.join(",")})`}></span>{/each}
     </div>
     <nav aria-label="Lighting sections" class="tab-bar">
-      {#each tabs as name}<button class:chosen={tab === name} aria-pressed={tab === name} onclick={() => { tab = name; previewRpm = null; bootStart = null; }}>{name}</button>{/each}
+      {#each tabs as name}<button class:chosen={tab === name} aria-pressed={tab === name} onclick={() => { tab = name; previewVersion += 1; previewRpm = null; bootStart = null; }}>{name}</button>{/each}
     </nav>
     <div class="grid">
       {#if tab === "Standby"}
@@ -128,7 +180,7 @@
         <label>Trail <input type="number" min="1" max="10" bind:value={draft.trail}/></label>
         <label><input type="checkbox" bind:checked={draft.reverse}/> Reverse</label>
         <label><input type="checkbox" bind:checked={draft.repeat}/> Repeat</label>
-        <button onclick={() => {bootStart=null; previewRpm=null; previewStart=performance.now();}}>Preview standby</button>
+        <button onclick={resetPreview}>Preview standby</button>
       </fieldset>
       {:else if tab === "Startup"}
       <fieldset>
@@ -140,7 +192,7 @@
         <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.startup_speed}/></label>
         {#if draft.startup === "Custom Startup Sequence"}<label>Sequence <textarea rows="3" bind:value={draft.startup_sequence} aria-label="Custom startup sequence"></textarea></label>{/if}
         {#if ambient}<label><input type="checkbox" bind:checked={draft.synchronize_startup}/> Synchronize with wheel startup</label>{/if}
-        <button onclick={() => {previewRpm=null; bootStart=performance.now();}}>Preview startup</button>
+        <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview startup</button>
         <button onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and play on hardware</button>
         {#if hardwareAvailable && !draft.enabled}<small>Enable hardware RGB output to play the animation on your lights.</small>{/if}
       </fieldset>
@@ -157,18 +209,13 @@
           <small>Percentage of live engine max RPM. Uses the fallback if the game omits it.</small>
           <button disabled={!draft.telemetry} onclick={() => {
             if (!draft) return;
-            bootStart = null;
+            resetPreview();
             previewRpm = Math.ceil(draft.max_rpm * draft.redline_percent / 100);
             previewStart = performance.now();
           }}>Preview redline flash</button>
           {#if !draft.telemetry}<small>Enable telemetry to preview the redline flash.</small>{/if}
         {/if}
-        {#if ambient}
-          <label><input type="checkbox" bind:checked={draft.auto_connect_lights} disabled={!hardwareAvailable}/> Auto-connect compatible Bluetooth lights</label>
-          <label>Extra Bluetooth addresses
-            <textarea rows="3" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
-          </label>
-        {/if}
+
       </fieldset>
       {:else if tab === "Indicators"}
       <fieldset>
@@ -177,7 +224,15 @@
         <label>Indicator colour <input type="color" bind:value={draft.indicator_colour}/></label>
         <label>Indicator brightness <input type="range" min="0" max="100" bind:value={draft.indicator_brightness}/><span>{draft.indicator_brightness}%</span></label>
         <label><input type="checkbox" bind:checked={draft.indicator_priority}/> Indicators take priority over RPM and redline</label>
-        <small>ATS and ETS2 provide live indicator timing. With priority enabled, the strip stays dark between flashes.</small>
+        <small>ATS and ETS2 provide live indicator timing. {ambient ? "Priority keeps the strip dark between flashes." : "Priority reserves the signalling side. The other side still shows RPM."}</small>
+      </fieldset>
+      {:else if tab === "Bluetooth devices"}
+      <fieldset>
+        <legend>Bluetooth devices</legend>
+          <label><input type="checkbox" bind:checked={draft.auto_connect_lights} disabled={!hardwareAvailable}/> Auto-connect compatible Bluetooth lights</label>
+          <label>Extra Bluetooth addresses
+            <textarea rows="3" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
+          </label>
       </fieldset>
       {:else}
       <fieldset>
@@ -188,7 +243,10 @@
       </fieldset>
       {/if}
     </div>
-    <button class="primary" onclick={() => save(false)} disabled={saving}>Save RGB settings</button>
+    <div class="preset-row">
+      <button class="primary" onclick={() => save(false)} disabled={saving}>Save RGB settings</button>
+      <button onclick={reloadSaved} disabled={saving}>Discard edits and reload</button>
+    </div>
     {#if message}<p role="status">{message}</p>{/if}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

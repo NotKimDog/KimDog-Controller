@@ -15,6 +15,7 @@ mod settings_sync;
 mod stalks;
 mod state;
 mod telemetry;
+mod updates;
 mod wheelbase;
 mod wheelbase_apply;
 
@@ -36,6 +37,24 @@ fn request_shutdown(app: &tauri::AppHandle, code: i32) {
         "Stopping lighting and releasing hardware…",
     );
     std::thread::spawn(move || {
+        if state.runtime_started.load(Ordering::Acquire) {
+            let devices = state.devices.read().clone();
+            let mut store = state.presets.write();
+            let games = store.running_games.clone();
+            let mut remembered = store.preferences.clone();
+            remembered.remember_active(&games, &devices);
+            if remembered.manual_profile != store.preferences.manual_profile
+                || remembered.manual_by_category != store.preferences.manual_by_category
+            {
+                if let Err(error) = store.change(|prefs| {
+                    prefs.manual_profile = remembered.manual_profile;
+                    prefs.manual_by_category = remembered.manual_by_category;
+                    Ok(())
+                }) {
+                    tracing::warn!("Could not remember active presets: {error}");
+                }
+            }
+        }
         let started = Instant::now();
         let boot = state.boot_gate.try_lock_for(Duration::from_secs(1));
         let workers_started = boot.is_none() || state.runtime_started.load(Ordering::Acquire);
@@ -107,8 +126,16 @@ pub fn run() {
             commands::save_stalks,
             commands::reset_stalks,
             commands::save_input,
+            commands::mirror_controller_buttons,
+            commands::get_pedals,
+            commands::get_handbrake,
+            commands::save_handbrake,
+            commands::get_shifter,
+            commands::save_shifter,
             commands::save_virtual_pedals,
             commands::get_setup,
+            commands::save_update_channel,
+            updates::select_update,
             commands::accept_warning,
             commands::finish_setup,
             commands::begin_runtime,
@@ -153,9 +180,16 @@ pub fn run() {
                 tracing::warn!("game configuration setup failed: {error}");
             }
             let can_minimize = state.onboarding.read().view().complete;
+            let info = &state.info;
+            let title = format!("{} · {} · v{}", info.name, info.platform, info.version);
             app.manage(state);
-            if start_minimized && can_minimize {
-                if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_title(&title);
+                #[cfg(any(windows, target_os = "linux"))]
+                if let Err(error) = window.set_decorations(false) {
+                    tracing::warn!("Could not activate custom window chrome: {error}");
+                }
+                if start_minimized && can_minimize {
                     let _ = window.minimize();
                 }
             }
@@ -165,7 +199,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building KimDog Controller")
         .run(|app, event| {
-            let state = app.state::<Arc<AppState>>();
+            let Some(state) = app.try_state::<Arc<AppState>>() else {
+                return;
+            };
             if state.shutdown_complete.load(Ordering::Acquire) {
                 return;
             }

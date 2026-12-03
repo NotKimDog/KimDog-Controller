@@ -54,6 +54,7 @@ pub const STARTUP: &[&str] = &[
 #[serde(default)]
 pub struct Settings {
     pub enabled: bool,
+    pub follow_rig_preset: bool,
     pub effect: String,
     pub primary: String,
     pub secondary: String,
@@ -91,6 +92,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: false,
+            follow_rig_preset: true,
             effect: "Static".into(),
             primary: "#CC00CC".into(),
             secondary: "#00DDFF".into(),

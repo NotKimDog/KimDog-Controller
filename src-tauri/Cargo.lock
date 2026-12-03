@@ -2622,6 +2622,7 @@ dependencies = [
  "parking_lot",
  "quick-xml 0.42.0",
  "rust-ini",
+ "semver",
  "serde",
  "serde_json",
  "serialport",

@@ -6,7 +6,7 @@
 
   type Snapshot = {
     telemetry: {
-      active_game: string | null; connected: boolean; rpm: number | null; max_rpm: number | null;
+      active_game: string | null; connected: boolean; feed_state: string; rpm: number | null; max_rpm: number | null;
       speed_kmh: number | null; gear: number | null; left: boolean; right: boolean;
       selectors: (boolean | null)[]; truck_lights: number | null; truck_wipers: boolean | null; note: string;
     };
@@ -142,7 +142,7 @@
     <div class="grid">
       <section>
         <h2>Game telemetry</h2>
-        <p>{tele.active_game ?? "No active game"} · {tele.connected ? "Live feed" : "Waiting for data"}</p>
+        <p>{tele.active_game ?? "No active game"} · {tele.connected ? "Live feed" : tele.feed_state}</p>
         <p>{tele.note}</p>
         <dl>
           <dt>RPM / max RPM</dt><dd>{tele.rpm ?? "—"} / {tele.max_rpm ?? "—"}</dd>

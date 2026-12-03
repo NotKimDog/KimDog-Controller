@@ -2,13 +2,18 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import TitleBar from "./lib/components/TitleBar.svelte";
   import SetupPage from "./lib/pages/SetupPage.svelte";
   import DebugPage from "./lib/pages/DebugPage.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import OverviewPage from "./lib/pages/OverviewPage.svelte";
   import WheelbasePage from "./lib/pages/WheelbasePage.svelte";
   import DevicesPage from "./lib/pages/DevicesPage.svelte";
+  import HandbrakePage from "./lib/pages/HandbrakePage.svelte";
+  import ShifterPage from "./lib/pages/ShifterPage.svelte";
   import StalksPage from "./lib/pages/StalksPage.svelte";
+  import PedalsPage from "./lib/pages/PedalsPage.svelte";
   import MappingPage from "./lib/pages/MappingPage.svelte";
   import ProfilesPage from "./lib/pages/ProfilesPage.svelte";
   import LedStudioPage from "./lib/pages/LedStudioPage.svelte";
@@ -37,8 +42,12 @@
   let readyToEnter = $state(false);
   let startupError = $state("");
 
+  let customTitleBar = $state(false);
   let shutdownMessage = $state("");
   onMount(() => {
+    void getCurrentWindow().isDecorated().then((decorated) => {
+      customTitleBar = !decorated;
+    }).catch(() => {});
     const subscription = listen<string>("shutdown-progress", ({ payload }) => {
       shutdownMessage = payload;
     });
@@ -53,7 +62,10 @@
     phase = "loading";
     startupError = "";
     try {
-      setup = await invoke<Setup>("get_setup");
+      [appInfo, setup] = await Promise.all([
+        invoke<AppInfo>("get_app_info"),
+        invoke<Setup>("get_setup"),
+      ]);
       if (!setup.complete) { phase = "setup"; return; }
       await startRuntime();
     } catch (reason) {
@@ -65,11 +77,10 @@
   async function startRuntime() {
     phase = "loading";
     try {
-      const [info, nav, prefs] = await Promise.all([
-        invoke<AppInfo>("get_app_info"), invoke<NavItem[]>("get_navigation"),
+      const [nav, prefs] = await Promise.all([
+        invoke<NavItem[]>("get_navigation"),
         invoke<{compact_sidebar:boolean}>("get_application_settings"),
       ]);
-      appInfo = info;
       navItems = nav;
       collapsed = prefs.compact_sidebar;
       readyToEnter = false;
@@ -107,6 +118,9 @@
   }
 </script>
 
+<div class="app-window" class:linux={appInfo?.platform === "Linux"}>
+  {#if customTitleBar}<TitleBar info={appInfo} />{/if}
+  <div class="app-body">
 {#if shutdownMessage}
   <div class="boot">
     <div class="boot-card">
@@ -159,8 +173,14 @@
         <DevicesPage />
       {:else if currentPage === "wheelbase"}
         <WheelbasePage />
+      {:else if currentPage === "handbrake"}
+        <HandbrakePage platform={appInfo?.platform} />
+      {:else if currentPage === "shifter"}
+        <ShifterPage platform={appInfo?.platform} />
+      {:else if currentPage === "pedals"}
+        <PedalsPage platform={appInfo?.platform} />
       {:else if currentPage === "mapping"}
-        <MappingPage windows={appInfo?.platform === "Windows"} />
+        <MappingPage platform={appInfo?.platform} />
       {:else if currentPage === "stalks"}
         <StalksPage />
       {:else if currentPage === "profiles"}
@@ -181,8 +201,12 @@
     </main>
   </div>
 {/if}
+  </div>
+</div>
 
 <style>
+  .app-window { display: flex; flex-direction: column; height: 100%; }
+  .app-body { flex: 1; min-height: 0; overflow: auto; }
   .boot {
     height: 100%;
     display: grid;

@@ -32,6 +32,24 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: None,
         },
         NavItem {
+            id: "pedals".into(),
+            label: "Pedals".into(),
+            icon: "pedals".into(),
+            section: None,
+        },
+        NavItem {
+            id: "shifter".into(),
+            label: "Shifter".into(),
+            icon: "shifter".into(),
+            section: None,
+        },
+        NavItem {
+            id: "handbrake".into(),
+            label: "Handbrake".into(),
+            icon: "handbrake".into(),
+            section: None,
+        },
+        NavItem {
             id: "mapping".into(),
             label: "Button mapping".into(),
             icon: "edit".into(),
@@ -125,7 +143,7 @@ pub fn set_active_profile(
         if !preferences.is_available(&profile_id, &devices) {
             return Err("This preset requires compatible connected hardware.".into());
         }
-        preferences.manual_profile = profile_id;
+        preferences.select_manual(profile_id);
         Ok(())
     })?;
     Ok(state.lighting_status())
@@ -176,7 +194,9 @@ pub fn get_telemetry_status(state: State<'_, Arc<AppState>>) -> TelemetryStatus 
 
 #[tauri::command]
 pub fn get_input(state: State<'_, Arc<AppState>>) -> crate::input::View {
-    state.input.read().view.clone()
+    let mut view = state.input.read().view.clone();
+    view.required_virtual_buttons = view.settings.required_virtual_buttons();
+    view
 }
 #[tauri::command]
 pub fn save_input(
@@ -186,13 +206,142 @@ pub fn save_input(
     state.input.write().save_mapping(settings)
 }
 #[tauri::command]
+pub fn mirror_controller_buttons(
+    state: State<'_, Arc<AppState>>,
+    device_id: String,
+) -> Result<usize, String> {
+    state.onboarding.read().require_complete()?;
+    let limit = if cfg!(windows) {
+        128
+    } else if cfg!(target_os = "linux") {
+        56
+    } else {
+        return Err("Virtual controller output is unavailable on this platform.".into());
+    };
+    state.input.write().mirror_buttons(&device_id, limit)
+}
+
+#[derive(serde::Serialize)]
+pub struct PedalView {
+    settings: crate::input::VirtualPedals,
+    axes: Vec<crate::input::Axis>,
+    status: String,
+    axis_sample_gap_ms: Option<u32>,
+}
+
+#[tauri::command]
+pub fn get_pedals(state: State<'_, Arc<AppState>>) -> PedalView {
+    let input = state.input.read();
+    PedalView {
+        settings: input.view.settings.virtual_pedals.clone(),
+        axes: input.view.axes.clone(),
+        status: input.view.virtual_status.clone(),
+        axis_sample_gap_ms: input.view.axis_sample_gap_ms,
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct ShifterView {
+    settings: crate::input::Shifter,
+    devices: Vec<crate::input::Device>,
+    last_press: Option<crate::input::Press>,
+    gear: Option<usize>,
+    conflict: bool,
+    status: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct HandbrakeView {
+    settings: crate::input::Handbrake,
+    axes: Vec<crate::input::Axis>,
+    pressed: bool,
+    status: String,
+}
+
+#[tauri::command]
+pub fn get_handbrake(state: State<'_, Arc<AppState>>) -> HandbrakeView {
+    let input = state.input.read();
+    HandbrakeView {
+        settings: input.view.settings.handbrake.clone(),
+        axes: input.view.axes.clone(),
+        pressed: input.view.handbrake_pressed,
+        status: input.view.virtual_status.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn save_handbrake(
+    state: State<'_, Arc<AppState>>,
+    settings: crate::input::Handbrake,
+) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    if !cfg!(any(windows, target_os = "linux")) {
+        return Err("Virtual handbrake output is available on Windows and Linux.".into());
+    }
+    #[cfg(target_os = "linux")]
+    if settings.enabled
+        && settings.mode == crate::input::HandbrakeMode::Button
+        && usize::from(settings.virtual_button) > crate::input::linux::OUTPUT_BUTTONS
+    {
+        return Err(format!(
+            "Choose a handbrake output button from 1 to {}.",
+            crate::input::linux::OUTPUT_BUTTONS
+        ));
+    }
+    state.input.write().save_handbrake(settings)
+}
+
+#[tauri::command]
+pub fn get_shifter(state: State<'_, Arc<AppState>>) -> ShifterView {
+    let input = state.input.read();
+    let view = &input.view;
+    ShifterView {
+        settings: view.settings.shifter.clone(),
+        devices: view
+            .devices
+            .iter()
+            .filter(|device| !device.name.to_ascii_lowercase().contains("vjoy"))
+            .cloned()
+            .collect(),
+        last_press: view.last_press.clone(),
+        gear: view.shifter_gear,
+        conflict: view.shifter_conflict,
+        status: view.virtual_status.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn save_shifter(
+    state: State<'_, Arc<AppState>>,
+    settings: crate::input::Shifter,
+) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    if !cfg!(any(windows, target_os = "linux")) {
+        return Err("Virtual shifter output is available on Windows and Linux.".into());
+    }
+    #[cfg(target_os = "linux")]
+    if settings.enabled
+        && settings
+            .output_buttons
+            .iter()
+            .any(|&button| usize::from(button) > crate::input::linux::OUTPUT_BUTTONS)
+    {
+        return Err(format!(
+            "Choose gear output buttons from 1 to {}.",
+            crate::input::linux::OUTPUT_BUTTONS
+        ));
+    }
+    state.input.write().save_shifter(settings)
+}
+
+#[tauri::command]
 pub fn save_virtual_pedals(
     state: State<'_, Arc<AppState>>,
     pedals: crate::input::VirtualPedals,
 ) -> Result<(), String> {
     state.onboarding.read().require_complete()?;
-    if !cfg!(windows) {
-        return Err("vJoy is available on Windows.".into());
+    if !cfg!(any(windows, target_os = "linux")) {
+        return Err("Virtual pedal output is available on Windows and Linux.".into());
     }
     state.input.write().save_virtual_pedals(pedals)
 }
@@ -203,6 +352,8 @@ pub struct RgbView {
     effects: &'static [&'static str],
     startup: &'static [&'static str],
     status: String,
+    wheel_connected: bool,
+    wheel_preview_active: bool,
 }
 #[derive(serde::Serialize)]
 pub struct Diagnostics {
@@ -277,6 +428,13 @@ pub fn get_rgb(state: State<'_, Arc<AppState>>, ambient: bool) -> RgbView {
         effects: crate::rgb::EFFECTS,
         startup: crate::rgb::STARTUP,
         status: channel.status.clone(),
+        wheel_connected: state
+            .wheel_serial_open
+            .load(std::sync::atomic::Ordering::Acquire),
+        wheel_preview_active: state
+            .wheel_colour_preview
+            .read()
+            .is_some_and(|(_, until)| std::time::Instant::now() < until),
     }
 }
 #[tauri::command]
@@ -315,13 +473,13 @@ pub fn preview_rgb(
         sample.max_rpm = Some(settings.max_rpm);
         sample
     });
-    crate::rgb::effects::render(
-        &settings,
-        seconds.clamp(0.0, 86400.0),
-        boot.then_some(seconds),
-        telemetry.as_ref(),
-        count,
-    )
+    let elapsed = seconds.clamp(0.0, 86400.0);
+    let boot_time = boot.then_some(elapsed);
+    if count == 10 {
+        crate::rgb::effects::render_wheel(&settings, elapsed, boot_time, telemetry.as_ref())
+    } else {
+        crate::rgb::effects::render(&settings, elapsed, boot_time, telemetry.as_ref(), count)
+    }
 }
 
 #[tauri::command]
@@ -390,6 +548,8 @@ fn profile_views(
 pub struct PresetsView {
     profiles: Vec<ProfileView>,
     manual_profile: String,
+    manual_by_category: std::collections::BTreeMap<crate::presets::Category, String>,
+    active_by_category: std::collections::BTreeMap<crate::presets::Category, String>,
     effective_profile: String,
     running_games: Vec<String>,
     follow_game: bool,
@@ -416,6 +576,16 @@ pub fn get_presets(state: State<'_, Arc<AppState>>, device_id: Option<String>) -
     PresetsView {
         profiles: profile_views(&store.preferences, devices),
         manual_profile: store.preferences.manual_profile.clone(),
+        manual_by_category: store.preferences.manual_by_category.clone(),
+        active_by_category: crate::presets::Category::ALL
+            .into_iter()
+            .filter_map(|category| {
+                store
+                    .preferences
+                    .effective_for(category, &store.running_games, devices)
+                    .map(|id| (category, id))
+            })
+            .collect(),
         effective_profile: store
             .preferences
             .effective_profile(&store.running_games, devices),
@@ -560,7 +730,7 @@ pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Resul
         } else {
             preferences.custom_profiles.push(preset);
         }
-        preferences.manual_profile = id.clone();
+        preferences.select_manual(id.clone());
         Ok(())
     })?;
     Ok(id)
@@ -580,6 +750,9 @@ pub fn delete_preset(state: State<'_, Arc<AppState>>, id: String) -> Result<(), 
         preferences
             .assignments
             .retain(|_, assigned| assigned != &id);
+        preferences
+            .manual_by_category
+            .retain(|_, selected| selected != &id);
         if preferences.manual_profile == id {
             preferences.manual_profile = "default".into();
         }
@@ -689,10 +862,13 @@ pub fn get_wheelbase_settings(
     let profile = if let Some(id) = profile_id {
         lookup(&id).ok_or("This preset requires a compatible wheelbase.")?
     } else {
-        let id = store
-            .preferences
-            .effective_profile(&store.running_games, &devices);
-        lookup(&id)
+        let id = store.preferences.effective_for(
+            crate::presets::Category::Wheelbase,
+            &store.running_games,
+            &devices,
+        );
+        id.as_deref()
+            .and_then(lookup)
             .or_else(|| lookup("default"))
             .expect("built-in default profile")
     };
@@ -738,7 +914,7 @@ pub fn save_wheelbase_settings(
             profile.rgb_settings = None;
             profile.legacy_rgb = None;
             prefs.custom_profiles.push(profile);
-            prefs.manual_profile = result.clone();
+            prefs.select_manual(result.clone());
         } else {
             let profile = prefs
                 .custom_profiles
@@ -976,6 +1152,17 @@ pub fn accept_warning(
 ) -> Result<crate::onboarding::View, String> {
     state.onboarding.write().accept(confirmed)
 }
+#[tauri::command]
+pub fn save_update_channel(
+    state: State<'_, Arc<AppState>>,
+    channel: crate::onboarding::UpdateChannel,
+) -> Result<(), String> {
+    let mut onboarding = state.onboarding.write();
+    onboarding.require_complete()?;
+    onboarding.finish(channel)?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn finish_setup(
     state: State<'_, Arc<AppState>>,

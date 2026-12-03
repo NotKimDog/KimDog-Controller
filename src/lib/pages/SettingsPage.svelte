@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UpdatesPanel from "../components/UpdatesPanel.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -81,6 +82,8 @@
       </section>
     {/if}
   </div>
+
+  <UpdatesPanel />
 
   {#if backups}
     <section class="card sync">

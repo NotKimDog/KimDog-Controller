@@ -4,11 +4,23 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedState {
+    Unavailable,
+    Idle,
+    Waiting,
+    Connected,
+    Weak,
+    Lost,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryStatus {
     pub engine_ready: bool,
     pub active_game: Option<String>,
     pub connected: bool,
+    pub feed_state: FeedState,
     pub rpm: Option<u32>,
     pub max_rpm: Option<u32>,
     pub speed_kmh: Option<f32>,
@@ -31,7 +43,7 @@ pub struct SupportedGame {
     pub notes: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Sample {
     sequence: u64,
     rpm: Option<u32>,
@@ -52,6 +64,11 @@ impl TelemetryStatus {
             engine_ready: cfg!(windows),
             active_game: None,
             connected: false,
+            feed_state: if cfg!(windows) {
+                FeedState::Idle
+            } else {
+                FeedState::Unavailable
+            },
             rpm: None,
             max_rpm: None,
             speed_kmh: None,
@@ -320,46 +337,104 @@ pub fn supports_game(name: &str) -> bool {
     )
 }
 
+fn freshness(last: Option<Instant>, now: Instant) -> FeedState {
+    let Some(last) = last else {
+        return FeedState::Waiting;
+    };
+    let age = now.saturating_duration_since(last);
+    if age < Duration::from_millis(350) {
+        FeedState::Connected
+    } else if age < Duration::from_secs(2) {
+        FeedState::Weak
+    } else {
+        FeedState::Lost
+    }
+}
+
+fn feed_status(
+    name: &str,
+    waiting_note: &str,
+    last: Option<&(Instant, Sample)>,
+    now: Instant,
+) -> TelemetryStatus {
+    let mut status = TelemetryStatus::default_status();
+    status.active_game = Some(name.into());
+    status.feed_state = freshness(last.map(|(received, _)| *received), now);
+    match status.feed_state {
+        FeedState::Connected => {
+            if let Some((_, sample)) = last {
+                update(&mut status, sample);
+            }
+        }
+        FeedState::Weak => status.note = "Telemetry interrupted · waiting for fresh frames".into(),
+        FeedState::Lost => status.note = "Telemetry feed lost · still listening".into(),
+        _ => status.note = waiting_note.into(),
+    }
+    status
+}
+
+#[cfg(windows)]
+fn selected_game(state: &crate::state::AppState) -> Option<String> {
+    state
+        .presets
+        .read()
+        .running_games
+        .iter()
+        .find(|name| supports_game(name))
+        .cloned()
+}
+
 fn monitor(app: Weak<crate::state::AppState>) {
+    let mut previous = None;
+    let mut sequence = None;
     let mut last = None;
-    let mut advanced = false;
-    let mut changed = Instant::now();
     while let Some(state) = app.upgrade() {
+        if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         let games = state.presets.read().running_games.clone();
         let source = games.iter().find(|name| supports_game(name));
-        if !source.is_some_and(|name| name.starts_with("Farming Simulator")) {
-            let mut status = TelemetryStatus::default_status();
-            status.active_game = source.cloned().or_else(|| games.first().cloned());
-            if let Some((name, sample)) = source.and_then(|name| read_game(name).map(|s| (name, s)))
-            {
-                let key = (name.clone(), sample.sequence);
-                if last.as_ref() != Some(&key) {
-                    advanced = last.as_ref().is_some_and(|(previous, _)| previous == name);
-                    changed = Instant::now();
-                    last = Some(key);
-                }
-                if advanced && changed.elapsed() < Duration::from_secs(1) {
-                    update(&mut status, sample);
-                } else {
-                    status.note = "Waiting for fresh telemetry frames".into();
-                }
-            } else {
-                last = None;
-                if source.is_some() && cfg!(windows) {
-                    status.note = "Waiting for a live driving session and telemetry feed".into();
-                }
-            }
-            *state.telemetry.write() = status;
-        } else {
+        if source != previous.as_ref() {
+            previous = source.cloned();
+            sequence = None;
             last = None;
         }
-        let interval = if source.is_some() { 16 } else { 100 };
+        match source {
+            Some(name) if cfg!(windows) && name.starts_with("Farming Simulator") => {}
+            Some(name) if cfg!(windows) => {
+                let now = Instant::now();
+                if let Some(sample) = read_game(name) {
+                    if sequence
+                        .replace(sample.sequence)
+                        .is_some_and(|old| old != sample.sequence)
+                    {
+                        last = Some((now, sample));
+                    }
+                }
+                *state.telemetry.write() = feed_status(
+                    name,
+                    "Waiting for a live driving session and telemetry feed",
+                    last.as_ref(),
+                    now,
+                );
+            }
+            _ => {
+                let mut status = TelemetryStatus::default_status();
+                status.active_game = games.first().cloned();
+                *state.telemetry.write() = status;
+            }
+        }
+        let interval = if source.is_some() && cfg!(windows) {
+            16
+        } else {
+            100
+        };
         drop(state);
         std::thread::sleep(Duration::from_millis(interval));
     }
 }
 
-fn update(status: &mut TelemetryStatus, sample: Sample) {
+fn update(status: &mut TelemetryStatus, sample: &Sample) {
     status.connected = true;
     status.note = "Receiving live game telemetry".into();
     status.rpm = sample.rpm;
@@ -382,24 +457,39 @@ async fn farming(app: Weak<crate::state::AppState>) {
         time::{sleep, timeout},
     };
     let active = |state: &crate::state::AppState| {
-        state
-            .presets
-            .read()
-            .running_games
-            .iter()
-            .find(|name| name.starts_with("Farming Simulator"))
-            .cloned()
+        if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
+            return None;
+        }
+        selected_game(state).filter(|name| name.starts_with("Farming Simulator"))
+    };
+    let mut previous_game = None;
+    let mut last = None;
+    let publish = |state: &crate::state::AppState, name: &str, last: Option<&(Instant, Sample)>| {
+        if active(state).as_deref() == Some(name) {
+            *state.telemetry.write() = feed_status(
+                name,
+                "Waiting for the MOZA farming telemetry mod",
+                last,
+                Instant::now(),
+            );
+        }
     };
     while let Some(state) = app.upgrade() {
+        if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         let Some(name) = active(&state) else {
+            previous_game = None;
+            last = None;
             drop(state);
-            sleep(Duration::from_millis(500)).await;
+            sleep(Duration::from_millis(200)).await;
             continue;
         };
-        let mut status = TelemetryStatus::default_status();
-        status.active_game = Some(name.clone());
-        status.note = "Waiting for the MOZA farming telemetry mod".into();
-        *state.telemetry.write() = status.clone();
+        if previous_game.as_ref() != Some(&name) {
+            previous_game = Some(name.clone());
+            last = None;
+        }
+        publish(&state, &name, last.as_ref());
         drop(state);
         if let Ok(mut pipe) = ServerOptions::new()
             .access_outbound(false)
@@ -407,21 +497,27 @@ async fn farming(app: Weak<crate::state::AppState>) {
             .first_pipe_instance(true)
             .create(r"\\.\pipe\MozaTelemetry")
         {
-            while timeout(Duration::from_millis(500), pipe.connect())
-                .await
-                .is_err()
-            {
-                if !app
-                    .upgrade()
-                    .is_some_and(|s| active(&s).as_ref() == Some(&name))
-                {
-                    break;
+            let connected = loop {
+                match timeout(Duration::from_millis(200), pipe.connect()).await {
+                    Ok(result) => break result.is_ok(),
+                    Err(_) => {
+                        let Some(state) = app.upgrade() else {
+                            return;
+                        };
+                        if active(&state).as_deref() != Some(&name) {
+                            break false;
+                        }
+                        publish(&state, &name, last.as_ref());
+                    }
                 }
+            };
+            if !connected {
+                sleep(Duration::from_millis(200)).await;
+                continue;
             }
             let mut buffer = Vec::new();
             let mut chunk = [0; 4096];
             let mut previous_physics = None;
-            let mut updated = Instant::now();
             while let Some(state) = app.upgrade() {
                 if active(&state).as_ref() != Some(&name) {
                     break;
@@ -444,12 +540,16 @@ async fn farming(app: Weak<crate::state::AppState>) {
                                     break;
                                 }
                             };
+                            if !data["isInVehicle"].is_boolean()
+                                && !data["currentPhysicsTime"].is_number()
+                            {
+                                continue;
+                            }
                             let physics = data["currentPhysicsTime"].as_f64();
                             if physics.is_some() && physics == previous_physics {
                                 continue;
                             }
                             previous_physics = physics;
-                            updated = Instant::now();
                             let mut sample = Sample::default();
                             if data["isInVehicle"].as_bool() == Some(true) {
                                 sample.left = data["leftTurnIndicator"].as_bool() == Some(true);
@@ -467,7 +567,7 @@ async fn farming(app: Weak<crate::state::AppState>) {
                                         .and_then(gear);
                                 }
                             }
-                            update(&mut status, sample);
+                            last = Some((Instant::now(), sample));
                         }
                         if malformed {
                             break;
@@ -477,19 +577,23 @@ async fn farming(app: Weak<crate::state::AppState>) {
                     Ok(_) => break,
                     Err(_) => {}
                 }
-                if updated.elapsed() > Duration::from_secs(1) {
-                    status = TelemetryStatus::default_status();
-                    status.active_game = Some(name.clone());
-                    status.note = "Waiting for fresh Farming Simulator telemetry".into();
-                }
                 if let Some(state) = app.upgrade() {
-                    *state.telemetry.write() = status.clone();
+                    publish(&state, &name, last.as_ref());
                 }
             }
         } else if let Some(state) = app.upgrade() {
-            state.telemetry.write().note =
-                "The MOZA telemetry pipe is unavailable. Check whether Pit House is using it."
-                    .into();
+            if active(&state).as_deref() == Some(&name) {
+                let mut status = feed_status(
+                    &name,
+                    "The MOZA telemetry pipe is unavailable. Check whether Pit House is using it.",
+                    last.as_ref(),
+                    Instant::now(),
+                );
+                if status.feed_state == FeedState::Waiting {
+                    status.feed_state = FeedState::Unavailable;
+                }
+                *state.telemetry.write() = status;
+            }
         }
         sleep(Duration::from_millis(500)).await;
     }
@@ -498,6 +602,35 @@ async fn farming(app: Weak<crate::state::AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_feed_clears_values_before_becoming_lost() {
+        let start = Instant::now();
+        let sample = (
+            start,
+            Sample {
+                rpm: Some(1800),
+                left: true,
+                ..Sample::default()
+            },
+        );
+        let read = |age| {
+            feed_status(
+                "Farming Simulator 25",
+                "Waiting",
+                Some(&sample),
+                start + Duration::from_millis(age),
+            )
+        };
+        assert_eq!(read(100).feed_state, FeedState::Connected);
+        assert_eq!(read(100).rpm, Some(1800));
+        let weak = read(400);
+        assert_eq!(weak.feed_state, FeedState::Weak);
+        assert!(!weak.connected);
+        assert!(!weak.left);
+        assert_eq!(weak.rpm, None);
+        assert_eq!(read(2000).feed_state, FeedState::Lost);
+    }
+
     #[cfg(windows)]
     #[test]
     fn windows_reader_reads_an_actual_named_telemetry_mapping() {

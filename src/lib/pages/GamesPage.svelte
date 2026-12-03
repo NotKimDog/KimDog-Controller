@@ -7,6 +7,7 @@
     engine_ready: boolean;
     active_game: string | null;
     connected: boolean;
+    feed_state: string;
     rpm: number | null;
     speed_kmh: number | null;
     gear: number | null;
@@ -85,7 +86,7 @@
     <div class="status card">
       <div class="row"><span>Engine</span><span>{status.engine_ready ? "Ready" : "Unavailable on this platform"}</span></div>
       <div class="row"><span>Telemetry</span><span>{status.note}</span></div>
-      <div class="row"><span>Connected</span><span>{status.connected ? "Yes" : "No"}</span></div>
+      <div class="row"><span>Feed status</span><span class="feed" class:weak={status.feed_state === "weak" || status.feed_state === "lost"}>{status.feed_state}</span></div>
       <div class="row"><span>Active game</span><span>{status.active_game ?? "—"}</span></div>
       {#if status.connected}
         <div class="row"><span>Engine RPM</span><span>{status.rpm ?? "—"}</span></div>
@@ -142,6 +143,8 @@
 </div>
 
 <style>
+  .feed { text-transform: capitalize; }
+  .feed.weak { color: var(--kmd-warning); }
   fieldset { border: 0; padding: 0; display: grid; gap: 10px; justify-items: start; }
   .page { padding: 28px 32px 48px; max-width: 800px; }
   h1 { font-size: 24px; font-weight: 650; }

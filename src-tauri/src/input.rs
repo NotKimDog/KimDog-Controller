@@ -11,6 +11,8 @@ pub struct Binding {
     pub key: String,
     pub mode: String,
     pub milliseconds: u64,
+    #[serde(default)]
+    pub virtual_button: Option<u8>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -18,6 +20,26 @@ pub struct Binding {
 pub struct VirtualAxis {
     pub source: String,
     pub invert: bool,
+    pub deadzone_percent: u8,
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
+impl VirtualAxis {
+    fn output_fraction(&self, axis: &Axis) -> Option<f64> {
+        if axis.min >= axis.max {
+            return None;
+        }
+        let ratio = ((f64::from(axis.raw) - f64::from(axis.min))
+            / (f64::from(axis.max) - f64::from(axis.min)))
+        .clamp(0.0, 1.0);
+        let travel = if self.invert { 1.0 - ratio } else { ratio };
+        let deadzone = f64::from(self.deadzone_percent) / 100.0;
+        Some(if travel <= deadzone {
+            0.0
+        } else {
+            (travel - deadzone) / (1.0 - deadzone)
+        })
+    }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -25,6 +47,89 @@ pub struct VirtualAxis {
 pub struct VirtualPedals {
     pub enabled: bool,
     pub axes: [VirtualAxis; 3],
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandbrakeMode {
+    #[default]
+    Axis,
+    Button,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Handbrake {
+    pub enabled: bool,
+    pub source: String,
+    pub invert: bool,
+    pub mode: HandbrakeMode,
+    pub virtual_axis: usize,
+    pub virtual_button: u8,
+    pub threshold: u8,
+}
+
+impl Default for Handbrake {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            source: String::new(),
+            invert: false,
+            mode: HandbrakeMode::Axis,
+            virtual_axis: 0,
+            virtual_button: 1,
+            threshold: 50,
+        }
+    }
+}
+
+impl Handbrake {
+    #[cfg(any(windows, target_os = "linux", test))]
+    fn button_pressed(&self, travel: Option<f64>, was_pressed: bool) -> bool {
+        let threshold = f64::from(self.threshold) / 100.;
+        let release = f64::from(self.threshold.saturating_sub(5)) / 100.;
+        travel.is_some_and(|value| {
+            if was_pressed {
+                value > release
+            } else {
+                value >= threshold
+            }
+        })
+    }
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shifter {
+    pub enabled: bool,
+    pub device: String,
+    pub device_name: String,
+    pub source_buttons: [u8; 8],
+    pub output_buttons: [u8; 8],
+}
+
+impl Shifter {
+    fn validate(&self) -> Result<(), String> {
+        let mut physical = std::collections::BTreeSet::new();
+        let mut virtual_buttons = std::collections::BTreeSet::new();
+        for (source, output) in self.source_buttons.into_iter().zip(self.output_buttons) {
+            if source > 128 || output > 128 {
+                return Err("Use button numbers 1–128 or 0 for unassigned.".into());
+            }
+            if source > 0
+                && output > 0
+                && (!physical.insert(source) || !virtual_buttons.insert(output))
+            {
+                return Err("Each gear needs a different physical and vJoy button.".into());
+            }
+        }
+        if self.enabled && (self.device.is_empty() || physical.is_empty()) {
+            return Err(
+                "Select a shifter and assign at least one gear before enabling vJoy.".into(),
+            );
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -35,6 +140,9 @@ pub struct Settings {
     pub games: String,
     pub bindings: Vec<Binding>,
     pub virtual_pedals: VirtualPedals,
+    pub virtual_buttons_enabled: bool,
+    pub shifter: Shifter,
+    pub handbrake: Handbrake,
 }
 
 impl Default for Settings {
@@ -45,7 +153,83 @@ impl Default for Settings {
             games: "amtrucks, eurotrucks2".into(),
             bindings: Vec::new(),
             virtual_pedals: VirtualPedals::default(),
+            virtual_buttons_enabled: false,
+            shifter: Shifter::default(),
+            handbrake: Handbrake::default(),
         }
+    }
+}
+
+impl Settings {
+    pub fn required_virtual_buttons(&self) -> u8 {
+        self.assigned_virtual_buttons().max().unwrap_or(0)
+    }
+
+    fn assigned_virtual_buttons(&self) -> impl Iterator<Item = u8> + '_ {
+        self.bindings
+            .iter()
+            .filter_map(|binding| binding.virtual_button)
+            .chain(
+                self.shifter
+                    .source_buttons
+                    .into_iter()
+                    .zip(self.shifter.output_buttons)
+                    .filter(|(source, output)| self.shifter.enabled && *source > 0 && *output > 0)
+                    .map(|(_, output)| output),
+            )
+            .chain(
+                (self.handbrake.enabled && self.handbrake.mode == HandbrakeMode::Button)
+                    .then_some(self.handbrake.virtual_button),
+            )
+    }
+
+    fn mirror_buttons(&mut self, device: &Device, limit: u8) -> Result<usize, String> {
+        if device.button_count == 0 {
+            return Err("The controller did not report any buttons.".into());
+        }
+        let used: std::collections::BTreeSet<_> = self.assigned_virtual_buttons().collect();
+        let missing: Vec<_> = (1..=device.button_count.min(128))
+            .filter(|button| {
+                !self.bindings.iter().any(|binding| {
+                    binding.device == device.id
+                        && binding.button == *button
+                        && binding.virtual_button.is_some()
+                })
+            })
+            .collect();
+        let free: Vec<_> = (1..=limit)
+            .filter(|button| !used.contains(button))
+            .take(missing.len())
+            .collect();
+        if free.len() < missing.len() {
+            return Err(format!(
+                "{} buttons need outputs, but only {} of {limit} virtual button slots are free.",
+                missing.len(),
+                free.len()
+            ));
+        }
+        let count = missing.len();
+        for (button, target) in missing.into_iter().zip(free) {
+            if let Some(existing) = self.bindings.iter_mut().find(|binding| {
+                binding.device == device.id
+                    && binding.button == button
+                    && binding.virtual_button.is_none()
+            }) {
+                existing.virtual_button = Some(target);
+            } else {
+                self.bindings.push(Binding {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    device: device.id.clone(),
+                    label: device.name.clone(),
+                    button,
+                    key: String::new(),
+                    mode: "Hold".into(),
+                    milliseconds: 90,
+                    virtual_button: Some(target),
+                });
+            }
+        }
+        Ok(count)
     }
 }
 
@@ -53,6 +237,7 @@ impl Default for Settings {
 pub struct Device {
     pub id: String,
     pub name: String,
+    pub button_count: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -66,6 +251,8 @@ pub struct Press {
 #[derive(Clone, Serialize)]
 pub struct Axis {
     pub id: String,
+    pub device_id: String,
+    pub standard_axis: Option<char>,
     pub device: String,
     pub name: String,
     pub raw: i32,
@@ -79,7 +266,14 @@ pub struct View {
     pub devices: Vec<Device>,
     pub last_press: Option<Press>,
     pub axes: Vec<Axis>,
+    pub axis_sample_gap_ms: Option<u32>,
     pub virtual_status: String,
+    pub virtual_button_capacity: Option<usize>,
+    pub required_virtual_buttons: u8,
+    pub keyboard_status: String,
+    pub shifter_gear: Option<usize>,
+    pub shifter_conflict: bool,
+    pub handbrake_pressed: bool,
     pub note: String,
 }
 
@@ -96,7 +290,14 @@ impl Store {
             devices: Vec::new(),
             last_press: None,
             axes: Vec::new(),
+            axis_sample_gap_ms: None,
             virtual_status: "vJoy output is off".into(),
+            virtual_button_capacity: None,
+            required_virtual_buttons: 0,
+            keyboard_status: String::new(),
+            shifter_gear: None,
+            shifter_conflict: false,
+            handbrake_pressed: false,
             note: "Waiting for controller input".into(),
         };
         let mut error = None;
@@ -122,15 +323,62 @@ impl Store {
 
     pub fn save_mapping(&mut self, mut settings: Settings) -> Result<(), String> {
         settings.virtual_pedals = self.view.settings.virtual_pedals.clone();
+        settings.shifter = self.view.settings.shifter.clone();
+        settings.handbrake = self.view.settings.handbrake.clone();
         self.save(settings)
     }
 
+    pub fn mirror_buttons(&mut self, device_id: &str, limit: u8) -> Result<usize, String> {
+        let device = self
+            .view
+            .devices
+            .iter()
+            .find(|device| device.id == device_id)
+            .ok_or("Connect the controller before mirroring its buttons.")?;
+        if device.name.to_ascii_lowercase().contains("vjoy") {
+            return Err("Choose a physical controller.".into());
+        }
+        let mut settings = self.view.settings.clone();
+        let added = settings.mirror_buttons(device, limit)?;
+        if added > 0 {
+            self.save(settings)?;
+        }
+        Ok(added)
+    }
+
     pub fn save_virtual_pedals(&mut self, pedals: VirtualPedals) -> Result<(), String> {
+        if pedals.axes.iter().any(|axis| axis.deadzone_percent > 100) {
+            return Err("Pedal deadzones must be between 0% and 100%.".into());
+        }
         if pedals.enabled && pedals.axes.iter().all(|axis| axis.source.is_empty()) {
             return Err("Select at least one physical pedal axis to enable vJoy.".into());
         }
         let mut settings = self.view.settings.clone();
         settings.virtual_pedals = pedals;
+        self.save(settings)
+    }
+
+    pub fn save_shifter(&mut self, shifter: Shifter) -> Result<(), String> {
+        shifter.validate()?;
+        let mut settings = self.view.settings.clone();
+        settings.shifter = shifter;
+        self.save(settings)
+    }
+
+    pub fn save_handbrake(&mut self, handbrake: Handbrake) -> Result<(), String> {
+        if handbrake.virtual_axis >= 5
+            || !(1..=128).contains(&handbrake.virtual_button)
+            || !(1..=100).contains(&handbrake.threshold)
+        {
+            return Err(
+                "Choose a valid vJoy axis or button and a threshold between 1% and 100%.".into(),
+            );
+        }
+        if handbrake.enabled && handbrake.source.is_empty() {
+            return Err("Select a physical axis before enabling handbrake output.".into());
+        }
+        let mut settings = self.view.settings.clone();
+        settings.handbrake = handbrake;
         self.save(settings)
     }
 
@@ -142,10 +390,25 @@ impl Store {
             || settings.bindings.iter().any(|item| {
                 !(1..=128).contains(&item.button)
                     || item.device.is_empty()
+                    || item
+                        .virtual_button
+                        .is_some_and(|button| !(1..=128).contains(&button))
                     || !(25..=1000).contains(&item.milliseconds)
             })
         {
             return Err("Check the controller, button number and pulse duration.".into());
+        }
+        if settings.handbrake.enabled
+            && settings.handbrake.mode == HandbrakeMode::Button
+            && settings.shifter.enabled
+            && settings
+                .shifter
+                .source_buttons
+                .into_iter()
+                .zip(settings.shifter.output_buttons)
+                .any(|(source, output)| source != 0 && output == settings.handbrake.virtual_button)
+        {
+            return Err("That vJoy button is already assigned to a shifter gear.".into());
         }
         write(&self.path, &settings)?;
         self.view.settings = settings;
@@ -181,6 +444,7 @@ fn migrate(data: &serde_json::Value) -> Settings {
                     .unwrap_or("Imported controller")
                     .into(),
                 key: item["Key"].as_str()?.into(),
+                virtual_button: None,
                 mode: item["Mode"].as_str().unwrap_or("Hold").into(),
                 milliseconds: item["PulseMilliseconds"]
                     .as_u64()
@@ -195,6 +459,9 @@ fn migrate(data: &serde_json::Value) -> Settings {
         games: text("AllowedProcesses"),
         bindings,
         virtual_pedals: VirtualPedals::default(),
+        virtual_buttons_enabled: false,
+        shifter: Shifter::default(),
+        handbrake: Handbrake::default(),
     }
 }
 
@@ -219,6 +486,13 @@ pub fn keycode(name: &str) -> Option<u16> {
     {
         return Some(0x6f + n);
     }
+    if let Some(number) = upper
+        .strip_prefix("NUMPAD")
+        .and_then(|text| text.parse::<u16>().ok())
+        .filter(|n| *n < 10)
+    {
+        return Some(0x60 + number);
+    }
     Some(match upper.as_str() {
         "SPACE" => 0x20,
         "ENTER" | "RETURN" => 0x0d,
@@ -230,7 +504,23 @@ pub fn keycode(name: &str) -> Option<u16> {
         "ARROWDOWN" | "DOWN" => 0x28,
         "ALTLEFT" | "LEFTALT" => 0xa4,
         "ALTRIGHT" | "RIGHTALT" => 0xa5,
-        "CONTROLLEFT" | "LEFTCTRL" => 0xa2,
+        "CONTROLLEFT" | "LEFTCTRL" | "LEFTCONTROL" | "CTRL" | "CONTROL" => 0xa2,
+        "CONTROLRIGHT" | "RIGHTCTRL" | "RIGHTCONTROL" => 0xa3,
+        "SHIFT" => 0xa0,
+        "ALT" => 0xa4,
+        "SHIFTRIGHT" | "RIGHTSHIFT" => 0xa1,
+        "INSERT" => 0x2d,
+        "DELETE" => 0x2e,
+        "HOME" => 0x24,
+        "END" => 0x23,
+        "PAGEUP" | "PRIOR" => 0x21,
+        "PAGEDOWN" | "NEXT" => 0x22,
+        "NUMLOCK" => 0x90,
+        "NUMPADADD" | "ADD" => 0x6b,
+        "NUMPADSUBTRACT" | "SUBTRACT" => 0x6d,
+        "NUMPADDECIMAL" | "DECIMAL" => 0x6e,
+        "BACKQUOTE" | "OEM3" => 0xc0,
+        "EQUAL" | "=" | "OEMPLUS" => 0xbb,
         "SHIFTLEFT" | "LEFTSHIFT" => 0xa0,
         "BACKSLASH" | "\\" | "OEM5" => 0xdc,
         "SEMICOLON" | "OEM1" => 0xba,
@@ -260,7 +550,19 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
             }
         });
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window;
+        let state = Arc::downgrade(app);
+        std::thread::spawn(move || {
+            linux::run(state.clone());
+            if let Some(app) = state.upgrade() {
+                app.input_stopped
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
+        });
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = window;
         let mut input = app.input.write();
@@ -271,7 +573,10 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
 
 #[cfg(windows)]
 mod windows_input {
-    use super::*;
+    use super::{
+        key_state::{enqueue, Contact, Pulses},
+        *,
+    };
     use std::{
         collections::{HashMap, HashSet},
         ffi::c_void,
@@ -302,7 +607,21 @@ mod windows_input {
         info: Device,
         handle: di::IDirectInputDevice8W,
         buffered: bool,
-        axes: Vec<(u32, String, i32, i32)>,
+        axes: Vec<(u32, Option<char>, String, i32, i32)>,
+    }
+
+    fn binding_device<'a>(
+        devices: &'a HashMap<String, Stick>,
+        binding: &Binding,
+    ) -> Option<&'a Stick> {
+        if let Some(device) = devices.get(&binding.device) {
+            return Some(device);
+        }
+        let mut matches = devices
+            .values()
+            .filter(|stick| stick.info.name.eq_ignore_ascii_case(&binding.label));
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
     }
 
     unsafe extern "system" fn enumerate(
@@ -338,11 +657,7 @@ mod windows_input {
         }
     }
 
-    fn scan(
-        api: &di::IDirectInput8W,
-        hwnd: HWND,
-        devices: &mut HashMap<String, Stick>,
-    ) -> windows::core::Result<()> {
+    fn discover(api: &di::IDirectInput8W) -> windows::core::Result<Vec<di::DIDEVICEINSTANCEW>> {
         let mut attached = Vec::<di::DIDEVICEINSTANCEW>::new();
         unsafe {
             api.EnumDevices(
@@ -352,6 +667,15 @@ mod windows_input {
                 di::DIEDFL_ATTACHEDONLY,
             )?;
         }
+        Ok(attached)
+    }
+
+    fn apply_inventory(
+        api: &di::IDirectInput8W,
+        hwnd: HWND,
+        devices: &mut HashMap<String, Stick>,
+        attached: Vec<di::DIDEVICEINSTANCEW>,
+    ) {
         let mut seen = HashSet::new();
         for entry in attached {
             let id = format!("{:?}", entry.guidInstance)
@@ -369,6 +693,12 @@ mod windows_input {
                 let handle = joystick.ok_or(windows::core::Error::from_hresult(
                     windows::core::HRESULT(0x80004005_u32 as i32),
                 ))?;
+                let mut capabilities = di::DIDEVCAPS {
+                    dwSize: size_of::<di::DIDEVCAPS>() as u32,
+                    ..Default::default()
+                };
+                let button_count = unsafe { handle.GetCapabilities(&mut capabilities) }
+                    .map_or(0, |_| capabilities.dwButtons.min(128) as usize);
                 let mut objects: Vec<di::DIOBJECTDATAFORMAT> = (0..128)
                     .map(|i| di::DIOBJECTDATAFORMAT {
                         pguid: &di::GUID_Button,
@@ -429,7 +759,13 @@ mod windows_input {
                         let name = String::from_utf16_lossy(&axis.tszName)
                             .trim_end_matches('\0')
                             .to_owned();
-                        ranges.push((axis.dwType, name, range.lMin, range.lMax));
+                        let standard_axis = match axis.guidType {
+                            di::GUID_XAxis => Some('x'),
+                            di::GUID_YAxis => Some('y'),
+                            di::GUID_ZAxis => Some('z'),
+                            _ => None,
+                        };
+                        ranges.push((axis.dwType, standard_axis, name, range.lMin, range.lMax));
                     }
                     handle
                         .SetCooperativeLevel(hwnd, di::DISCL_NONEXCLUSIVE | di::DISCL_BACKGROUND)?;
@@ -440,7 +776,7 @@ mod windows_input {
                             dwObj: 0,
                             dwHow: di::DIPH_DEVICE,
                         },
-                        dwData: 64,
+                        dwData: 256,
                     };
                     // DirectInput encodes predefined properties as pointer-sized IDs.
                     buffered = handle
@@ -455,6 +791,7 @@ mod windows_input {
                     info: Device {
                         id: id.clone(),
                         name,
+                        button_count,
                     },
                     handle,
                     buffered,
@@ -466,32 +803,91 @@ mod windows_input {
             }
         }
         devices.retain(|id, _| seen.contains(id));
-        Ok(())
     }
 
-    fn send(code: u16, down: bool) {
-        let extended = matches!(code, 0x25..=0x28 | 0x6f | 0xa5);
+    fn watch_devices(
+        weak: Weak<crate::state::AppState>,
+    ) -> std::sync::mpsc::Receiver<Vec<di::DIDEVICEINSTANCEW>> {
+        use std::sync::{
+            atomic::Ordering,
+            mpsc::{sync_channel, TrySendError},
+        };
+        let (sender, receiver) = sync_channel(1);
+        std::thread::spawn(move || {
+            let Ok(api) = joystick_api() else {
+                return;
+            };
+            while let Some(app) = weak.upgrade() {
+                if app.rgb_stop.load(Ordering::Acquire) {
+                    break;
+                }
+                drop(app);
+                match discover(&api) {
+                    Ok(attached) => {
+                        if matches!(
+                            sender.try_send(attached),
+                            Err(TrySendError::Disconnected(_))
+                        ) {
+                            break;
+                        }
+                    }
+                    Err(error) => tracing::warn!("DirectInput inventory scan: {error}"),
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+        receiver
+    }
+
+    fn key_input(code: u16, down: bool) -> keyboard::INPUT {
+        let scan =
+            unsafe { keyboard::MapVirtualKeyW(u32::from(code), keyboard::MAPVK_VK_TO_VSC_EX) };
+        let extended = scan >> 8 == 0xe0
+            || matches!(code, 0x21..=0x28 | 0x2d | 0x2e | 0x6f | 0x90 | 0xa3 | 0xa5);
         let flags = (if down { 0 } else { keyboard::KEYEVENTF_KEYUP })
+            | (if scan != 0 {
+                keyboard::KEYEVENTF_SCANCODE
+            } else {
+                0
+            })
             | (if extended {
                 keyboard::KEYEVENTF_EXTENDEDKEY
             } else {
                 0
             });
-        let input = keyboard::INPUT {
+        keyboard::INPUT {
             r#type: keyboard::INPUT_KEYBOARD,
             Anonymous: keyboard::INPUT_0 {
                 ki: keyboard::KEYBDINPUT {
-                    wVk: code,
-                    wScan: 0,
+                    wVk: if scan == 0 { code } else { 0 },
+                    wScan: (scan & 0xff) as u16,
                     dwFlags: flags,
                     time: 0,
                     dwExtraInfo: 0,
                 },
             },
-        };
-        unsafe {
-            keyboard::SendInput(1, &input, size_of::<keyboard::INPUT>() as i32);
         }
+    }
+
+    fn send_batch(events: &[(u16, bool)]) -> usize {
+        let inputs: Vec<_> = events
+            .iter()
+            .map(|&(key, down)| key_input(key, down))
+            .collect();
+        if inputs.is_empty() {
+            return 0;
+        }
+        unsafe {
+            keyboard::SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                size_of::<keyboard::INPUT>() as i32,
+            ) as usize
+        }
+    }
+
+    fn is_modifier(code: u16) -> bool {
+        matches!(code, 0xa0..=0xa5 | 0x5b | 0x5c)
     }
 
     fn foreground_game() -> Option<String> {
@@ -527,13 +923,18 @@ mod windows_input {
             return;
         };
         let mut devices = HashMap::new();
-        let mut last_scan = Instant::now() - Duration::from_secs(5);
+        let inventory = watch_devices(weak.clone());
         let mut previous = HashSet::new();
         let mut held = HashSet::new();
         let mut toggles = HashSet::new();
-        let mut pulses = HashMap::<u16, Instant>::new();
+        let mut contacts = HashMap::<String, Contact>::new();
+        let mut momentary = HashMap::<String, Instant>::new();
+        let mut pulses = HashMap::<u16, Pulses>::new();
+        let mut virtual_pulse_until = [None::<Instant>; 128];
         let mut selectors = HashMap::<String, (bool, Instant)>::new();
         let mut last_allowed = false;
+        let mut next_key_attempt = Instant::now();
+        let mut last_output_error = Instant::now() - Duration::from_secs(2);
         let mut sequence = 0;
         let mut last_focus = Instant::now() - Duration::from_secs(1);
         let mut allowed = false;
@@ -544,35 +945,50 @@ mod windows_input {
         let mut stalk_status = "";
         let mut last_stalk_scan = Instant::now() - Duration::from_secs(1);
         let mut device_data = Vec::<i32>::new();
-        let mut virtual_output = super::vjoy::Output::default();
-        let mut last_axes = Instant::now() - Duration::from_millis(33);
+        let virtual_output = super::vjoy::Worker::start(weak.clone());
+        let mut virtual_was_enabled = false;
+        let mut held_handbrake = false;
+        let mut previous_handbrake: Option<(String, bool, u8, u8)> = None;
+        let mut last_axes = Instant::now() - Duration::from_millis(16);
         while let Some(state) = weak.upgrade() {
             if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
                 break;
             }
-            if last_scan.elapsed() >= Duration::from_secs(2) {
-                let scan_result = scan(&api, HWND(window as *mut c_void), &mut devices);
-                last_scan = Instant::now();
+            if let Ok(attached) = inventory.try_recv() {
+                apply_inventory(&api, HWND(window as *mut c_void), &mut devices, attached);
                 let mut store = state.input.write();
-                store.view.devices = devices.values().map(|s| s.info.clone()).collect();
+                store.view.devices = devices.values().map(|stick| stick.info.clone()).collect();
                 store.view.devices.sort_by(|a, b| a.name.cmp(&b.name));
-                if scan_result.is_ok() {
-                    store.view.note = format!("{} DirectInput devices connected", devices.len());
-                }
+                store.view.note = format!("{} DirectInput devices connected", devices.len());
             }
             let mut pressed = HashSet::new();
-            let mut pressed_edges = HashSet::new();
-            let mut released_edges = HashSet::new();
-            let virtual_pedals = state.input.read().view.settings.virtual_pedals.clone();
-            let publish_axes = last_axes.elapsed() >= Duration::from_millis(33);
+            let mut pressed_edges = HashMap::<_, usize>::new();
+            let mut released_edges = HashMap::<_, usize>::new();
+            let settings = state.input.read().view.settings.clone();
+            let virtual_pedals = &settings.virtual_pedals;
+            let handbrake = &settings.handbrake;
+            let handbrake_button = (handbrake.enabled
+                && handbrake.mode == HandbrakeMode::Button
+                && (1..=128).contains(&handbrake.virtual_button))
+            .then_some(handbrake.virtual_button);
+            let digital_enabled = settings.virtual_buttons_enabled
+                || settings.shifter.enabled
+                || handbrake_button.is_some();
+            let virtual_enabled = virtual_pedals.enabled || digital_enabled || handbrake.enabled;
+            let publish_axes = last_axes.elapsed() >= Duration::from_millis(16);
             let mut axes = Vec::new();
             for (id, stick) in &devices {
+                // Avoid polling the virtual device while feeding it. Some vJoy
+                // driver versions can block clients waiting on the same device.
+                if virtual_enabled && stick.info.name.to_ascii_lowercase().contains("vjoy") {
+                    continue;
+                }
                 device_data.resize(32 + stick.axes.len(), 0);
                 device_data.fill(0);
                 let read = unsafe {
                     let _ = stick.handle.Poll();
                     if stick.buffered {
-                        let mut data = [di::DIDEVICEOBJECTDATA::default(); 64];
+                        let mut data = [di::DIDEVICEOBJECTDATA::default(); 256];
                         let mut count = data.len() as u32;
                         if stick
                             .handle
@@ -591,9 +1007,9 @@ mod windows_input {
                             {
                                 let control = (id.clone(), edge.dwOfs as usize + 1);
                                 if edge.dwData & 0x80 != 0 {
-                                    pressed_edges.insert(control);
+                                    *pressed_edges.entry(control).or_default() += 1;
                                 } else {
-                                    released_edges.insert(control);
+                                    *released_edges.entry(control).or_default() += 1;
                                 }
                             }
                         }
@@ -609,13 +1025,16 @@ mod windows_input {
                     }
                     continue;
                 }
-                if (publish_axes || virtual_pedals.enabled)
+                if (publish_axes || virtual_pedals.enabled || handbrake.enabled)
                     && !stick.info.name.to_ascii_lowercase().contains("vjoy")
                 {
-                    for ((object, name, min, max), raw) in stick.axes.iter().zip(&device_data[32..])
+                    for ((object, standard_axis, name, min, max), raw) in
+                        stick.axes.iter().zip(&device_data[32..])
                     {
                         axes.push(Axis {
                             id: format!("{id}:{object}"),
+                            device_id: id.clone(),
+                            standard_axis: *standard_axis,
                             device: stick.info.name.clone(),
                             name: name.clone(),
                             raw: *raw,
@@ -634,16 +1053,8 @@ mod windows_input {
                     }
                 }
             }
-            let virtual_status = virtual_output.update(&virtual_pedals, &axes);
-            if publish_axes {
-                axes.sort_by(|a, b| (&a.device, &a.name).cmp(&(&b.device, &b.name)));
-                let mut store = state.input.write();
-                store.view.axes = axes;
-                store.view.virtual_status = virtual_status.into();
-                last_axes = Instant::now();
-            }
             if let Some((id, button)) = pressed_edges
-                .iter()
+                .keys()
                 .next()
                 .or_else(|| pressed.difference(&previous).next())
             {
@@ -655,17 +1066,161 @@ mod windows_input {
                     button: *button,
                 });
             }
-            let settings = state.input.read().view.settings.clone();
             if last_focus.elapsed() >= Duration::from_millis(20) {
                 foreground = foreground_game();
-                allowed =
-                    !settings.game_only
-                        || foreground.as_ref().is_some_and(|file| {
-                            settings.games.split([',', ';']).map(str::trim).any(|game| {
-                                game.trim_end_matches(".exe").eq_ignore_ascii_case(file)
-                            })
-                        });
+                allowed = !settings.game_only
+                    || foreground.as_ref().is_some_and(|file| {
+                        settings
+                            .games
+                            .split([',', ';', '\n'])
+                            .map(str::trim)
+                            .any(|game| game.trim_end_matches(".exe").eq_ignore_ascii_case(file))
+                    });
                 last_focus = Instant::now();
+            }
+            let mut virtual_buttons = [false; 128];
+            if settings.virtual_buttons_enabled {
+                for binding in &settings.bindings {
+                    let Some(target) = binding
+                        .virtual_button
+                        .filter(|button| (1..=128).contains(button))
+                    else {
+                        continue;
+                    };
+                    if let Some(stick) = binding_device(&devices, binding)
+                        .filter(|stick| !stick.info.name.to_ascii_lowercase().contains("vjoy"))
+                    {
+                        let source = (stick.info.id.clone(), binding.button);
+                        let index = usize::from(target - 1);
+                        if pressed_edges.contains_key(&source) {
+                            virtual_pulse_until[index] =
+                                Some(Instant::now() + Duration::from_millis(45));
+                        }
+                        virtual_buttons[index] |= pressed.contains(&source);
+                    }
+                }
+                let now = Instant::now();
+                for (button, deadline) in virtual_buttons.iter_mut().zip(virtual_pulse_until) {
+                    *button |= deadline.is_some_and(|until| until > now);
+                }
+            } else {
+                virtual_pulse_until = [None; 128];
+            }
+
+            let shifter = &settings.shifter;
+            let device = devices
+                .get(&shifter.device)
+                .or_else(|| {
+                    let mut matches = devices.values().filter(|stick| {
+                        !shifter.device_name.is_empty()
+                            && stick.info.name.eq_ignore_ascii_case(&shifter.device_name)
+                    });
+                    let first = matches.next()?;
+                    matches.next().is_none().then_some(first)
+                })
+                .filter(|stick| !stick.info.name.to_ascii_lowercase().contains("vjoy"));
+            let mut active =
+                shifter
+                    .source_buttons
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, &button)| {
+                        (button != 0
+                            && device.is_some_and(|stick| {
+                                pressed.contains(&(stick.info.id.clone(), usize::from(button)))
+                            }))
+                        .then_some(index)
+                    });
+            let gear = active.next();
+            let conflict = active.next().is_some();
+            if shifter.enabled {
+                for &button in &shifter.output_buttons {
+                    if (1..=128).contains(&button) {
+                        virtual_buttons[usize::from(button - 1)] = false;
+                    }
+                }
+                if let Some(button) = gear
+                    .filter(|_| !conflict)
+                    .map(|index| shifter.output_buttons[index])
+                    .filter(|button| (1..=128).contains(button))
+                {
+                    virtual_buttons[usize::from(button - 1)] = true;
+                }
+            }
+            let handbrake_travel = if handbrake.enabled {
+                axes.iter()
+                    .find(|axis| axis.id == handbrake.source)
+                    .and_then(|axis| {
+                        if axis.max <= axis.min {
+                            return None;
+                        }
+                        let travel = ((f64::from(axis.raw) - f64::from(axis.min))
+                            / (f64::from(axis.max) - f64::from(axis.min)))
+                        .clamp(0., 1.);
+                        Some(if handbrake.invert {
+                            1. - travel
+                        } else {
+                            travel
+                        })
+                    })
+            } else {
+                None
+            };
+            if let Some(button) = handbrake_button {
+                let changed = previous_handbrake.as_ref().is_none_or(|previous| {
+                    previous.0 != handbrake.source
+                        || previous.1 != handbrake.invert
+                        || previous.2 != handbrake.threshold
+                        || previous.3 != button
+                });
+                if changed {
+                    held_handbrake = false;
+                    previous_handbrake = Some((
+                        handbrake.source.clone(),
+                        handbrake.invert,
+                        handbrake.threshold,
+                        button,
+                    ));
+                }
+                held_handbrake = handbrake.button_pressed(handbrake_travel, held_handbrake);
+                virtual_buttons[usize::from(button - 1)] = held_handbrake;
+            } else {
+                held_handbrake = false;
+                previous_handbrake = None;
+            }
+            let handbrake_axis = (handbrake.enabled
+                && handbrake.mode == HandbrakeMode::Axis
+                && handbrake.virtual_axis < 5)
+                .then_some((handbrake.virtual_axis, handbrake_travel));
+            if virtual_enabled || virtual_was_enabled {
+                let inputs = virtual_pedals.axes.each_ref().map(|binding| {
+                    let axis = axes.iter().find(|axis| axis.id == binding.source)?;
+                    binding.output_fraction(axis)
+                });
+                virtual_output.submit(super::vjoy::Sample {
+                    pedals_enabled: virtual_pedals.enabled,
+                    inputs,
+                    buttons_enabled: digital_enabled,
+                    buttons: virtual_buttons,
+                    handbrake_axis,
+                    handbrake_button,
+                });
+                virtual_was_enabled = virtual_enabled;
+            }
+            if publish_axes {
+                axes.sort_by(|a, b| (&a.device, &a.name).cmp(&(&b.device, &b.name)));
+                let mut store = state.input.write();
+                let now = Instant::now();
+                let gap = now.duration_since(last_axes);
+                if !store.view.axes.is_empty() && gap >= Duration::from_millis(100) {
+                    store.view.axis_sample_gap_ms =
+                        Some(gap.as_millis().min(u32::MAX as u128) as u32);
+                }
+                store.view.axes = axes;
+                store.view.shifter_gear = gear.filter(|_| !conflict);
+                store.view.shifter_conflict = conflict;
+                store.view.handbrake_pressed = held_handbrake;
+                last_axes = now;
             }
             let mut wanted = HashSet::new();
             let stalk_settings = state.stalks.read().settings.clone();
@@ -721,14 +1276,19 @@ mod windows_input {
                     let actual = |button| pressed.contains(&(id.clone(), button));
                     let rising = |button| {
                         last_stalk.as_ref() == Some(id)
-                            && (pressed_edges.contains(&(id.clone(), button))
+                            && (pressed_edges.contains_key(&(id.clone(), button))
                                 || actual(button) && !previous.contains(&(id.clone(), button)))
                     };
                     let overridden = |button| {
-                        settings
-                            .bindings
-                            .iter()
-                            .any(|binding| binding.device == *id && binding.button == button)
+                        settings.bindings.iter().any(|binding| {
+                            binding.button == button
+                                && binding
+                                    .key
+                                    .split('+')
+                                    .any(|key| keycode(key.trim()).is_some())
+                                && binding_device(&devices, binding)
+                                    .is_some_and(|device| device.info.id == *id)
+                        })
                     };
                     let telemetry = state.telemetry.read();
                     wanted.extend(
@@ -752,28 +1312,26 @@ mod windows_input {
                 }
                 let selector_status = state.telemetry.read().selectors;
                 for binding in &settings.bindings {
-                    let Some(code) = keycode(&binding.key) else {
+                    let codes = || binding.key.split('+').filter_map(|key| keycode(key.trim()));
+                    if codes().next().is_none() {
+                        continue;
+                    }
+                    let Some(device) = binding_device(&devices, binding) else {
                         continue;
                     };
-                    let guid = if devices.contains_key(&binding.device) {
-                        &binding.device
-                    } else {
-                        let mut candidates = devices
-                            .values()
-                            .filter(|stick| stick.info.name.eq_ignore_ascii_case(&binding.label));
-                        let Some(candidate) = candidates.next() else {
-                            continue;
-                        };
-                        if candidates.next().is_some() {
-                            continue;
-                        }
-                        &candidate.info.id
-                    };
+                    let guid = &device.info.id;
                     let control = (guid.clone(), binding.button);
                     let now = pressed.contains(&control);
                     let was = previous.contains(&control);
-                    let rose = (now && !was) || pressed_edges.contains(&control);
-                    let fell = (!now && was) || released_edges.contains(&control);
+                    let rises = pressed_edges
+                        .get(&control)
+                        .copied()
+                        .unwrap_or(usize::from(now && !was));
+                    let falls = released_edges
+                        .get(&control)
+                        .copied()
+                        .unwrap_or(usize::from(!now && was));
+                    let rose = rises > 0;
                     if let Some(index) = binding
                         .mode
                         .strip_prefix("Selector ")
@@ -781,7 +1339,7 @@ mod windows_input {
                         .and_then(|c| c.to_digit(10))
                         .filter(|index| (1..=2).contains(index))
                     {
-                        if !devices.contains_key(guid) {
+                        if !truck_focused || !devices.contains_key(guid) {
                             selectors.remove(&binding.id);
                             continue;
                         }
@@ -795,74 +1353,257 @@ mod windows_input {
                             } else if let Some(actual) = selector_status[(index - 1) as usize] {
                                 selectors.remove(&binding.id);
                                 if actual != wanted {
-                                    pulses.insert(
-                                        code,
-                                        Instant::now()
-                                            + Duration::from_millis(binding.milliseconds),
+                                    enqueue(
+                                        &mut pulses,
+                                        codes(),
+                                        Duration::from_millis(binding.milliseconds),
+                                        1,
                                     );
                                 }
                             }
                         }
                         continue;
                     }
+                    let timestamp = Instant::now();
+                    let press = binding.mode == "Press"
+                        && rose
+                        && (last_allowed || pressed_edges.contains_key(&control))
+                        && momentary.get(&binding.id).is_none_or(|last| {
+                            timestamp.duration_since(*last) >= Duration::from_millis(60)
+                        });
+                    let switched = binding.mode == "Switch"
+                        && contacts
+                            .entry(binding.id.clone())
+                            .or_insert(Contact {
+                                candidate: now,
+                                settled: now,
+                                changed: timestamp,
+                            })
+                            .settled_change(now, timestamp);
+                    if press {
+                        momentary.insert(binding.id.clone(), timestamp);
+                    }
+                    let duration = Duration::from_millis(binding.milliseconds);
                     match binding.mode.as_str() {
-                        "Hold" if now => {
-                            wanted.insert(code);
-                        }
-                        "Hold" if rose => {
-                            pulses.insert(code, Instant::now() + Duration::from_millis(35));
-                        }
-                        "Toggle" if rose => {
+                        "Hold" if now => wanted.extend(codes()),
+                        "Hold" if rose => enqueue(&mut pulses, codes(), duration, rises),
+                        "Toggle" if rises % 2 == 1 => {
                             if !toggles.remove(&binding.id) {
                                 toggles.insert(binding.id.clone());
                             }
                         }
-                        "Pulse" | "Press" if rose => {
-                            pulses.insert(
-                                code,
-                                Instant::now() + Duration::from_millis(binding.milliseconds),
-                            );
-                        }
-                        "PulseBoth" | "Switch" if (rose || fell) && devices.contains_key(guid) => {
-                            pulses.insert(
-                                code,
-                                Instant::now() + Duration::from_millis(binding.milliseconds),
-                            );
-                        }
+                        "Pulse" => enqueue(&mut pulses, codes(), duration, rises),
+                        "PulseBoth" => enqueue(&mut pulses, codes(), duration, rises + falls),
+                        "Press" if press => enqueue(
+                            &mut pulses,
+                            codes(),
+                            duration.max(Duration::from_millis(150)),
+                            1,
+                        ),
+                        "Switch" if switched => enqueue(
+                            &mut pulses,
+                            codes(),
+                            duration.max(Duration::from_millis(150)),
+                            1,
+                        ),
                         _ => {}
                     }
                     if binding.mode == "Toggle"
                         && toggles.contains(&binding.id)
                         && devices.contains_key(guid)
                     {
-                        wanted.insert(code);
+                        wanted.extend(codes());
                     }
                 }
-                pulses.retain(|_, deadline| *deadline > Instant::now());
-                wanted.extend(pulses.keys().copied());
+                let now = Instant::now();
+                pulses.retain(|code, queue| {
+                    let active = queue.advance(now);
+                    if active {
+                        wanted.insert(*code);
+                    }
+                    active
+                        || !queue.pending.is_empty()
+                        || queue.after.is_some_and(|after| now < after)
+                });
             } else {
                 toggles.clear();
+                contacts.clear();
+                momentary.clear();
                 pulses.clear();
                 selectors.clear();
                 last_stalk = None;
             }
-            for key in held.difference(&wanted) {
-                send(*key, false);
+            if held != wanted && Instant::now() >= next_key_attempt {
+                let mut releases: Vec<_> = held.difference(&wanted).copied().collect();
+                let mut presses: Vec<_> = wanted.difference(&held).copied().collect();
+                releases.sort_by_key(|key| (is_modifier(*key), *key));
+                presses.sort_by_key(|key| (!is_modifier(*key), *key));
+                let events: Vec<_> = releases
+                    .into_iter()
+                    .map(|key| (key, false))
+                    .chain(presses.into_iter().map(|key| (key, true)))
+                    .collect();
+                let sent = send_batch(&events).min(events.len());
+                for &(key, down) in &events[..sent] {
+                    if down {
+                        held.insert(key);
+                    } else {
+                        held.remove(&key);
+                    }
+                }
+                if sent < events.len() {
+                    next_key_attempt = Instant::now() + Duration::from_millis(70);
+                    if last_output_error.elapsed() >= Duration::from_secs(2) {
+                        let message = "Windows rejected a mapped key. If the game is elevated, run KimDog at the same privilege level.";
+                        tracing::warn!("{message}");
+                        state.input.write().view.note = message.into();
+                        last_output_error = Instant::now();
+                    }
+                }
             }
-            for key in wanted.difference(&held) {
-                send(*key, true);
-            }
-            held = wanted;
             last_allowed = settings.enabled && allowed;
             previous = pressed;
             drop(state);
             std::thread::sleep(Duration::from_millis(4));
         }
-        for key in held {
-            send(key, false);
-        }
+        let mut releases: Vec<_> = held.into_iter().map(|key| (key, false)).collect();
+        releases.sort_by_key(|(key, _)| (is_modifier(*key), *key));
+        send_batch(&releases);
+        virtual_output.stop();
     }
 }
 
 #[cfg(windows)]
 mod vjoy;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
+
+#[cfg(target_os = "linux")]
+mod linux_keyboard;
+
+#[cfg(any(windows, target_os = "linux"))]
+mod key_state;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirroring_preserves_keyboard_and_skips_reserved_gear_outputs() {
+        let mut settings = Settings::default();
+        settings.shifter.enabled = true;
+        settings.shifter.source_buttons[1] = 5;
+        settings.shifter.output_buttons[1] = 1;
+        let device = Device {
+            id: "wheel".into(),
+            name: "Wheel".into(),
+            button_count: 2,
+        };
+        settings.bindings.push(Binding {
+            id: "existing".into(),
+            device: device.id.clone(),
+            label: device.name.clone(),
+            button: 1,
+            key: "Space".into(),
+            mode: "Pulse".into(),
+            milliseconds: 90,
+            virtual_button: None,
+        });
+        assert!(settings.mirror_buttons(&device, 2).is_err());
+        assert_eq!(settings.bindings[0].virtual_button, None);
+        assert_eq!(settings.mirror_buttons(&device, 3).unwrap(), 2);
+        assert_eq!(settings.bindings[0].key, "Space");
+        assert_eq!(settings.bindings[0].virtual_button, Some(2));
+        assert_eq!(settings.bindings[1].virtual_button, Some(3));
+        assert_eq!(settings.required_virtual_buttons(), 3);
+        assert!(!settings.virtual_buttons_enabled);
+        assert_eq!(settings.mirror_buttons(&device, 3).unwrap(), 0);
+    }
+
+    #[test]
+    fn handbrake_button_holds_through_noise_and_releases_on_disconnect() {
+        let settings = Handbrake::default();
+        assert!(!settings.button_pressed(Some(0.49), false));
+        assert!(settings.button_pressed(Some(0.50), false));
+        assert!(settings.button_pressed(Some(0.48), true));
+        assert!(!settings.button_pressed(Some(0.45), true));
+        assert!(!settings.button_pressed(None, true));
+    }
+
+    #[test]
+    fn shifter_rejects_duplicate_gear_buttons() {
+        let mut settings = Shifter {
+            enabled: true,
+            device: "hgp".into(),
+            source_buttons: [4, 5, 6, 7, 8, 9, 10, 11],
+            output_buttons: [8, 1, 2, 3, 4, 5, 6, 7],
+            ..Default::default()
+        };
+        assert!(settings.validate().is_ok());
+        settings.output_buttons[1] = 8;
+        assert!(settings.validate().is_err());
+        settings.output_buttons[1] = 1;
+        settings.source_buttons[1] = 4;
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn pedal_deadzone_keeps_rest_at_zero_and_rescales_travel() {
+        let mut binding = VirtualAxis {
+            deadzone_percent: 5,
+            ..Default::default()
+        };
+        let mut axis = Axis {
+            id: String::new(),
+            device_id: String::new(),
+            standard_axis: None,
+            device: String::new(),
+            name: String::new(),
+            raw: 4,
+            min: 0,
+            max: 100,
+        };
+        assert_eq!(binding.output_fraction(&axis), Some(0.0));
+        axis.raw = 50;
+        assert!((binding.output_fraction(&axis).unwrap() - 45.0 / 95.0).abs() < 1e-10);
+        axis.raw = 100;
+        assert_eq!(binding.output_fraction(&axis), Some(1.0));
+        binding.invert = true;
+        axis.raw = 96;
+        assert_eq!(binding.output_fraction(&axis), Some(0.0));
+        axis.raw = 0;
+        assert_eq!(binding.output_fraction(&axis), Some(1.0));
+        binding.deadzone_percent = 100;
+        assert_eq!(binding.output_fraction(&axis), Some(0.0));
+    }
+
+    #[test]
+    fn saving_keyboard_mappings_preserves_virtual_pedal_assignments() {
+        let directory = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = directory.join("input-mapping.ini");
+        let mut store = Store::open(path.clone(), None);
+        assert!(!store.view.settings.virtual_pedals.enabled);
+        let stale_mapping_settings = store.view.settings.clone();
+
+        let mut pedals = VirtualPedals {
+            enabled: true,
+            ..Default::default()
+        };
+        pedals.axes[1] = VirtualAxis {
+            source: "pedals:1".into(),
+            invert: true,
+            deadzone_percent: 5,
+        };
+        store.save_virtual_pedals(pedals).unwrap();
+        store.save_mapping(stale_mapping_settings).unwrap();
+
+        let reopened = Store::open(path, None);
+        let saved = &reopened.view.settings.virtual_pedals;
+        assert!(saved.enabled);
+        assert_eq!(saved.axes[1].source, "pedals:1");
+        assert!(saved.axes[1].invert);
+        assert_eq!(saved.axes[1].deadzone_percent, 5);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}

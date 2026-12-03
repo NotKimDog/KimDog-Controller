@@ -1,7 +1,10 @@
-use super::{Axis, VirtualPedals};
+use crate::state::AppState;
+use parking_lot::{Condvar, Mutex};
 use std::{
     os::windows::ffi::OsStrExt,
     path::PathBuf,
+    sync::{Arc, Weak},
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 use windows::{
@@ -15,10 +18,40 @@ use windows::{
 const ID: u32 = 1;
 const USAGES: [u32; 3] = [0x30, 0x31, 0x32];
 
+// Layout of JOYSTICK_POSITION_V2 in the vJoy SDK.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+struct Report {
+    device: u8,
+    padding: [u8; 3],
+    legacy_axes: [i32; 3],
+    pedal_axes: [i32; 3],
+    other_axes: [i32; 12],
+    buttons: u32,
+    hats: [u32; 4],
+    extra_buttons: [u32; 3],
+}
+
+impl Default for Report {
+    fn default() -> Self {
+        Self {
+            device: ID as u8,
+            padding: [0; 3],
+            legacy_axes: [0; 3],
+            pedal_axes: [0; 3],
+            other_axes: [0; 12],
+            buttons: 0,
+            hats: [u32::MAX; 4],
+            extra_buttons: [0; 3],
+        }
+    }
+}
+
 struct Interface {
     acquire: unsafe extern "C" fn(u32) -> i32,
     release: unsafe extern "C" fn(u32),
-    set_axis: unsafe extern "C" fn(i32, u32, u32) -> i32,
+    update: unsafe extern "C" fn(u32, *const Report) -> i32,
+    button_count: unsafe extern "C" fn(u32) -> i32,
     min: unsafe extern "C" fn(u32, u32, *mut i32) -> i32,
     max: unsafe extern "C" fn(u32, u32, *mut i32) -> i32,
 }
@@ -56,7 +89,8 @@ impl Interface {
         Ok(Self {
             acquire: export!("AcquireVJD", unsafe extern "C" fn(u32) -> i32),
             release: export!("RelinquishVJD", unsafe extern "C" fn(u32)),
-            set_axis: export!("SetAxis", unsafe extern "C" fn(i32, u32, u32) -> i32),
+            update: export!("UpdateVJD", unsafe extern "C" fn(u32, *const Report) -> i32),
+            button_count: export!("GetVJDButtonNumber", unsafe extern "C" fn(u32) -> i32),
             min: export!(
                 "GetVJDAxisMin",
                 unsafe extern "C" fn(u32, u32, *mut i32) -> i32
@@ -69,44 +103,159 @@ impl Interface {
     }
 }
 
+pub(super) struct Sample {
+    pub pedals_enabled: bool,
+    pub inputs: [Option<f64>; 3],
+    pub buttons_enabled: bool,
+    pub buttons: [bool; 128],
+    pub handbrake_axis: Option<(usize, Option<f64>)>,
+    pub handbrake_button: Option<u8>,
+}
+
 #[derive(Default)]
-pub(super) struct Output {
+struct Pending {
+    latest: Option<Sample>,
+    stopping: bool,
+}
+
+pub(super) struct Worker {
+    mailbox: Arc<(Mutex<Pending>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Worker {
+    pub fn start(app: Weak<AppState>) -> Self {
+        let mailbox = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
+        let receiver = mailbox.clone();
+        let thread = thread::spawn(move || {
+            let (queue, wake) = &*receiver;
+            let mut output = Output::default();
+            let mut previous_status = "vJoy output is off";
+            let mut previous_capacity = None;
+            loop {
+                let sample = {
+                    let mut pending = queue.lock();
+                    while pending.latest.is_none() && !pending.stopping {
+                        wake.wait(&mut pending);
+                    }
+                    if pending.stopping {
+                        break;
+                    }
+                    pending.latest.take().unwrap()
+                };
+                let status = output.update(sample);
+                let capacity = if output.owned {
+                    Some(output.button_count)
+                } else {
+                    previous_capacity
+                };
+                if status != previous_status || capacity != previous_capacity {
+                    previous_status = status;
+                    previous_capacity = capacity;
+                    if let Some(app) = app.upgrade() {
+                        let mut input = app.input.write();
+                        input.view.virtual_status = status.into();
+                        input.view.virtual_button_capacity = capacity;
+                    }
+                }
+            }
+        });
+        Self {
+            mailbox,
+            thread: Some(thread),
+        }
+    }
+
+    pub fn submit(&self, sample: Sample) {
+        let (queue, wake) = &*self.mailbox;
+        // The driver can block. Replace any waiting sample with the newest input,
+        // and never hold the mailbox lock while making a driver call.
+        queue.lock().latest = Some(sample);
+        wake.notify_one();
+    }
+
+    pub fn stop(mut self) {
+        let (queue, wake) = &*self.mailbox;
+        queue.lock().stopping = true;
+        wake.notify_one();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Output {
     interface: Option<Result<Interface, &'static str>>,
+    owned: bool,
     ranges: Option<[(i32, i32); 3]>,
-    last: [Option<i32>; 3],
+    button_count: usize,
+    extra_ranges: [Option<(i32, i32)>; 5],
+    handbrake_axis: Option<usize>,
+    neutral: Report,
+    last: Option<Report>,
+    last_write: Option<Instant>,
+    write_failures: u8,
     retry: Option<(Instant, &'static str)>,
+}
+
+impl Default for Output {
+    fn default() -> Self {
+        Self {
+            interface: None,
+            owned: false,
+            ranges: None,
+            button_count: 0,
+            extra_ranges: [None; 5],
+            handbrake_axis: None,
+            neutral: Report::default(),
+            last: None,
+            last_write: None,
+            write_failures: 0,
+            retry: None,
+        }
+    }
 }
 
 impl Output {
     fn disconnect(&mut self) {
-        if let (Some(ranges), Some(Ok(api))) = (self.ranges.take(), &self.interface) {
-            for (usage, (min, _)) in USAGES.into_iter().zip(ranges) {
-                unsafe { (api.set_axis)(min, ID, usage) };
+        if self.owned {
+            if let Some(Ok(api)) = &self.interface {
+                let mut neutral = self.neutral;
+                if let Some(ranges) = self.ranges.take() {
+                    neutral.pedal_axes = ranges.map(|(min, _)| min);
+                }
+                if let Some((index, (min, _))) = self
+                    .handbrake_axis
+                    .and_then(|index| self.extra_ranges[index].map(|range| (index, range)))
+                {
+                    neutral.other_axes[index] = min;
+                }
+                unsafe { (api.update)(ID, &neutral) };
+                unsafe { (api.release)(ID) };
             }
-            unsafe { (api.release)(ID) };
+            self.owned = false;
         }
-        self.last = [None; 3];
+        self.handbrake_axis = None;
+        self.last = None;
+        self.last_write = None;
+        self.write_failures = 0;
     }
 
-    pub fn update(&mut self, settings: &VirtualPedals, axes: &[Axis]) -> &'static str {
-        if !settings.enabled {
+    fn update(&mut self, sample: Sample) -> &'static str {
+        let Sample {
+            pedals_enabled,
+            inputs,
+            buttons_enabled,
+            buttons,
+            handbrake_axis,
+            handbrake_button,
+        } = sample;
+        if !pedals_enabled && !buttons_enabled && handbrake_axis.is_none() {
             self.disconnect();
             self.retry = None;
             return "vJoy output is off";
         }
-        let inputs = settings.axes.each_ref().map(|binding| {
-            let axis = axes
-                .iter()
-                .find(|axis| axis.id == binding.source && axis.max > axis.min)?;
-            let ratio = (f64::from(axis.raw) - f64::from(axis.min))
-                / (f64::from(axis.max) - f64::from(axis.min));
-            Some(if binding.invert {
-                1.0 - ratio.clamp(0.0, 1.0)
-            } else {
-                ratio.clamp(0.0, 1.0)
-            })
-        });
-        if inputs.iter().all(Option::is_none) {
+        if !buttons_enabled && handbrake_axis.is_none() && inputs.iter().all(Option::is_none) {
             self.disconnect();
             return "vJoy is waiting for the selected physical axes";
         }
@@ -119,35 +268,120 @@ impl Output {
             Ok(api) => api,
             Err(message) => return message,
         };
-        if self.ranges.is_none() {
+        if !self.owned {
             if unsafe { (api.acquire)(ID) } == 0 {
                 return self.failure("vJoy Device 1 is unavailable or held by another app");
             }
-            let mut ranges = [(0, 0); 3];
-            for (usage, (min, max)) in USAGES.into_iter().zip(&mut ranges) {
-                if unsafe { (api.min)(ID, usage, min) == 0 || (api.max)(ID, usage, max) == 0 }
-                    || min >= max
-                {
-                    unsafe { (api.release)(ID) };
-                    return self.failure("vJoy Device 1 needs X, Y and Z axes enabled");
-                }
-            }
-            self.ranges = Some(ranges);
+            self.owned = true;
+            self.button_count = unsafe { (api.button_count)(ID) }.clamp(0, 128) as usize;
         }
-        for (index, (min, max)) in self.ranges.unwrap().into_iter().enumerate() {
-            let value = (f64::from(min)
-                + inputs[index].unwrap_or(0.0) * (f64::from(max) - f64::from(min)))
-            .round() as i32;
-            if self.last[index] != Some(value) {
-                if unsafe { (api.set_axis)(value, ID, USAGES[index]) } == 0 {
-                    self.disconnect();
-                    return self.failure("vJoy axis write failed; retrying Device 1");
+        if self.last_write.is_none() {
+            self.neutral = Report::default();
+            let range = |usage| {
+                let mut min = 0;
+                let mut max = 0;
+                if (unsafe {
+                    (api.min)(ID, usage, &mut min) != 0 && (api.max)(ID, usage, &mut max) != 0
+                }) && min < max
+                {
+                    Some((min, max))
+                } else {
+                    None
                 }
-                self.last[index] = Some(value);
+            };
+            let pedal_ranges = USAGES.map(range);
+            if let [Some(x), Some(y), Some(z)] = pedal_ranges {
+                self.ranges = Some([x, y, z]);
             }
+            self.neutral.pedal_axes = pedal_ranges.map(|range| range.map_or(0, midpoint));
+            for (index, usage) in [0x33, 0x34, 0x35, 0x36, 0x37].into_iter().enumerate() {
+                self.extra_ranges[index] = range(usage);
+                self.neutral.other_axes[index] = self.extra_ranges[index].map_or(0, midpoint);
+            }
+        }
+        let mut report = self.neutral;
+        if let Some(ranges) = self.ranges {
+            for (index, (min, max)) in ranges.into_iter().enumerate() {
+                let position = if pedals_enabled {
+                    inputs[index].unwrap_or(0.0)
+                } else {
+                    0.0
+                };
+                let value =
+                    (f64::from(min) + position * (f64::from(max) - f64::from(min))).round() as i32;
+                let noise = ((i64::from(max) - i64::from(min)) / 1000).max(1);
+                report.pedal_axes[index] = self.last.map_or(value, |last| {
+                    let previous = last.pedal_axes[index];
+                    if value != min
+                        && value != max
+                        && (i64::from(previous) - i64::from(value)).abs() < noise
+                    {
+                        previous
+                    } else {
+                        value
+                    }
+                });
+            }
+        }
+        self.handbrake_axis = handbrake_axis.map(|(index, _)| index);
+        if let Some((index, travel)) = handbrake_axis {
+            if let Some((min, max)) = self.extra_ranges[index] {
+                report.other_axes[index] = (f64::from(min)
+                    + travel.unwrap_or(0.) * (f64::from(max) - f64::from(min)))
+                .round() as i32;
+            }
+        }
+        if buttons_enabled {
+            for (index, pressed) in buttons.iter().take(self.button_count).enumerate() {
+                if *pressed {
+                    let mask = 1 << (index % 32);
+                    if index < 32 {
+                        report.buttons |= mask;
+                    } else {
+                        report.extra_buttons[index / 32 - 1] |= mask;
+                    }
+                }
+            }
+        }
+        let button_change = self.last.is_some_and(|last| {
+            last.buttons != report.buttons || last.extra_buttons != report.extra_buttons
+        });
+        let axis_due = self
+            .last_write
+            .is_none_or(|time| time.elapsed() >= Duration::from_millis(8));
+        if self.last != Some(report) && (axis_due || (button_change && self.write_failures == 0)) {
+            self.last_write = Some(Instant::now());
+            if unsafe { (api.update)(ID, &report) } == 0 {
+                self.write_failures += 1;
+                if self.write_failures < 3 {
+                    return "vJoy report delayed; retrying latest input";
+                }
+                self.disconnect();
+                return self.failure("vJoy report writes failed; reconnecting Device 1");
+            }
+            self.write_failures = 0;
+            self.last = Some(report);
         }
         self.retry = None;
-        "vJoy Device 1 is receiving pedal axes"
+        if handbrake_axis.is_some_and(|(index, _)| self.extra_ranges[index].is_none()) {
+            "The selected handbrake axis is not enabled on vJoy Device 1"
+        } else if handbrake_button.is_some_and(|button| usize::from(button) > self.button_count) {
+            "The selected handbrake button is not enabled on vJoy Device 1"
+        } else if handbrake_axis.is_some_and(|(_, travel)| travel.is_none()) {
+            "vJoy is waiting for the selected physical handbrake axis"
+        } else if handbrake_axis.is_some() {
+            "vJoy Device 1 is receiving the handbrake axis"
+        } else if pedals_enabled && self.ranges.is_none() {
+            "vJoy Device 1 needs X, Y and Z axes enabled for pedal output"
+        } else if buttons_enabled && self.button_count == 0 {
+            "vJoy Device 1 has no configured buttons"
+        } else if pedals_enabled && buttons_enabled {
+            "vJoy Device 1 is receiving pedal axes and buttons"
+        } else if buttons_enabled {
+            "vJoy Device 1 is receiving buttons"
+        } else {
+            "vJoy Device 1 is receiving pedal axes"
+        }
     }
 
     fn failure(&mut self, message: &'static str) -> &'static str {
@@ -159,5 +393,24 @@ impl Output {
 impl Drop for Output {
     fn drop(&mut self) {
         self.disconnect();
+    }
+}
+
+fn midpoint((min, max): (i32, i32)) -> i32 {
+    ((i64::from(min) + i64::from(max)) / 2) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Report;
+    use std::mem::{offset_of, size_of};
+
+    #[test]
+    fn report_matches_vjoy_native_layout() {
+        assert_eq!(size_of::<Report>(), 108);
+        assert_eq!(offset_of!(Report, pedal_axes), 16);
+        assert_eq!(offset_of!(Report, buttons), 76);
+        assert_eq!(offset_of!(Report, hats), 80);
+        assert_eq!(offset_of!(Report, extra_buttons), 96);
     }
 }

@@ -95,10 +95,10 @@
             <option value="stable">Stable</option>
           </select>
         </label>
-        <p>The selection is saved for when the updater is available.</p>
+        <p>You can check for releases for this channel in Settings & Sync.</p>
         <dl>
           <div><dt>Account</dt><dd>Continue offline. Sign-in is unavailable in this build.</dd></div>
-          <div><dt>vJoy</dt><dd>Continue without virtual axes, or configure vJoy pedal output later under Button mapping on Windows.</dd></div>
+          <div><dt>vJoy</dt><dd>Continue without virtual axes, or configure vJoy pedal output later on the Pedals page on Windows.</dd></div>
         </dl>
       {/if}
       <footer>
