@@ -73,6 +73,13 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
@@ -85,6 +92,7 @@ pub fn run() {
             commands::set_wheel_leds_active,
             commands::preview_led_frame,
             commands::preview_solid_colour,
+            commands::set_wheel_colour_preview,
             commands::get_telemetry_status,
             commands::install_game_telemetry,
             commands::get_game_config,
@@ -99,6 +107,7 @@ pub fn run() {
             commands::save_stalks,
             commands::reset_stalks,
             commands::save_input,
+            commands::save_virtual_pedals,
             commands::get_setup,
             commands::accept_warning,
             commands::finish_setup,

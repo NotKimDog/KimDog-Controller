@@ -146,6 +146,7 @@ fn wheel(state: Weak<AppState>) {
         }
         if !settings.enabled || stopping || target.is_none() || pit_house {
             session = None;
+            app.wheel_serial_open.store(false, Ordering::Release);
             if let Some(owned) = ownership.take() {
                 let _guard = app.serial_gate.lock();
                 if target.as_ref().is_some_and(|(port, _)| port == &owned.port) {
@@ -172,6 +173,7 @@ fn wheel(state: Weak<AppState>) {
         } else if app.wheelbase_status.read().state == "applying" {
             // Release the handle before the wheelbase preset worker starts its serial transaction.
             session = None;
+            app.wheel_serial_open.store(false, Ordering::Release);
         } else if Instant::now() >= retry {
             let (port_name, model) = target.unwrap();
             if ownership
@@ -179,14 +181,21 @@ fn wheel(state: Weak<AppState>) {
                 .is_some_and(|owned| owned.port != port_name || owned.model != model)
             {
                 session = None;
+                app.wheel_serial_open.store(false, Ordering::Release);
                 ownership = None;
                 last_frame = None;
             }
             if let Some(_guard) = app.serial_gate.try_lock() {
+                if app.wheelbase_status.read().state == "applying" {
+                    session = None;
+                    app.wheel_serial_open.store(false, Ordering::Release);
+                    continue;
+                }
                 let result = (|| -> Result<(), String> {
                     let reopened = session.is_none();
                     if reopened {
                         session = Some(wheelbase_apply::open_device(&port_name, &model)?);
+                        app.wheel_serial_open.store(true, Ordering::Release);
                         last_frame = None;
                     }
                     let port = session.as_mut().unwrap();
@@ -254,7 +263,15 @@ fn wheel(state: Weak<AppState>) {
                             }
                         }
                     }
-                    let frame = effects::render(&settings, elapsed, boot, Some(&telemetry), 10);
+                    let preview = app
+                        .wheel_colour_preview
+                        .read()
+                        .filter(|(_, until)| Instant::now() < *until)
+                        .map(|(rgb, _)| rgb);
+                    let frame = preview.map_or_else(
+                        || effects::render(&settings, elapsed, boot, Some(&telemetry), 10),
+                        |colour| vec![colour; 10],
+                    );
                     if last_frame.as_ref() != Some(&frame)
                         || last_sent.elapsed() >= Duration::from_millis(500)
                     {
@@ -266,6 +283,7 @@ fn wheel(state: Weak<AppState>) {
                 })();
                 if let Err(error) = result {
                     session = None;
+                    app.wheel_serial_open.store(false, Ordering::Release);
                     last_frame = None;
                     retry = Instant::now() + Duration::from_secs(4);
                     app.rgb.write().wheel.status = format!("Wheel RGB unavailable: {error}");

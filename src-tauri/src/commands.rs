@@ -144,6 +144,27 @@ pub fn preview_led_frame(leds: Vec<LedState>) -> Vec<u8> {
 }
 
 #[tauri::command]
+pub fn set_wheel_colour_preview(
+    state: State<'_, Arc<AppState>>,
+    colour: Option<[u8; 3]>,
+) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    if colour.is_some()
+        && (!state.wheel_serial_open.load(Ordering::Acquire)
+            || state.rgb_stop.load(Ordering::Acquire))
+    {
+        return Err("Enable wheel RGB and wait for the wheel to connect before previewing.".into());
+    }
+    *state.wheel_colour_preview.write() = colour.map(|rgb| {
+        (
+            rgb,
+            std::time::Instant::now() + std::time::Duration::from_secs(5),
+        )
+    });
+    Ok(())
+}
+
+#[tauri::command]
 pub fn preview_solid_colour(r: u8, g: u8, b: u8) -> Vec<u8> {
     devices::solid_colour_frame(r, g, b)
 }
@@ -162,8 +183,20 @@ pub fn save_input(
     state: State<'_, Arc<AppState>>,
     settings: crate::input::Settings,
 ) -> Result<(), String> {
-    state.input.write().save(settings)
+    state.input.write().save_mapping(settings)
 }
+#[tauri::command]
+pub fn save_virtual_pedals(
+    state: State<'_, Arc<AppState>>,
+    pedals: crate::input::VirtualPedals,
+) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    if !cfg!(windows) {
+        return Err("vJoy is available on Windows.".into());
+    }
+    state.input.write().save_virtual_pedals(pedals)
+}
+
 #[derive(serde::Serialize)]
 pub struct RgbView {
     settings: crate::rgb::Settings,
@@ -181,6 +214,7 @@ pub struct Diagnostics {
     wheel_rgb: String,
     ambient_rgb: String,
     mapping_status: String,
+    virtual_status: String,
     mapped_keyboard: bool,
     last_press: Option<crate::input::Press>,
     axes: Vec<crate::input::Axis>,
@@ -206,7 +240,7 @@ pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
         let rgb = state.rgb.read();
         (rgb.wheel.status.clone(), rgb.ambient.status.clone())
     };
-    let (mapping_status, mapped_keyboard, last_press, axes) = {
+    let (mapping_status, mapped_keyboard, last_press, axes, virtual_status) = {
         let input = state.input.read();
         let view = &input.view;
         (
@@ -214,6 +248,7 @@ pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
             view.settings.enabled,
             view.last_press.clone(),
             view.axes.clone(),
+            view.virtual_status.clone(),
         )
     };
     Diagnostics {
@@ -225,6 +260,7 @@ pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
         wheel_rgb,
         ambient_rgb,
         mapping_status,
+        virtual_status,
         mapped_keyboard,
         last_press,
         axes,

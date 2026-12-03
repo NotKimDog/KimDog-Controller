@@ -17,6 +17,7 @@
     wheel_rgb: string;
     ambient_rgb: string;
     mapping_status: string;
+    virtual_status: string;
     mapped_keyboard: boolean;
     last_press: { sequence: number; label: string; button: number } | null;
     axes: Axis[];
@@ -42,6 +43,7 @@
       ["Ambient RGB", snapshot.ambient_rgb.replace(/ · \d+ RPM$/, " · receiving RPM")],
       ["Hardware", snapshot.devices.map((device) => device.name).sort().join(", ") || "No serial devices"],
       ["Mapping", snapshot.mapping_status],
+      ["vJoy", snapshot.virtual_status],
       ["Keyboard output", snapshot.mapped_keyboard ? "Enabled" : "Disabled"],
       ["Indicator stalks", snapshot.stalks],
       ["Button input", snapshot.last_press ? `${snapshot.last_press.label} · Button ${snapshot.last_press.button}` : ""],
@@ -164,6 +166,7 @@
           <dt>Wheel RGB</dt><dd>{snapshot.wheel_rgb}</dd>
           <dt>Ambient RGB</dt><dd>{snapshot.ambient_rgb}</dd>
           <dt>Input mapping</dt><dd>{snapshot.mapping_status} · keyboard {snapshot.mapped_keyboard ? "enabled" : "disabled"}</dd>
+          <dt>vJoy</dt><dd>{snapshot.virtual_status}</dd>
           <dt>Indicator stalks</dt><dd>{snapshot.stalks}</dd>
         </dl>
       </section>

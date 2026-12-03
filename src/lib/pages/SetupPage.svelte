@@ -98,7 +98,7 @@
         <p>The selection is saved for when the updater is available.</p>
         <dl>
           <div><dt>Account</dt><dd>Continue offline. Sign-in is unavailable in this build.</dd></div>
-          <div><dt>vJoy</dt><dd>Continue without virtual axes. vJoy setup is unavailable in this build.</dd></div>
+          <div><dt>vJoy</dt><dd>Continue without virtual axes, or configure vJoy pedal output later under Button mapping on Windows.</dd></div>
         </dl>
       {/if}
       <footer>

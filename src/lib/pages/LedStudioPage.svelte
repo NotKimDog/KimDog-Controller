@@ -38,6 +38,7 @@
   let renderedColour = $state("");
   let presetName = $state("");
   let savingPreset = $state(false);
+  let hardwarePreviewPending = $state(false);
 
   onMount(() => {
     void load();
@@ -70,19 +71,31 @@
     }
   }
 
-  async function sendPreview() {
+  async function sendPreview(onWheel = false) {
     const hex = previewColour.replace("#", "");
     const r = parseInt(hex.slice(0, 2), 16) || 0;
     const g = parseInt(hex.slice(2, 4), 16) || 0;
     const b = parseInt(hex.slice(4, 6), 16) || 0;
+    renderedColour = previewColour;
+    if (!onWheel) return;
+    hardwarePreviewPending = true;
     try {
-      const bytes = await invoke<number[]>("preview_solid_colour", { r, g, b });
-      renderedColour = previewColour;
-      message = `Built a ${bytes.length}-byte frame for ten LEDs.`;
-    } catch (e) {
-      message = String(e);
+      await invoke("set_wheel_colour_preview", { colour: [r, g, b] });
+      message = "Wheel preview requested for five seconds.";
+    } catch (reason) {
+      message = String(reason);
+    } finally {
+      hardwarePreviewPending = false;
     }
   }
+
+  async function stopPreview() {
+    try {
+      await invoke("set_wheel_colour_preview", { colour: null });
+      message = "Wheel preview stopped.";
+    } catch (reason) { message = String(reason); }
+  }
+
   async function saveWheelLights(event: SubmitEvent) {
     event.preventDefault();
     if (!presetName.trim() || savingPreset) return;
@@ -152,7 +165,9 @@
         <div class="preview-row">
           <input type="color" aria-label="Preview colour" bind:value={previewColour} />
           <code>{previewColour}</code>
-          <button class="btn primary" onclick={sendPreview}>Preview colour</button>
+          <button class="btn" onclick={() => sendPreview()}>Preview on screen</button>
+          <button class="btn primary" disabled={hardwarePreviewPending} onclick={() => sendPreview(true)}>Preview on wheel</button>
+          <button class="btn" disabled={hardwarePreviewPending} onclick={stopPreview}>Stop wheel preview</button>
         </div>
         {#if renderedColour}
           <div class="led-strip" role="img" aria-label={`Ten LEDs previewing ${renderedColour}`}>
@@ -161,7 +176,7 @@
             {/each}
           </div>
         {/if}
-        <p class="hint">On-screen preview for the MOZA CS V2.</p>
+        <p class="hint">Wheel preview uses the connected rim and returns to normal lighting after five seconds.</p>
         <form class="preview-row save-row" onsubmit={saveWheelLights}>
           <label>Preset name <input required maxlength="128" bind:value={presetName} /></label>
           <button class="btn" disabled={savingPreset || !presetName.trim()}>Save steering wheel lights</button>

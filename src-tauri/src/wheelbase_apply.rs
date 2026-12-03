@@ -506,19 +506,29 @@ fn run(state: Weak<AppState>) {
                 let result = if pit_house {
                     Err("Close MOZA Pit House, including its tray icon, to let KimDog write to the base.".into())
                 } else {
+                    let deadline = Instant::now() + Duration::from_millis(650);
+                    while app.wheel_serial_open.load(Ordering::Acquire)
+                        && Instant::now() < deadline
+                        && !app.rgb_stop.load(Ordering::Acquire)
+                    {
+                        thread::sleep(Duration::from_millis(4));
+                    }
                     let _guard = app.serial_gate.lock();
-                    std::thread::sleep(Duration::from_millis(120));
                     if app.rgb_stop.load(Ordering::Acquire) {
                         break;
                     }
-                    open_device(&job.port, &job.model).and_then(|mut session| {
-                        session
-                            .apply(&job, || {
-                                !app.rgb_stop.load(Ordering::Acquire)
-                                    && desired(&app).ok().flatten().as_ref() == Some(&job)
-                            })
-                            .map_err(|error| error.to_string())
-                    })
+                    if app.wheel_serial_open.load(Ordering::Acquire) {
+                        Err("Waiting for wheel RGB to release the serial port.".into())
+                    } else {
+                        open_device(&job.port, &job.model).and_then(|mut session| {
+                            session
+                                .apply(&job, || {
+                                    !app.rgb_stop.load(Ordering::Acquire)
+                                        && desired(&app).ok().flatten().as_ref() == Some(&job)
+                                })
+                                .map_err(|error| error.to_string())
+                        })
+                    }
                 };
                 Some(match result {
                     Ok((count, skipped)) if count > 0 => {

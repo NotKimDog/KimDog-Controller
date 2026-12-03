@@ -13,6 +13,20 @@ pub struct Binding {
     pub milliseconds: u64,
 }
 
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VirtualAxis {
+    pub source: String,
+    pub invert: bool,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VirtualPedals {
+    pub enabled: bool,
+    pub axes: [VirtualAxis; 3],
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -20,6 +34,7 @@ pub struct Settings {
     pub game_only: bool,
     pub games: String,
     pub bindings: Vec<Binding>,
+    pub virtual_pedals: VirtualPedals,
 }
 
 impl Default for Settings {
@@ -29,6 +44,7 @@ impl Default for Settings {
             game_only: true,
             games: "amtrucks, eurotrucks2".into(),
             bindings: Vec::new(),
+            virtual_pedals: VirtualPedals::default(),
         }
     }
 }
@@ -63,6 +79,7 @@ pub struct View {
     pub devices: Vec<Device>,
     pub last_press: Option<Press>,
     pub axes: Vec<Axis>,
+    pub virtual_status: String,
     pub note: String,
 }
 
@@ -79,6 +96,7 @@ impl Store {
             devices: Vec::new(),
             last_press: None,
             axes: Vec::new(),
+            virtual_status: "vJoy output is off".into(),
             note: "Waiting for controller input".into(),
         };
         let mut error = None;
@@ -102,7 +120,21 @@ impl Store {
         Self { path, view, error }
     }
 
-    pub fn save(&mut self, settings: Settings) -> Result<(), String> {
+    pub fn save_mapping(&mut self, mut settings: Settings) -> Result<(), String> {
+        settings.virtual_pedals = self.view.settings.virtual_pedals.clone();
+        self.save(settings)
+    }
+
+    pub fn save_virtual_pedals(&mut self, pedals: VirtualPedals) -> Result<(), String> {
+        if pedals.enabled && pedals.axes.iter().all(|axis| axis.source.is_empty()) {
+            return Err("Select at least one physical pedal axis to enable vJoy.".into());
+        }
+        let mut settings = self.view.settings.clone();
+        settings.virtual_pedals = pedals;
+        self.save(settings)
+    }
+
+    fn save(&mut self, settings: Settings) -> Result<(), String> {
         if let Some(error) = &self.error {
             return Err(error.clone());
         }
@@ -162,6 +194,7 @@ fn migrate(data: &serde_json::Value) -> Settings {
         game_only: data["GameOnly"].as_bool().unwrap_or(true),
         games: text("AllowedProcesses"),
         bindings,
+        virtual_pedals: VirtualPedals::default(),
     }
 }
 
@@ -230,7 +263,9 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
     #[cfg(not(windows))]
     {
         let _ = window;
-        app.input.write().view.note = "Controller mapping is currently available on Windows".into();
+        let mut input = app.input.write();
+        input.view.note = "Controller mapping is currently available on Windows".into();
+        input.view.virtual_status = "vJoy is available on Windows".into();
     }
 }
 
@@ -509,6 +544,7 @@ mod windows_input {
         let mut stalk_status = "";
         let mut last_stalk_scan = Instant::now() - Duration::from_secs(1);
         let mut device_data = Vec::<i32>::new();
+        let mut virtual_output = super::vjoy::Output::default();
         let mut last_axes = Instant::now() - Duration::from_millis(33);
         while let Some(state) = weak.upgrade() {
             if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
@@ -527,6 +563,7 @@ mod windows_input {
             let mut pressed = HashSet::new();
             let mut pressed_edges = HashSet::new();
             let mut released_edges = HashSet::new();
+            let virtual_pedals = state.input.read().view.settings.virtual_pedals.clone();
             let publish_axes = last_axes.elapsed() >= Duration::from_millis(33);
             let mut axes = Vec::new();
             for (id, stick) in &devices {
@@ -572,7 +609,9 @@ mod windows_input {
                     }
                     continue;
                 }
-                if publish_axes {
+                if (publish_axes || virtual_pedals.enabled)
+                    && !stick.info.name.to_ascii_lowercase().contains("vjoy")
+                {
                     for ((object, name, min, max), raw) in stick.axes.iter().zip(&device_data[32..])
                     {
                         axes.push(Axis {
@@ -595,9 +634,12 @@ mod windows_input {
                     }
                 }
             }
+            let virtual_status = virtual_output.update(&virtual_pedals, &axes);
             if publish_axes {
                 axes.sort_by(|a, b| (&a.device, &a.name).cmp(&(&b.device, &b.name)));
-                state.input.write().view.axes = axes;
+                let mut store = state.input.write();
+                store.view.axes = axes;
+                store.view.virtual_status = virtual_status.into();
                 last_axes = Instant::now();
             }
             if let Some((id, button)) = pressed_edges
@@ -821,3 +863,6 @@ mod windows_input {
         }
     }
 }
+
+#[cfg(windows)]
+mod vjoy;
