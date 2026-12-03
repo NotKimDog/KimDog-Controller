@@ -19,34 +19,43 @@
   let message = $state("");
   let error = $state("");
 
+  let reading = false;
+
   async function load() {
-    error = "";
+    if (scanning || reading) return;
+    reading = true;
     try {
-      devices = await invoke<Device[]>("list_devices");
-    } catch (e) {
-      error = String(e);
-      devices = [];
+      const discovered = await invoke<Device[]>("list_devices");
+      if (!scanning) devices = discovered.filter((device) => device.connected);
+    } catch (reason) {
+      if (!scanning) error = String(reason);
     } finally {
+      reading = false;
       loading = false;
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    void load();
+    const timer = window.setInterval(load, 1000);
+    return () => window.clearInterval(timer);
+  });
 
   async function scan() {
     scanning = true;
     message = "";
     error = "";
     try {
-      devices = await invoke<Device[]>("scan_devices");
+      devices = (await invoke<Device[]>("scan_devices")).filter((device) => device.connected);
       message =
         devices.length === 0
-          ? "No connected devices found."
-          : `Found ${devices.length} connected device${devices.length === 1 ? "" : "s"}.`;
+          ? "Scan complete. No devices were connected at the time of the scan."
+          : `Scan complete. Found ${devices.length} connected device${devices.length === 1 ? "" : "s"}.`;
     } catch (e) {
       error = String(e);
       devices = [];
     } finally {
+      loading = false;
       scanning = false;
     }
   }
@@ -68,11 +77,11 @@
   {:else if devices.length === 0}
     <div class="empty">
       <p>No devices connected</p>
-      <p class="muted">Plug in your hardware and click Scan devices.</p>
+      <p class="muted">Plug in your hardware to see it here.</p>
     </div>
   {:else}
     <div class="list">
-      {#each devices as d}
+      {#each devices as d (d.id)}
         <div class="device-card">
           <div class="left">
             <div class="kind">{d.kind.replace("_", " ")}</div>
@@ -84,9 +93,7 @@
             </div>
           </div>
           <div class="right">
-            <span class="badge" class:on={d.connected}>
-              {d.connected ? "Connected" : "Not connected"}
-            </span>
+            <span class="badge">Connected</span>
           </div>
         </div>
       {/each}
@@ -116,8 +123,7 @@
   .kind { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--kmd-muted); margin-bottom: 2px; }
   .name { font-weight: 600; font-size: 15px; }
   .meta { font-size: 12.5px; color: var(--kmd-muted); margin-top: 2px; }
-  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--kmd-raised); color: var(--kmd-muted); }
-  .badge.on { background: rgba(34, 197, 94, 0.15); color: var(--kmd-live); }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(34, 197, 94, 0.15); color: var(--kmd-live); }
   .msg { margin-top: 16px; font-size: 13px; color: var(--kmd-accent); }
   .err { margin-top: 12px; font-size: 13px; color: var(--kmd-warning); }
 </style>

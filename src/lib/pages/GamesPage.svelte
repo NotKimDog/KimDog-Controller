@@ -19,6 +19,7 @@
     games: { name: string; rank: number; path: string; program: string }[];
   };
 
+  let { windows }: { windows: boolean } = $props();
   let installing = $state(false);
   let installMessage = $state("");
   let installError = $state("");
@@ -27,6 +28,7 @@
 
   async function install(event: SubmitEvent) {
     event.preventDefault();
+    if (!windows || installing) return;
     installing = true;
     installMessage = "";
     installError = "";
@@ -81,7 +83,7 @@
     <p role="alert">{error}</p>
   {:else if status}
     <div class="status card">
-      <div class="row"><span>Engine</span><span>{status.engine_ready ? "Ready" : "Pending port"}</span></div>
+      <div class="row"><span>Engine</span><span>{status.engine_ready ? "Ready" : "Unavailable on this platform"}</span></div>
       <div class="row"><span>Telemetry</span><span>{status.note}</span></div>
       <div class="row"><span>Connected</span><span>{status.connected ? "Yes" : "No"}</span></div>
       <div class="row"><span>Active game</span><span>{status.active_game ?? "—"}</span></div>
@@ -108,12 +110,15 @@
 
   <form class="card install" onsubmit={install}>
     <h3>Install Windows telemetry feed</h3>
+    {#if !windows}<p class="notes">Telemetry installation is available on Windows.</p>{/if}
+    <fieldset disabled={!windows || installing}>
     <label>Game <select bind:value={installGame}>
       <option value="ats">American Truck Simulator</option><option value="ets2">Euro Truck Simulator 2</option>
       <option value="fs22">Farming Simulator 22</option><option value="fs25">Farming Simulator 25</option>
     </select></label>
     {#if !installGame.startsWith("fs")}<label>Game installation folder <input bind:value={gameDirectory} required /></label>{/if}
     <button disabled={installing}>{installing ? "Installing…" : "Install telemetry"}</button>
+    </fieldset>
     {#if installMessage}<p role="status">{installMessage}</p>{/if}
     {#if installError}<p role="alert">{installError}</p>{/if}
   </form>
@@ -137,6 +142,7 @@
 </div>
 
 <style>
+  fieldset { border: 0; padding: 0; display: grid; gap: 10px; justify-items: start; }
   .page { padding: 28px 32px 48px; max-width: 800px; }
   h1 { font-size: 24px; font-weight: 650; }
   .sub, .muted, .notes { color: var(--kmd-muted); }

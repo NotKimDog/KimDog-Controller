@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
+  import SetupPage from "./lib/pages/SetupPage.svelte";
+  import DebugPage from "./lib/pages/DebugPage.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import OverviewPage from "./lib/pages/OverviewPage.svelte";
   import WheelbasePage from "./lib/pages/WheelbasePage.svelte";
@@ -21,56 +24,121 @@
   let navItems = $state<NavItem[]>([]);
   let appInfo = $state<AppInfo | null>(null);
   let collapsed = $state(false);
-  let loading = $state(true);
+  type Setup = { accepted:boolean; complete:boolean; update_channel:"early_access"|"stable"; error:string|null };
+  type BootCheck = {id:string;status:"attention"|"idle"|"ready";detail:string};
+  const bootSteps = [
+    {id:"app",label:"Application settings"}, {id:"devices",label:"Connected devices"},
+    {id:"engines",label:"Hardware and telemetry"}, {id:"cloud",label:"Cloud services"},
+  ];
+  let setup = $state<Setup | null>(null);
+  let reviewing = $state(false);
+  let phase = $state<"loading"|"setup"|"ready"|"error">("loading");
+  let bootReport = $state<Record<string,BootCheck>>({});
+  let readyToEnter = $state(false);
+  let startupError = $state("");
 
-  onMount(async () => {
+  let shutdownMessage = $state("");
+  onMount(() => {
+    const subscription = listen<string>("shutdown-progress", ({ payload }) => {
+      shutdownMessage = payload;
+    });
+    void subscription.then(initialize).catch((reason) => {
+      startupError = String(reason);
+      phase = "error";
+    });
+    return () => { void subscription.then((stop) => stop(), () => {}); };
+  });
+
+  async function initialize() {
+    phase = "loading";
+    startupError = "";
+    try {
+      setup = await invoke<Setup>("get_setup");
+      if (!setup.complete) { phase = "setup"; return; }
+      await startRuntime();
+    } catch (reason) {
+      startupError = String(reason);
+      phase = "error";
+    }
+  }
+
+  async function startRuntime() {
+    phase = "loading";
     try {
       const [info, nav, prefs] = await Promise.all([
-        invoke<AppInfo>("get_app_info"),
-        invoke<NavItem[]>("get_navigation"),
+        invoke<AppInfo>("get_app_info"), invoke<NavItem[]>("get_navigation"),
         invoke<{compact_sidebar:boolean}>("get_application_settings"),
       ]);
       appInfo = info;
       navItems = nav;
       collapsed = prefs.compact_sidebar;
-    } catch (e) {
-      console.error(e);
-      appInfo = {
-        name: "KimDog Controller",
-        version: "0.1.0",
-        stage: "Early Access",
-        platform: "Windows",
-      };
-      navItems = [
-        { id: "overview", label: "Overview", icon: "home" },
-        { id: "devices", label: "Device Manager", icon: "devices" },
-        { id: "wheelbase", label: "Wheelbase", icon: "wheelbase" },
-        { id: "mapping", label: "Button mapping", icon: "edit" },
-        { id: "stalks", label: "Indicator Stalks", icon: "stalks" },
-        { id: "profiles", label: "Profiles", icon: "library" },
-        { id: "led-studio", label: "Lighting Studio", icon: "light", section: "lighting" },
-        { id: "ambient", label: "Ambient RGB", icon: "ambient", section: "lighting" },
-        { id: "games", label: "Game integrations", icon: "games", section: "integrations" },
-        { id: "community", label: "Community", icon: "people", section: "integrations" },
-        { id: "settings", label: "Settings", icon: "settings", section: "footer" },
-      ];
-    } finally {
-      loading = false;
+      readyToEnter = false;
+      bootReport = {};
+      const stop = await listen<BootCheck>("boot-check", ({payload}) => { bootReport[payload.id]=payload; });
+      try {
+        const checks = await invoke<BootCheck[]>("begin_runtime");
+        bootReport = Object.fromEntries(checks.map((check)=>[check.id,check]));
+      } finally { stop(); }
+      setup = await invoke<Setup>("get_setup");
+      reviewing = false;
+      readyToEnter = true;
+      if (!Object.values(bootReport).some((check)=>check.status === "attention")) {
+        await new Promise((resolve) => setTimeout(resolve, 550));
+        if (readyToEnter) enterRig();
+      }
+    } catch (reason) {
+      startupError = String(reason);
+      phase = "error";
     }
-  });
+  }
+
+  function enterRig() {
+    readyToEnter = false;
+    phase = "ready";
+  }
+
+  function reviewSetup() {
+    reviewing = true;
+    phase = "setup";
+  }
 
   function navigate(id: string) {
     currentPage = id;
   }
 </script>
 
-{#if loading}
+{#if shutdownMessage}
   <div class="boot">
     <div class="boot-card">
       <img class="logo" src="/kimdog.png" alt="" />
       <div class="subtitle">KimDog Controller</div>
-      <div class="spinner"></div>
-      <p>Starting Early Access…</p>
+      <h1>Shutting down</h1>
+      <p role="status">{shutdownMessage}</p>
+    </div>
+  </div>
+{:else if phase === "setup" && setup}
+  <SetupPage {setup} {reviewing} onFinish={startRuntime} onCancel={() => { reviewing = false; phase = "ready"; }} />
+{:else if phase !== "ready"}
+  <div class="boot">
+    <div class="boot-card">
+      <img class="logo" src="/kimdog.png" alt="" />
+      <div class="subtitle">KimDog Controller</div>
+      {#if phase === "error"}
+        <p role="alert">{startupError}</p>
+        <button class="retry" onclick={initialize}>Retry startup</button>
+      {:else}
+        <h1>Starting your rig</h1>
+        <div class="boot-checks" aria-live="polite">
+          {#each bootSteps as step}
+            {@const result = bootReport[step.id]}
+            <div class="boot-row" class:attention={result?.status === "attention"}>
+              <div><strong>{step.label}</strong><p>{result?.detail ?? "Waiting to check"}</p></div>
+              <span>{result?.status === "ready" ? "Ready" : result?.status === "attention" ? "Review" : result?.status === "idle" ? "Idle" : "Pending"}</span>
+            </div>
+          {/each}
+        </div>
+        {#if readyToEnter}<button class="retry" onclick={enterRig}>Open KimDog Controller</button>{/if}
+      {/if}
     </div>
   </div>
 {:else}
@@ -92,7 +160,7 @@
       {:else if currentPage === "wheelbase"}
         <WheelbasePage />
       {:else if currentPage === "mapping"}
-        <MappingPage />
+        <MappingPage windows={appInfo?.platform === "Windows"} />
       {:else if currentPage === "stalks"}
         <StalksPage />
       {:else if currentPage === "profiles"}
@@ -100,11 +168,13 @@
       {:else if currentPage === "led-studio"}
         <LedStudioPage />
       {:else if currentPage === "ambient"}
-        <AmbientPage />
+        <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}
-        <GamesPage />
+        <GamesPage windows={appInfo?.platform === "Windows"} />
+      {:else if currentPage === "debug"}
+        <DebugPage />
       {:else if currentPage === "settings"}
-        <SettingsPage onPreferences={(prefs) => collapsed = prefs.compact_sidebar} />
+        <SettingsPage onPreferences={(prefs) => collapsed = prefs.compact_sidebar} onRunSetup={reviewSetup} />
       {:else}
         <PlaceholderPage pageId={currentPage} />
       {/if}
@@ -134,16 +204,12 @@
     text-transform: uppercase;
     margin-bottom: 28px;
   }
-  .spinner {
-    width: 36px;
-    height: 36px;
-    border: 3px solid var(--kmd-stroke);
-    border-top-color: var(--kmd-accent);
-    border-radius: 50%;
-    margin: 0 auto 16px;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .retry { margin-top:14px;border:1px solid var(--kmd-stroke);border-radius:8px;padding:8px 12px;background:var(--kmd-raised); }
+  .boot-card h1 {font-size:22px;margin-bottom:14px;}
+  .boot-checks {display:grid;gap:7px;width:min(460px,75vw);text-align:left;}
+  .boot-row {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:var(--kmd-navigation);border-radius:7px;}
+  .boot-row span {font-size:11px;color:var(--kmd-muted);white-space:nowrap;}
+  .boot-row.attention span {color:var(--kmd-warning);}
   .boot-card p { color: var(--kmd-muted); font-size: 13px; }
   .shell { display: flex; height: 100%; }
   .content { flex: 1; overflow: auto; background: var(--kmd-canvas); }

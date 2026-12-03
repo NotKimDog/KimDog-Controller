@@ -5,7 +5,7 @@
   type Info = {name:string;version:string;stage:string;platform:string};
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
-  let { onPreferences }: { onPreferences: (settings: Preferences) => void } = $props();
+  let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
   let info = $state<Info | null>(null);
   let preferences = $state<Preferences | null>(null);
   let backups = $state<Inventory | null>(null);
@@ -58,7 +58,7 @@
         <h2>Application</h2>
         <label><input type="checkbox" bind:checked={preferences.compact_sidebar}/> Start with compact navigation</label>
         <label><input type="checkbox" bind:checked={preferences.start_minimized}/> Start minimized on next launch</label>
-        <button onclick={savePreferences} disabled={busy}>Save preferences</button>
+        <div class="row"><button onclick={savePreferences} disabled={busy}>Save preferences</button><button onclick={onRunSetup}>Run setup again</button></div>
       </section>
     {/if}
     {#if info}
@@ -68,7 +68,7 @@
           const enabled = event.currentTarget.checked;
           void run(async () => { await invoke("set_follow_game",{enabled}); followGame=enabled; return "Follow game updated."; });
         }} /> Follow game presets</label>
-        <label><input type="checkbox" checked={keyboardOutput} disabled={busy} onchange={(event) => {
+        <label><input type="checkbox" checked={keyboardOutput} disabled={busy || info.platform !== "Windows"} onchange={(event) => {
           const enabled = event.currentTarget.checked;
           void run(async () => {
             const view = await invoke<{settings:Record<string, unknown>}>("get_input");
@@ -76,6 +76,7 @@
             keyboardOutput=enabled; return "Keyboard output updated.";
           });
         }} /> Send mapped keyboard input</label>
+        {#if info.platform !== "Windows"}<p>Mapped keyboard output is available on Windows.</p>{/if}
         <p>{info.name} {info.version} · {info.platform}</p>
       </section>
     {/if}

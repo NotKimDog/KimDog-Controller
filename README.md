@@ -4,6 +4,10 @@ Rust/Tauri desktop port of the **KimDog Controller Master** application. Built w
 
 ---
 
+## First launch
+
+Accept the hardware warning, then complete Rig Mode setup. KimDog holds wheelbase writes, RGB output, input emulation, and background hardware sessions until setup is complete. Setup can scan connected devices after acceptance. Open **Settings & Sync → Run setup again** to revisit it. The update channel choice is saved locally.
+
 ## Core Features
 
 ### Overview & Hardware Detection
@@ -26,7 +30,7 @@ Rust/Tauri desktop port of the **KimDog Controller Master** application. Built w
 * **Bluetooth Ambient RGB:** Discovers compatible **Lotus Lantern**, **BLEDOM**, and **LEDBLE** controllers, verifies their GATT services, and supports manual MAC/address entry.
 
 ### Button Mapping & Indicator Stalks (Windows)
-* **Input Remapping:** Supports buffered DirectInput buttons, Learn Mode, search, **Hold / Pulse / Toggle** keyboard output modes, focus gating (restricting keyboard output to configured simulators), and SCS selector synchronization.
+* **Input Remapping:** Supports buffered DirectInput buttons, live button numbers, search, **Hold / Pulse / Toggle** keyboard output modes, focus gating (restricting keyboard output to configured simulators), and SCS selector synchronization.
 * **Indicator Stalks:** Dedicated sidebar page for ATS and ETS2 featuring button-to-key assignments, configurable lane-change duration, and a configurable quick-return threshold.
 
 ### Migration, Backup & Sync

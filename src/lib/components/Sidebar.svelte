@@ -42,6 +42,7 @@
     ambient: "\uE7E6",
     games: "\uE774",
     people: "\uE716",
+    debug: "\uE756",
     settings: "\uE713",
   };
 </script>
@@ -69,13 +70,14 @@
         class="nav-item"
         class:active={currentPage === item.id}
         onclick={() => onNavigate(item.id)}
-        title={item.label}
+        disabled={item.id === "community"}
+        title={item.id === "community" ? "Community is unavailable in this build" : item.label}
         aria-label={item.label}
         aria-current={currentPage === item.id ? "page" : undefined}
       >
         <span class="icon" aria-hidden="true">{icons[item.icon] ?? "•"}</span>
         {#if !collapsed}
-          <span class="label">{item.label}</span>
+          <span class="label">{item.label}{item.id === "community" ? " · Unavailable" : ""}</span>
         {/if}
       </button>
     {/each}

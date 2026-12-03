@@ -3,7 +3,7 @@ use crate::lighting::{LightingProfile, LightingStatus};
 use crate::state::{AppInfo, AppState, NavItem};
 use crate::telemetry::TelemetryStatus;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[tauri::command]
 pub fn get_app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
@@ -74,6 +74,12 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("integrations".into()),
         },
         NavItem {
+            id: "debug".into(),
+            label: "Debug Console".into(),
+            icon: "debug".into(),
+            section: Some("footer".into()),
+        },
+        NavItem {
             id: "settings".into(),
             label: "Settings & Sync".into(),
             icon: "settings".into(),
@@ -88,10 +94,11 @@ pub fn list_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
 }
 
 #[tauri::command]
-pub fn scan_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
+pub fn scan_devices(state: State<'_, Arc<AppState>>) -> Result<Vec<DeviceSummary>, String> {
+    state.onboarding.read().require_warning()?;
     let devices = devices::scan_devices();
     *state.devices.write() = devices.clone();
-    devices
+    Ok(devices)
 }
 
 #[tauri::command]
@@ -157,10 +164,6 @@ pub fn save_input(
 ) -> Result<(), String> {
     state.input.write().save(settings)
 }
-#[tauri::command]
-pub fn learn_input(state: State<'_, Arc<AppState>>, enabled: bool) {
-    *state.input_learning.write() = enabled.then(std::time::Instant::now);
-}
 #[derive(serde::Serialize)]
 pub struct RgbView {
     settings: crate::rgb::Settings,
@@ -168,6 +171,67 @@ pub struct RgbView {
     startup: &'static [&'static str],
     status: String,
 }
+#[derive(serde::Serialize)]
+pub struct Diagnostics {
+    telemetry: TelemetryStatus,
+    devices: Vec<DeviceSummary>,
+    running_games: Vec<String>,
+    preset: String,
+    wheelbase: crate::wheelbase_apply::Status,
+    wheel_rgb: String,
+    ambient_rgb: String,
+    mapping_status: String,
+    mapped_keyboard: bool,
+    last_press: Option<crate::input::Press>,
+    axes: Vec<crate::input::Axis>,
+    stalks: String,
+}
+
+#[tauri::command]
+pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
+    let devices = state.devices.read().clone();
+    let (running_games, preset) = {
+        let store = state.presets.read();
+        let id = store
+            .preferences
+            .effective_profile(&store.running_games, &devices);
+        let name = store
+            .preferences
+            .profiles()
+            .find(|profile| profile.id == id)
+            .map_or(id, |profile| profile.name.clone());
+        (store.running_games.clone(), name)
+    };
+    let (wheel_rgb, ambient_rgb) = {
+        let rgb = state.rgb.read();
+        (rgb.wheel.status.clone(), rgb.ambient.status.clone())
+    };
+    let (mapping_status, mapped_keyboard, last_press, axes) = {
+        let input = state.input.read();
+        let view = &input.view;
+        (
+            view.note.clone(),
+            view.settings.enabled,
+            view.last_press.clone(),
+            view.axes.clone(),
+        )
+    };
+    Diagnostics {
+        telemetry: state.telemetry.read().clone(),
+        devices,
+        running_games,
+        preset,
+        wheelbase: state.wheelbase_status.read().clone(),
+        wheel_rgb,
+        ambient_rgb,
+        mapping_status,
+        mapped_keyboard,
+        last_press,
+        axes,
+        stalks: state.stalks.read().status.clone(),
+    }
+}
+
 #[tauri::command]
 pub fn get_rgb(state: State<'_, Arc<AppState>>, ambient: bool) -> RgbView {
     let rgb = state.rgb.read();
@@ -863,4 +927,119 @@ pub fn import_settings_backup(
         &state.documents.join("KimDog Controller"),
         std::path::Path::new(&path),
     )
+}
+
+#[tauri::command]
+pub fn get_setup(state: State<'_, Arc<AppState>>) -> crate::onboarding::View {
+    state.onboarding.read().view()
+}
+#[tauri::command]
+pub fn accept_warning(
+    state: State<'_, Arc<AppState>>,
+    confirmed: bool,
+) -> Result<crate::onboarding::View, String> {
+    state.onboarding.write().accept(confirmed)
+}
+#[tauri::command]
+pub fn finish_setup(
+    state: State<'_, Arc<AppState>>,
+    update_channel: crate::onboarding::UpdateChannel,
+) -> Result<crate::onboarding::View, String> {
+    state.onboarding.write().finish(update_channel)
+}
+#[tauri::command]
+pub fn decline_warning(app: AppHandle) {
+    app.exit(0);
+}
+
+#[derive(Clone, serde::Serialize)]
+pub struct BootCheck {
+    id: &'static str,
+    status: &'static str,
+    detail: String,
+}
+
+#[tauri::command]
+pub async fn begin_runtime(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<BootCheck>, String> {
+    use std::sync::atomic::Ordering;
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    #[cfg(windows)]
+    let hwnd = app
+        .get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize);
+    #[cfg(not(windows))]
+    let hwnd = 0;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _boot = state.boot_gate.lock();
+        let mut checks = Vec::new();
+        let mut record = |id, status, detail| {
+            let check = BootCheck { id, status, detail };
+            let _ = app.emit_to("main", "boot-check", &check);
+            checks.push(check);
+        };
+
+        let settings_error = state.presets.read().error();
+        if let Some(error) = settings_error {
+            record("app", "attention", error);
+        } else {
+            record(
+                "app",
+                "ready",
+                format!("KimDog Controller {} · settings loaded", state.info.version),
+            );
+        }
+
+        let starting = !state.runtime_started.load(Ordering::Acquire);
+        if starting {
+            *state.devices.write() = crate::devices::scan_devices();
+        }
+        let devices = state.devices.read().len();
+        record(
+            "devices",
+            if devices == 0 { "idle" } else { "ready" },
+            match devices {
+                0 => "No connected serial devices detected".into(),
+                1 => "1 connected serial device detected".into(),
+                count => format!("{count} connected serial devices detected"),
+            },
+        );
+
+        if state.rgb_stop.load(Ordering::Acquire) {
+            return Err("KimDog Controller is shutting down.".into());
+        }
+        if starting {
+            state.runtime_started.store(true, Ordering::Release);
+            crate::game_detection::start(&state, state.documents.clone());
+            crate::preset_import::start(&state);
+            crate::wheelbase_apply::start(&state);
+            crate::telemetry::start(&state);
+            crate::input::start(&state, hwnd);
+            crate::rgb::start(&state);
+        }
+        let telemetry = state.telemetry.read();
+        record(
+            "engines",
+            "ready",
+            if telemetry.engine_ready {
+                "Hardware workers started · waiting for hardware and game feeds"
+            } else {
+                "Hardware workers started · telemetry unavailable on this platform"
+            }
+            .into(),
+        );
+
+        record(
+            "cloud",
+            "idle",
+            "Local mode · cloud sync is unavailable in this build".into(),
+        );
+        Ok(checks)
+    })
+    .await
+    .map_err(|error| format!("Startup could not complete: {error}"))?
 }

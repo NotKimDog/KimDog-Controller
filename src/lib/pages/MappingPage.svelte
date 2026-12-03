@@ -1,17 +1,15 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   type Binding = { id: string; device: string; label: string; button: number; key: string; mode: string; milliseconds: number };
   type Settings = { enabled: boolean; game_only: boolean; games: string; bindings: Binding[] };
   type Press = { sequence: number; device: string; label: string; button: number };
   type View = { settings: Settings; devices: {id:string;name:string}[]; last_press: Press | null; note: string };
+  let { windows }: { windows: boolean } = $props();
   let settings = $state<Settings | null>(null);
   let view = $state<View | null>(null);
   let draft = $state<Binding | null>(null);
-  let cursor = $state(0);
-  let learning = $state(false);
-  let timeout: number | undefined;
   let status = $state("");
   let query = $state("");
   let controllerFilter = $state("");
@@ -27,17 +25,11 @@
     const timer = window.setInterval(refresh, 175);
     return () => window.clearInterval(timer);
   });
-  onDestroy(() => { if (learning) void stopLearn(); });
 
   async function refresh() {
     try {
       view = await invoke<View>("get_input");
       settings ??= view.settings;
-      const press = view.last_press;
-      if (learning && draft && press && press.sequence !== cursor) {
-        draft.device = press.device; draft.label = press.label; draft.button = press.button;
-        await stopLearn();
-      }
     } catch (reason) { error = String(reason); }
   }
 
@@ -46,27 +38,12 @@
     status = "";
   }
 
-  async function learn() {
-    error = "";
-    cursor = view?.last_press?.sequence ?? 0;
-    await invoke("learn_input", { enabled: true });
-    learning = true;
-    timeout = window.setTimeout(() => { void stopLearn(); }, 12000);
-  }
-
-  async function stopLearn() {
-    learning = false;
-    window.clearTimeout(timeout);
-    await invoke("learn_input", { enabled: false });
-  }
-
   async function save(next: Settings) {
     try {
       error = "";
       await invoke("save_input", { settings: next });
       settings = next;
       status = "Saved input-mapping.ini.";
-      if (learning) await stopLearn();
       draft = null;
     } catch (reason) { error = String(reason); }
   }
@@ -89,18 +66,19 @@
 
 <div class="page">
   <header><div><h1>Button mapping</h1><p>{view?.note ?? "Finding controllers…"}</p></div>
-    <button class="primary" onclick={() => edit()} disabled={!settings}>Add mapping</button>
+    <button class="primary" onclick={() => edit()} disabled={!settings || !windows}>Add mapping</button>
   </header>
+  {#if !windows}<p>Controller detection and mapped keyboard output are available on Windows.</p>{/if}
   {#if view?.last_press}<p>Last input: {view.last_press.label} · Button {view.last_press.button}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if status}<p role="status">{status}</p>{/if}
   {#if settings}
-    <section class="card options">
+    <fieldset class="card options" disabled={!windows}>
       <label><input type="checkbox" bind:checked={settings.enabled} /> Enable keyboard output</label>
       <label><input type="checkbox" bind:checked={settings.game_only} /> Only send keys to a foreground game</label>
       <label>Game executables <input bind:value={settings.games} placeholder="amtrucks, eurotrucks2" /></label>
       <button onclick={() => settings && save(settings)}>Save settings</button>
-    </section>
+    </fieldset>
     {#if draft}
       <form class="card editor" onsubmit={saveDraft}>
         <h2>{settings.bindings.some((item) => item.id === draft?.id) ? "Edit mapping" : "New mapping"}</h2>
@@ -116,7 +94,6 @@
           </select>
         </label>
         <label>Button <input type="number" min="1" max="128" required bind:value={draft.button} /></label>
-        <button type="button" onclick={() => learning ? stopLearn() : learn()}>{learning ? "Press a controller button…" : "Learn button"}</button>
         <label>Keyboard key <input required bind:value={draft.key} onkeydown={capture} placeholder="Press a key, e.g. Q" /></label>
         <label>Mode <select bind:value={draft.mode}>
           {#if !["Pulse","Hold","Toggle","PulseBoth","Press","Switch","Selector 1 sync","Selector 2 sync"].includes(draft.mode)}<option value={draft.mode}>{draft.mode} (legacy)</option>{/if}
@@ -125,7 +102,7 @@
           <option value="Selector 1 sync">Selector 1 (SCS telemetry)</option><option value="Selector 2 sync">Selector 2 (SCS telemetry)</option>
         </select></label>
         <label>Pulse length <input type="number" min="25" max="1000" required bind:value={draft.milliseconds} /> ms</label>
-        <div class="actions"><button type="button" onclick={() => { if(learning) void stopLearn(); draft = null; }}>Cancel</button>
+        <div class="actions"><button type="button" onclick={() => { draft = null; }}>Cancel</button>
           <button class="primary">Save mapping</button></div>
       </form>
     {/if}
@@ -143,7 +120,7 @@
             if (settings && window.confirm("Delete this mapping?")) void save({...settings, bindings: settings.bindings.filter((item) => item.id !== binding.id)});
           }}>Delete</button></div>
         </section>
-      {:else}<p>{settings.bindings.length ? "No mappings match this filter." : "No mappings saved. Add one and use Learn button."}</p>{/each}
+      {:else}<p>{settings.bindings.length ? "No mappings match this filter." : "No mappings saved. Add a mapping and enter its button number."}</p>{/each}
     </div>
   {/if}
 </div>

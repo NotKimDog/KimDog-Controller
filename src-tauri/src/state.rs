@@ -1,4 +1,4 @@
-use crate::devices::{self, DeviceSummary};
+use crate::devices::DeviceSummary;
 use crate::lighting::LightingStatus;
 use crate::telemetry::TelemetryStatus;
 use parking_lot::RwLock;
@@ -33,10 +33,16 @@ pub struct AppState {
     pub telemetry: RwLock<TelemetryStatus>,
     pub input: RwLock<crate::input::Store>,
     pub stalks: RwLock<crate::stalks::Store>,
-    pub input_learning: RwLock<Option<std::time::Instant>>,
+    pub onboarding: RwLock<crate::onboarding::Store>,
+    pub boot_gate: parking_lot::Mutex<()>,
+    pub runtime_started: std::sync::atomic::AtomicBool,
     pub rgb: RwLock<crate::rgb::Store>,
     pub serial_gate: parking_lot::Mutex<()>,
     pub rgb_stop: std::sync::atomic::AtomicBool,
+    pub shutdown_complete: std::sync::atomic::AtomicBool,
+    pub ambient_stopped: std::sync::atomic::AtomicBool,
+    pub input_stopped: std::sync::atomic::AtomicBool,
+    pub wheelbase_stopped: std::sync::atomic::AtomicBool,
     pub rgb_restored: std::sync::atomic::AtomicBool,
 }
 
@@ -89,19 +95,27 @@ impl AppState {
                 }
                 .into(),
             },
-            devices: RwLock::new(devices::scan_devices()),
+            devices: RwLock::new(Vec::new()),
             lighting: RwLock::new(LightingStatus::default_status()),
             presets: RwLock::new(presets),
             preset_folder,
+            onboarding: RwLock::new(crate::onboarding::Store::open(
+                documents.join("KimDog Controller/first-launch.ini"),
+            )),
             documents,
             wheelbase_status: RwLock::new(crate::wheelbase_apply::Status::default()),
             telemetry: RwLock::new(TelemetryStatus::default_status()),
             input: RwLock::new(input),
             stalks: RwLock::new(stalks),
-            input_learning: RwLock::new(None),
+            boot_gate: parking_lot::Mutex::new(()),
+            runtime_started: std::sync::atomic::AtomicBool::new(false),
             rgb: RwLock::new(rgb),
             serial_gate: parking_lot::Mutex::new(()),
             rgb_stop: std::sync::atomic::AtomicBool::new(false),
+            shutdown_complete: std::sync::atomic::AtomicBool::new(false),
+            ambient_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),
+            input_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),
+            wheelbase_stopped: std::sync::atomic::AtomicBool::new(false),
             rgb_restored: std::sync::atomic::AtomicBool::new(false),
         })
     }

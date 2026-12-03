@@ -2,7 +2,7 @@ use crate::devices::protocol::{self, Decoder};
 use crate::state::AppState;
 use serde::Serialize;
 use std::io::{self, Read, Write};
-use std::sync::{Arc, Weak};
+use std::sync::{atomic::Ordering, Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -429,7 +429,13 @@ pub(crate) fn open_device(
         .timeout(Duration::from_millis(45))
         .dtr_on_open(false)
         .open()
-        .map_err(|error| format!("Could not open {}: {error}", port_name))?;
+        .map_err(|error| {
+            if error.kind() == serialport::ErrorKind::Io(io::ErrorKind::PermissionDenied) {
+                format!("{port_name} is unavailable: {error} Close any other KimDog Controller instance or wheel tool using the port, then retry.")
+            } else {
+                format!("Could not open {port_name}: {error}")
+            }
+        })?;
     port.write_request_to_send(false)
         .map_err(|error| error.to_string())?;
     let mut session = Session {
@@ -465,7 +471,12 @@ pub(crate) fn pit_house_running(processes: &mut sysinfo::System) -> bool {
 
 pub fn start(state: &Arc<AppState>) {
     let state = Arc::downgrade(state);
-    thread::spawn(move || run(state));
+    thread::spawn(move || {
+        run(state.clone());
+        if let Some(app) = state.upgrade() {
+            app.wheelbase_stopped.store(true, Ordering::Release);
+        }
+    });
 }
 
 fn run(state: Weak<AppState>) {
@@ -473,6 +484,9 @@ fn run(state: Weak<AppState>) {
     let mut failed: Option<(Job, Instant)> = None;
     let mut processes = sysinfo::System::new();
     while let Some(app) = state.upgrade() {
+        if app.rgb_stop.load(Ordering::Acquire) {
+            break;
+        }
         let result = match desired(&app) {
             Ok(Some(job)) if applied.as_ref() == Some(&job) => None,
             Ok(Some(job))
@@ -494,9 +508,15 @@ fn run(state: Weak<AppState>) {
                 } else {
                     let _guard = app.serial_gate.lock();
                     std::thread::sleep(Duration::from_millis(120));
+                    if app.rgb_stop.load(Ordering::Acquire) {
+                        break;
+                    }
                     open_device(&job.port, &job.model).and_then(|mut session| {
                         session
-                            .apply(&job, || desired(&app).ok().flatten().as_ref() == Some(&job))
+                            .apply(&job, || {
+                                !app.rgb_stop.load(Ordering::Acquire)
+                                    && desired(&app).ok().flatten().as_ref() == Some(&job)
+                            })
                             .map_err(|error| error.to_string())
                     })
                 };

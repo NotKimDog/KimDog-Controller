@@ -303,6 +303,7 @@ async fn ambient(state: Weak<AppState>) {
     let mut lamps: BTreeMap<u64, Arc<Lamp>> = BTreeMap::new();
     let mut automatic = BTreeSet::new();
     let mut retry = BTreeMap::new();
+    let mut failures = BTreeMap::new();
     let mut last = BTreeMap::new();
     let mut discovery = None;
     let mut discovery_error = None;
@@ -314,8 +315,32 @@ async fn ambient(state: Weak<AppState>) {
     let mut writes = tokio::task::JoinSet::new();
     let mut writing = BTreeSet::new();
     while let Some(app) = state.upgrade() {
-        if app.rgb_stop.load(Ordering::Relaxed) {
-            break;
+        if app.rgb_stop.load(Ordering::Acquire) {
+            drop(discovery);
+            dial.shutdown().await;
+            writes.shutdown().await;
+            if let Some(task) = connected_scan {
+                task.abort();
+                let _ = task.await;
+            }
+            let mut blackout = tokio::task::JoinSet::new();
+            for lamp in lamps.into_values() {
+                blackout.spawn(async move { lamp.send([0, 0, 0]).await });
+            }
+            let result = tokio::time::timeout(Duration::from_secs(2), async {
+                while let Some(result) = blackout.join_next().await {
+                    if !matches!(result, Ok(Ok(()))) {
+                        tracing::warn!("A Bluetooth light did not acknowledge shutdown");
+                    }
+                }
+            })
+            .await;
+            if result.is_err() {
+                tracing::warn!("Timed out switching off Bluetooth lights");
+                blackout.shutdown().await;
+            }
+            app.ambient_stopped.store(true, Ordering::Release);
+            return;
         }
         let (settings, elapsed, mut boot) = {
             let rgb = app.rgb.read();
@@ -372,6 +397,8 @@ async fn ambient(state: Weak<AppState>) {
 
         if !settings.enabled {
             lamps.clear();
+            retry.clear();
+            failures.clear();
             last.clear();
             dial.abort_all();
             while dial.try_join_next().is_some() {}
@@ -393,7 +420,8 @@ async fn ambient(state: Weak<AppState>) {
         } else {
             lamps.retain(|address, _| devices.contains(address));
             last.retain(|address, _| devices.contains(address));
-            let mut problem = None;
+            retry.retain(|address, _| devices.contains(address));
+            failures.retain(|address, _| devices.contains(address));
             let was_empty = lamps.is_empty();
             while let Some(result) = dial.try_join_next() {
                 if let Ok((address, result)) = result {
@@ -403,6 +431,8 @@ async fn ambient(state: Weak<AppState>) {
                     }
                     match result {
                         Ok(lamp) => {
+                            retry.remove(&address);
+                            failures.remove(&address);
                             if settings.auto_connect_lights
                                 && !settings
                                     .devices
@@ -416,7 +446,7 @@ async fn ambient(state: Weak<AppState>) {
                         }
                         Err(error) => {
                             retry.insert(address, Instant::now());
-                            problem = Some(error);
+                            failures.insert(address, error);
                         }
                     }
                 }
@@ -435,7 +465,7 @@ async fn ambient(state: Weak<AppState>) {
                             lamps.remove(&address);
                             last.remove(&address);
                             retry.insert(address, Instant::now());
-                            problem = Some(error);
+                            failures.insert(address, error);
                         }
                     }
                 }
@@ -453,7 +483,10 @@ async fn ambient(state: Weak<AppState>) {
                     continue;
                 }
                 dialing.insert(address);
-                dial.spawn(async move { (address, Lamp::connect(address).await) });
+                let kind = discovery
+                    .as_ref()
+                    .and_then(|watcher| watcher.address_type(address));
+                dial.spawn(async move { (address, Lamp::connect(address, kind).await) });
             }
             if was_empty && !lamps.is_empty() {
                 let now = Instant::now();
@@ -494,15 +527,19 @@ async fn ambient(state: Weak<AppState>) {
             }
 
             app.rgb.write().ambient.status = if lamps.is_empty() {
-                problem.map_or_else(
+                failures.values().next().map_or_else(
                     || "Waiting for Bluetooth lights to reconnect".into(),
-                    |error| format!("Bluetooth RGB unavailable: {error}"),
+                    |error| format!("Bluetooth RGB unavailable: {error} · retrying"),
                 )
             } else {
                 format!(
-                    "Ambient RGB · {} of {} lights connected",
+                    "Ambient RGB · {} of {} lights connected{}",
                     lamps.len(),
-                    devices.len()
+                    devices.len(),
+                    failures
+                        .values()
+                        .next()
+                        .map_or_else(String::new, |error| format!(" · {error}"))
                 )
             };
         }

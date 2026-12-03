@@ -48,10 +48,21 @@ pub struct Press {
 }
 
 #[derive(Clone, Serialize)]
+pub struct Axis {
+    pub id: String,
+    pub device: String,
+    pub name: String,
+    pub raw: i32,
+    pub min: i32,
+    pub max: i32,
+}
+
+#[derive(Clone, Serialize)]
 pub struct View {
     pub settings: Settings,
     pub devices: Vec<Device>,
     pub last_press: Option<Press>,
+    pub axes: Vec<Axis>,
     pub note: String,
 }
 
@@ -67,6 +78,7 @@ impl Store {
             settings: Settings::default(),
             devices: Vec::new(),
             last_press: None,
+            axes: Vec::new(),
             note: "Waiting for controller input".into(),
         };
         let mut error = None;
@@ -207,7 +219,13 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
     #[cfg(windows)]
     {
         let state = Arc::downgrade(app);
-        std::thread::spawn(move || windows_input::run(state, window));
+        std::thread::spawn(move || {
+            windows_input::run(state.clone(), window);
+            if let Some(app) = state.upgrade() {
+                app.input_stopped
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
+        });
     }
     #[cfg(not(windows))]
     {
@@ -249,6 +267,7 @@ mod windows_input {
         info: Device,
         handle: di::IDirectInputDevice8W,
         buffered: bool,
+        axes: Vec<(u32, String, i32, i32)>,
     }
 
     unsafe extern "system" fn enumerate(
@@ -258,6 +277,14 @@ mod windows_input {
         unsafe {
             (*list.cast::<Vec<di::DIDEVICEINSTANCEW>>()).push(*device);
         }
+        windows::core::BOOL(1)
+    }
+
+    unsafe extern "system" fn enumerate_axis(
+        object: *mut di::DIDEVICEOBJECTINSTANCEW,
+        list: *mut c_void,
+    ) -> windows::core::BOOL {
+        unsafe { (*list.cast::<Vec<di::DIDEVICEOBJECTINSTANCEW>>()).push(*object) };
         windows::core::BOOL(1)
     }
 
@@ -315,17 +342,60 @@ mod windows_input {
                         dwFlags: 0,
                     })
                     .collect();
+                let mut axis_objects = Vec::<di::DIDEVICEOBJECTINSTANCEW>::new();
+                unsafe {
+                    let _ = handle.EnumObjects(
+                        Some(enumerate_axis),
+                        (&mut axis_objects as *mut Vec<_>).cast(),
+                        di::DIDFT_ABSAXIS,
+                    );
+                }
+                // Leave the existing 128 button offsets intact for buffered button events.
+                objects.extend(axis_objects.iter().enumerate().map(|(index, axis)| {
+                    di::DIOBJECTDATAFORMAT {
+                        pguid: &axis.guidType,
+                        dwOfs: 128 + index as u32 * 4,
+                        dwType: axis.dwType & 0x00ff_ffff,
+                        dwFlags: 0,
+                    }
+                }));
                 let mut format = di::DIDATAFORMAT {
                     dwSize: size_of::<di::DIDATAFORMAT>() as u32,
                     dwObjSize: size_of::<di::DIOBJECTDATAFORMAT>() as u32,
-                    dwFlags: 0,
-                    dwDataSize: 128,
-                    dwNumObjs: 128,
+                    dwFlags: di::DIDF_ABSAXIS,
+                    dwDataSize: 128 + axis_objects.len() as u32 * 4,
+                    dwNumObjs: objects.len() as u32,
                     rgodf: objects.as_mut_ptr(),
                 };
                 let buffered;
+                let mut ranges = Vec::new();
                 unsafe {
-                    handle.SetDataFormat(&mut format)?;
+                    if handle.SetDataFormat(&mut format).is_err() {
+                        // Preserve button mapping on drivers that reject a combined format.
+                        format.dwFlags = 0;
+                        format.dwDataSize = 128;
+                        format.dwNumObjs = 128;
+                        axis_objects.clear();
+                        handle.SetDataFormat(&mut format)?;
+                    }
+                    for axis in &axis_objects {
+                        let mut range = di::DIPROPRANGE {
+                            diph: di::DIPROPHEADER {
+                                dwSize: size_of::<di::DIPROPRANGE>() as u32,
+                                dwHeaderSize: size_of::<di::DIPROPHEADER>() as u32,
+                                dwObj: axis.dwType,
+                                dwHow: di::DIPH_BYID,
+                            },
+                            lMin: 0,
+                            lMax: 0,
+                        };
+                        let _ = handle
+                            .GetProperty(4usize as *const windows::core::GUID, &mut range.diph);
+                        let name = String::from_utf16_lossy(&axis.tszName)
+                            .trim_end_matches('\0')
+                            .to_owned();
+                        ranges.push((axis.dwType, name, range.lMin, range.lMax));
+                    }
                     handle
                         .SetCooperativeLevel(hwnd, di::DISCL_NONEXCLUSIVE | di::DISCL_BACKGROUND)?;
                     let mut buffer = di::DIPROPDWORD {
@@ -353,6 +423,7 @@ mod windows_input {
                     },
                     handle,
                     buffered,
+                    axes: ranges,
                 })
             })();
             if let Ok(stick) = result {
@@ -437,6 +508,8 @@ mod windows_input {
         let mut last_stalk = None;
         let mut stalk_status = "";
         let mut last_stalk_scan = Instant::now() - Duration::from_secs(1);
+        let mut device_data = Vec::<i32>::new();
+        let mut last_axes = Instant::now() - Duration::from_millis(33);
         while let Some(state) = weak.upgrade() {
             if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
                 break;
@@ -454,8 +527,11 @@ mod windows_input {
             let mut pressed = HashSet::new();
             let mut pressed_edges = HashSet::new();
             let mut released_edges = HashSet::new();
+            let publish_axes = last_axes.elapsed() >= Duration::from_millis(33);
+            let mut axes = Vec::new();
             for (id, stick) in &devices {
-                let mut buttons = [0u8; 128];
+                device_data.resize(32 + stick.axes.len(), 0);
+                device_data.fill(0);
                 let read = unsafe {
                     let _ = stick.handle.Poll();
                     if stick.buffered {
@@ -485,9 +561,10 @@ mod windows_input {
                             }
                         }
                     }
-                    stick
-                        .handle
-                        .GetDeviceState(128, buttons.as_mut_ptr().cast())
+                    stick.handle.GetDeviceState(
+                        (device_data.len() * 4) as u32,
+                        device_data.as_mut_ptr().cast(),
+                    )
                 };
                 if read.is_err() {
                     unsafe {
@@ -495,11 +572,33 @@ mod windows_input {
                     }
                     continue;
                 }
-                for (index, value) in buttons.iter().enumerate() {
+                if publish_axes {
+                    for ((object, name, min, max), raw) in stick.axes.iter().zip(&device_data[32..])
+                    {
+                        axes.push(Axis {
+                            id: format!("{id}:{object}"),
+                            device: stick.info.name.clone(),
+                            name: name.clone(),
+                            raw: *raw,
+                            min: *min,
+                            max: *max,
+                        });
+                    }
+                }
+                for (index, value) in device_data[..32]
+                    .iter()
+                    .flat_map(|word| word.to_ne_bytes())
+                    .enumerate()
+                {
                     if value & 0x80 != 0 {
                         pressed.insert((id.clone(), index + 1));
                     }
                 }
+            }
+            if publish_axes {
+                axes.sort_by(|a, b| (&a.device, &a.name).cmp(&(&b.device, &b.name)));
+                state.input.write().view.axes = axes;
+                last_axes = Instant::now();
             }
             if let Some((id, button)) = pressed_edges
                 .iter()
@@ -515,10 +614,6 @@ mod windows_input {
                 });
             }
             let settings = state.input.read().view.settings.clone();
-            let learning = state
-                .input_learning
-                .read()
-                .is_some_and(|started| started.elapsed() < Duration::from_secs(12));
             if last_focus.elapsed() >= Duration::from_millis(20) {
                 foreground = foreground_game();
                 allowed =
@@ -575,7 +670,7 @@ mod windows_input {
                 stalk_status = stalk_status_now;
                 last_stalk_scan = Instant::now();
             }
-            if settings.enabled && allowed && !learning {
+            if settings.enabled && allowed {
                 if let Some(stick) = stalk.filter(|_| stalk_settings.enabled && truck_focused) {
                     let id = &stick.info.id;
                     if last_stalk.as_ref() != Some(id) {
@@ -716,7 +811,7 @@ mod windows_input {
                 send(*key, true);
             }
             held = wanted;
-            last_allowed = settings.enabled && allowed && !learning;
+            last_allowed = settings.enabled && allowed;
             previous = pressed;
             drop(state);
             std::thread::sleep(Duration::from_millis(4));
