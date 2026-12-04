@@ -1,6 +1,8 @@
 mod account;
 mod commands;
 mod devices;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod discord_presence;
 mod game_config;
 mod game_detection;
 mod game_installations;
@@ -189,6 +191,7 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
+            commands::set_discord_page,
             account::account_profile,
             account::start_account_sign_in,
             account::poll_account_sign_in,

@@ -6,6 +6,16 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 #[tauri::command]
+pub fn set_discord_page(state: State<'_, Arc<AppState>>, page: String) {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    {
+        *state.discord_activity.write() = crate::discord_presence::page_activity(&page);
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let _ = (state, page);
+}
+
+#[tauri::command]
 pub fn get_app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
     state.info.clone()
 }
@@ -259,6 +269,10 @@ pub fn get_running_games(state: State<'_, Arc<AppState>>) -> Vec<String> {
 
 #[derive(serde::Serialize)]
 pub struct LiveGameTelemetry {
+    schema_version: u32,
+    metadata: std::collections::BTreeMap<String, String>,
+    source_sequence: Option<String>,
+    native_channels: Vec<crate::telemetry::NativeChannel>,
     active_game: Option<String>,
     connected: bool,
     feed_state: crate::telemetry::FeedState,
@@ -267,6 +281,10 @@ pub struct LiveGameTelemetry {
     speed_kmh: Option<f32>,
     gear: Option<i8>,
     max_rpm: Option<u32>,
+    inputs: crate::telemetry::DriverInputs,
+    extra: std::collections::BTreeMap<String, f32>,
+    left: bool,
+    right: bool,
     turns: Option<(bool, bool)>,
     selectors: [Option<bool>; 2],
     truck_lights: Option<u8>,
@@ -274,9 +292,20 @@ pub struct LiveGameTelemetry {
 }
 
 #[tauri::command]
-pub fn get_live_game_telemetry(state: State<'_, Arc<AppState>>) -> LiveGameTelemetry {
+pub fn get_live_game_telemetry(
+    state: State<'_, Arc<AppState>>,
+    include_native: Option<bool>,
+) -> LiveGameTelemetry {
     let live = state.telemetry.read();
     LiveGameTelemetry {
+        schema_version: 1,
+        metadata: live.metadata.clone(),
+        source_sequence: live.source_sequence.map(|value| value.to_string()),
+        native_channels: if include_native == Some(true) {
+            live.native_channels.clone()
+        } else {
+            Vec::new()
+        },
         active_game: live.active_game.clone(),
         connected: live.connected,
         feed_state: live.feed_state,
@@ -285,6 +314,10 @@ pub fn get_live_game_telemetry(state: State<'_, Arc<AppState>>) -> LiveGameTelem
         speed_kmh: live.speed_kmh,
         gear: live.gear,
         max_rpm: live.max_rpm,
+        inputs: live.inputs,
+        extra: live.extra.clone(),
+        left: live.left,
+        right: live.right,
         turns: live.turns,
         selectors: live.selectors,
         truck_lights: live.truck_lights,
@@ -299,11 +332,11 @@ pub fn get_active_game_preset(state: State<'_, Arc<AppState>>) -> String {
     let id = store
         .preferences
         .effective_profile(&store.running_games, &devices);
-    store
+    let profile = store
         .preferences
         .profiles()
-        .find(|profile| profile.id == id)
-        .map_or(id, |profile| profile.name)
+        .find(|profile| profile.id == id);
+    profile.map_or(id, |profile| profile.name)
 }
 
 #[tauri::command]
@@ -1199,6 +1232,21 @@ pub fn install_game_telemetry(
     if state.presets.read().running_games.contains(&title) {
         return Err("Close the game before installing its telemetry feed.".into());
     }
+    if game == "dirt-rally-2" {
+        let config = crate::game_config::read(&state.documents)?;
+        let running = crate::game_detection::running_games(
+            &mut sysinfo::System::new(),
+            config
+                .games
+                .into_iter()
+                .filter(|game| game.name == title)
+                .collect(),
+            Some(&state.documents),
+        );
+        if !running.is_empty() {
+            return Err("Close DiRT Rally 2.0 before enabling its telemetry feed.".into());
+        }
+    }
     crate::telemetry::install::install(&game, &state.documents, directory.as_deref())
 }
 
@@ -1376,6 +1424,8 @@ pub async fn begin_runtime(
             crate::preset_import::start(&state);
             crate::wheelbase_apply::start(&state);
             crate::telemetry::start(&state, app.clone());
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            crate::discord_presence::start(&state);
             crate::input::start(&state, hwnd);
             crate::rgb::start(&state);
         }

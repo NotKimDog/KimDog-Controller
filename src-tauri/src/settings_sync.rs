@@ -13,13 +13,26 @@ const ROOT_FILES: &[&str] = &[
 ];
 const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub compact_sidebar: bool,
     pub start_minimized: bool,
     pub privacy_mode: bool,
     pub developer_mode: bool,
+    pub discord_rich_presence: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            compact_sidebar: false,
+            start_minimized: false,
+            privacy_mode: false,
+            developer_mode: false,
+            discord_rich_presence: true,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -326,6 +339,16 @@ pub fn restore_at_launch(root: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn discord_presence_defaults_on_and_respects_an_explicit_opt_out() {
+        let existing: Preferences = serde_json::from_str(r#"{"privacy_mode":true}"#).unwrap();
+        assert!(existing.discord_rich_presence);
+        assert!(existing.privacy_mode);
+        let disabled: Preferences =
+            serde_json::from_str(r#"{"discord_rich_presence":false}"#).unwrap();
+        assert!(!disabled.discord_rich_presence);
+    }
+
     use super::*;
     #[test]
     fn imports_legacy_json_as_a_zip_backup() {
@@ -358,6 +381,7 @@ mod tests {
                 start_minimized: false,
                 privacy_mode: true,
                 developer_mode: true,
+                discord_rich_presence: true,
             },
         )
         .unwrap();
@@ -372,6 +396,7 @@ mod tests {
         assert!(preferences(&root).compact_sidebar);
         assert!(preferences(&root).privacy_mode);
         assert!(preferences(&root).developer_mode);
+        assert!(preferences(&root).discord_rich_presence);
         assert_eq!(inventory(&root).snapshots.len(), 2);
         fs::remove_dir_all(root).unwrap();
     }

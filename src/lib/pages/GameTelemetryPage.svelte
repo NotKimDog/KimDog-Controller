@@ -2,12 +2,20 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import artwork from "../game-artwork.json";
+  import { convertTelemetryReading, loadTelemetryUnits, saveTelemetryUnits, usesMiles } from "../telemetry-units";
   import { privacy } from "../privacy.svelte";
 
+  type Channel = { id: string; label: string; unit: string; value: number };
+  type ChannelGroup = { title: string; rows: Reading[] };
+  type Reading = [label: string, value: number | null, unit?: string, decimals?: number];
   type Live = {
+    schema_version: number; source_sequence: string | null; native_channels: Channel[];
     active_game: string | null; connected: boolean; feed_state: string; note: string;
     rpm: number | null; max_rpm: number | null; speed_kmh: number | null; gear: number | null;
     turns: [boolean, boolean] | null; selectors: [boolean | null, boolean | null];
+    inputs: Record<"throttle" | "brake" | "clutch" | "steering", number | null>;
+    extra: Record<string, number>; metadata: Record<string, string>;
+    left: boolean; right: boolean;
     truck_lights: number | null; truck_wipers: boolean | null;
   };
 
@@ -16,10 +24,84 @@
   let preset = $state("—");
   let error = $state("");
   let reading = false;
+  let search = $state("");
+  let showMore = $state(false);
+  let units = $state(loadTelemetryUnits());
+  const imperial = $derived(usesMiles(units, live?.active_game));
+  let exportStatus = $state("");
+  const formatters = new Map<number, Intl.NumberFormat>();
+  const native = $derived((live?.native_channels ?? []).filter(({ id, label, unit }) =>
+    `${id} ${label} ${unit}`.toLowerCase().includes(search.trim().toLowerCase())));
+  function format(value: number | null, decimals = 2) {
+    if (value == null || !Number.isFinite(value)) return "—";
+    if (!formatters.has(decimals)) {
+      formatters.set(decimals, new Intl.NumberFormat(undefined, { maximumFractionDigits: decimals }));
+    }
+    return formatters.get(decimals)!.format(Math.abs(value) < 0.5 * 10 ** -decimals ? 0 : value);
+  }
+
+  function asPercent(value: number | null) {
+    return value == null ? null : value * 100;
+  }
+
+  function formatDuration(seconds: number) {
+    if (seconds < 60) return format(Math.floor(seconds * 100) / 100) + " s";
+    const total = Math.floor(seconds);
+    const remainder = String(total % 60).padStart(2, "0");
+    if (total < 3600) return `${Math.floor(total / 60)}:${remainder}`;
+    return `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, "0")}:${remainder}`;
+  }
+
+  function gameGroups(extra: Record<string, number>): ChannelGroup[] {
+    const timing: ChannelGroup = {
+      title: "Route time (s)" in extra || "Route distance (m)" in extra ? "Route and navigation"
+        : Object.keys(extra).some((label) => /\bstage\b/i.test(label)) ? "Timing and stage"
+        : "Session timing",
+      rows: [],
+    };
+    const setup: ChannelGroup = { title: "Vehicle state", rows: [] };
+    const temperatures: ChannelGroup = { title: "Tyre and brake temperatures", rows: [] };
+    const tires: ChannelGroup = { title: "Wheel speed, load and pressure", rows: [] };
+    const forces: ChannelGroup = { title: "Tyre forces and slip", rows: [] };
+    const suspension: ChannelGroup = { title: "Suspension", rows: [] };
+    const motion: ChannelGroup = { title: "Position and motion", rows: [] };
+    const other: ChannelGroup = { title: "Other game channels", rows: [] };
+    const timingOrder = ["Stage time", "Session time", "Last stage time", "First sector time", "Second sector time", "Sector index", "Stage distance", "Stage length", "Current lap time", "Last lap time", "Best lap time", "Last sector time", "Session time remaining", "Laps completed", "Race position", "Route time", "Route distance"];
+
+    for (const [key, value] of Object.entries(extra)) {
+      if (key === "Steering angle (raw)") continue;
+      const match = /^(.*) \(([^()]*)\)$/.exec(key);
+      const label = match?.[1] ?? key;
+      const unit = match?.[2];
+      const group = timingOrder.includes(label) ? timing
+        : /fuel|brake bias|force feedback|idle speed|forward gears/i.test(label) ? setup
+        : /temperature/i.test(label) ? temperatures
+        : /suspension/i.test(label) ? suspension
+        : /slip|tyre .*force|aligning moment/i.test(label) ? forces
+        : /wheel |tyre /i.test(label) ? tires
+        : /position|velocity|acceleration|heading|pitch|roll/i.test(label) ? motion
+        : other;
+      group.rows.push([label, value, unit, unit === "RPM" ? 0 : undefined]);
+    }
+    timing.rows.sort(([left], [right]) => timingOrder.indexOf(left) - timingOrder.indexOf(right));
+    return {
+      timing: timing.rows.length ? timing : undefined,
+      details: [setup, tires, temperatures, suspension, motion, forces, other].filter((group) => group.rows.length),
+    };
+  }
+
+  async function copySnapshot() {
+    if (!live?.connected) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ ...live, captured_at: new Date().toISOString() }, null, 2));
+      exportStatus = "Snapshot copied";
+    } catch {
+      exportStatus = "Clipboard unavailable";
+    }
+  }
+
   const images: Record<string, { file: string; source: string }> = artwork;
   const cover = $derived(live?.active_game ? images[live.active_game] : undefined);
-  const rpm = $derived(live?.rpm != null && live.max_rpm ? live.rpm / live.max_rpm : null);
-  const gear = $derived(live?.gear === -1 ? "R" : live?.gear === 0 ? "N" : live?.gear ?? "—");
   const status = $derived(live?.connected ? "Live" : ({
     unavailable: "Unavailable", waiting: "Waiting for feed", weak: "Weak signal", lost: "Feed lost",
   } as Record<string, string>)[live?.feed_state ?? ""] ?? "Standby");
@@ -32,8 +114,12 @@
     if (reading || document.hidden) return;
     reading = true;
     try {
-      const next = await invoke<Live>("get_live_game_telemetry");
-      if (next.active_game !== live?.active_game) refreshPreset();
+      const next = await invoke<Live>("get_live_game_telemetry", { includeNative: true });
+      if (next.active_game !== live?.active_game) {
+        showMore = false;
+        search = "";
+        refreshPreset();
+      }
       live = next;
       error = "";
     } catch (reason) {
@@ -51,17 +137,77 @@
     return () => { window.clearInterval(feed); window.clearInterval(profiles); };
   });
 
-  const onOff = (value: boolean | null | undefined) => value == null ? "—" : value ? "On" : "Off";
 </script>
 
-<section class="page">
-  <h1>Game Telemetry</h1>
+{#snippet readingValue(label: string, value: number | null, unit?: string, decimals?: number)}
+  {@const reading = convertTelemetryReading(label, value, unit, imperial)}
+  {#if value != null && Number.isFinite(value) && value >= 0 && unit === "s" && /time|duration/i.test(label)}
+    {formatDuration(value)}
+  {:else}
+    {format(reading.value, reading.unit === "mph" || reading.unit === "km/h" ? 0 : decimals)}{#if reading.unit && value != null}<small class:percent={reading.unit === "%"}>{reading.unit}</small>{/if}
+  {/if}
+{/snippet}
+
+{#snippet readings(rows: Reading[])}
+  <dl class="readings">
+    {#each rows as [label, value, unit, decimals] (label)}
+      <div class="reading">
+        <dt title={label}>{label}</dt>
+        <dd>{@render readingValue(label, value, unit, decimals)}</dd>
+      </div>
+    {/each}
+  </dl>
+{/snippet}
+
+<section class="telemetry">
+  <header class="page-header">
+    <h1>Game Telemetry</h1>
+    <div class="export">
+      <label class="units">Units
+        <select bind:value={units} onchange={(event) => saveTelemetryUnits(event.currentTarget.value as typeof units)}>
+          <option value="auto">Automatic</option>
+          <option value="imperial">Miles and mph</option>
+          <option value="metric">Kilometres and km/h</option>
+        </select>
+      </label>
+      {#if live?.connected}
+        <span role="status">{exportStatus}</span><button onclick={copySnapshot}>Copy JSON snapshot</button>
+      {/if}
+    </div>
+  </header>
   {#if error}<p class="error">{privacy.text(error)}</p>{/if}
   {#if live?.active_game}
-    <div class="card summary">
+    {@const vehicle: Reading[] = [
+      ["Vehicle speed", live.speed_kmh, "km/h", 0],
+      ["Engine speed", live.rpm, "RPM", 0],
+      ["Gear", live.gear, undefined, 0],
+      ["Max RPM", live.max_rpm, "RPM", 0],
+    ]}
+    {@const inputs: Reading[] = [
+      ["Throttle", asPercent(live.inputs.throttle), "%", 0],
+      ["Brake", asPercent(live.inputs.brake), "%", 0],
+      ["Clutch", asPercent(live.inputs.clutch), "%", 0],
+      live.extra["Steering angle (raw)"] == null
+        ? ["Steering", asPercent(live.inputs.steering), "%", 0]
+        : ["Steering angle", live.extra["Steering angle (raw)"], "raw", 3],
+    ]}
+    {@const controls: Reading[] = [
+      ...(live.turns ? [
+        ["Left indicator switch", Number(live.turns[0])],
+        ["Right indicator switch", Number(live.turns[1])],
+        ["Left indicator lamp", Number(live.left)],
+        ["Right indicator lamp", Number(live.right)],
+      ] as Reading[] : []),
+      ["Range selector", live.selectors[0] == null ? null : Number(live.selectors[0])],
+      ["Splitter selector", live.selectors[1] == null ? null : Number(live.selectors[1])],
+      ["Wipers", live.truck_wipers == null ? null : Number(live.truck_wipers)],
+      ["Light position", live.truck_lights],
+    ].filter((row) => row[1] != null) as Reading[]}
+    {@const { timing, details } = gameGroups(live.extra)}
+    <div class="panel summary">
       {#if cover}
-        <img src={"https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/" + cover.file}
-          alt="" onerror={(event) => { if (event.currentTarget.src !== cover.source) event.currentTarget.src = cover.source; }} />
+        <img src={"https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/" + cover.file} alt=""
+          onerror={(event) => { if (event.currentTarget.src !== cover.source) event.currentTarget.src = cover.source; }} />
       {/if}
       <div>
         <span class="status" class:connected={live.connected}>{status}</span>
@@ -70,46 +216,145 @@
         <p>Active preset <strong>{preset}</strong></p>
       </div>
     </div>
-    {#if live.connected}
-      <div class="channels">
-        <div class="card channel">
-          <span>Engine RPM</span><strong>{live.rpm?.toLocaleString() ?? "—"}</strong>
-          {#if rpm !== null}<meter min="0" max="1" value={Math.min(1, rpm)} aria-label="Engine RPM as a fraction of maximum"></meter>{/if}
-        </div>
-        <div class="card channel"><span>Speed</span><strong>{live.speed_kmh?.toFixed(1) ?? "—"} km/h</strong></div>
-        <div class="card channel"><span>Gear</span><strong>{gear}</strong></div>
-        {#if live.turns || live.selectors.some((value) => value != null) || live.truck_lights != null || live.truck_wipers != null}
-          <div class="card channel">
-            <span>Truck controls</span>
-            {#if live.turns}<div>Left indicator {onOff(live.turns[0])} · Right indicator {onOff(live.turns[1])}</div>{/if}
-            {#if live.selectors[0] != null}<div>Range selector {onOff(live.selectors[0])}</div>{/if}
-            {#if live.selectors[1] != null}<div>Splitter selector {onOff(live.selectors[1])}</div>{/if}
-            {#if live.truck_wipers != null}<div>Wipers {onOff(live.truck_wipers)}</div>{/if}
-            {#if live.truck_lights != null}<div>Light position {live.truck_lights}</div>{/if}
-          </div>
+
+    <div class="overview">
+      <section class="panel"><h2>Vehicle</h2>{@render readings(vehicle)}</section>
+      {#if inputs.some(([, value]) => value != null)}
+        <section class="panel"><h2>Driver inputs</h2>{@render readings(inputs)}</section>
+      {/if}
+    </div>
+    {#if timing}
+      <section class="panel"><h2>{timing.title}</h2>{@render readings(timing.rows)}</section>
+    {/if}
+    {#if details.length || controls.length || live.native_channels.length || Object.keys(live.metadata).length}
+      <div class="details-control">
+        <button aria-expanded={showMore} aria-controls="telemetry-details" onclick={() => showMore = !showMore}>
+          {showMore ? "Show less telemetry" : "Show more telemetry"}
+        </button>
+      </div>
+      <div id="telemetry-details" class="details-content" hidden={!showMore}>
+        {#if showMore}
+          {#if details.length || controls.length}
+            <div class="game-groups">
+              {#if controls.length}
+                <section class="panel"><h2>Vehicle controls</h2>{@render readings(controls)}</section>
+              {/if}
+              {#each details as group (group.title)}
+                <section class="panel"><h2>{group.title}</h2>{@render readings(group.rows)}</section>
+              {/each}
+            </div>
+          {/if}
+          {#if Object.keys(live.metadata).length}
+            <section class="panel">
+              <h2>Game and session details</h2>
+              <dl class="readings">
+                {#each Object.entries(live.metadata) as [label, value] (label)}
+                  <div class="reading"><dt>{label}</dt><dd title={value}>{value}</dd></div>
+                {/each}
+              </dl>
+            </section>
+          {/if}
+          {#if live.native_channels.length}
+            <section class="panel">
+              <h2>Native channels ({live.native_channels.length})</h2>
+              <label>Find a channel <input type="search" bind:value={search} placeholder="Name or unit" /></label>
+              <dl class="readings">
+                {#each native as channel (channel.id)}
+                  <div class="reading" title={channel.id}>
+                    <dt>{channel.label}</dt><dd>{@render readingValue(channel.label + " " + channel.id, channel.value, channel.unit, 3)}</dd>
+                  </div>
+                {:else}<p>No channels match.</p>{/each}
+              </dl>
+            </section>
+          {/if}
         {/if}
       </div>
     {/if}
   {:else}
-    <div class="card summary">
-      <div>
-        <h2>Waiting for a supported game</h2>
-        <p>Start a game with telemetry support and enter a driving session.</p>
-        <button class="control" onclick={onGames}>Open Games Supported</button>
-      </div>
+    <div class="panel">
+      <h2>Waiting for a supported game</h2>
+      <p>Start a game with telemetry support and enter a driving session.</p>
+      <button onclick={onGames}>Open Games Supported</button>
     </div>
   {/if}
 </section>
 
 <style>
-  .summary { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-  .summary img { max-width: min(260px, 100%); border-radius: 8px; }
-  .summary h2 { margin: .5rem 0; }
-  .summary p { margin: .4rem 0 .75rem; }
-  .status { display: inline-block; padding: .2rem .65rem; border-radius: 999px; background: #393247; }
+  .telemetry {
+    padding: clamp(16px, 2.5vw, 42px) clamp(16px, 3vw, 60px) 48px;
+    min-width: 0;
+    display: grid;
+    gap: clamp(16px, 1.5vw, 28px);
+    container-type: inline-size;
+  }
+  .page-header, .summary, .export { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .page-header { justify-content: space-between; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.65rem, 2cqi, 2.75rem); letter-spacing: -.035em; }
+  h2 { font-size: clamp(1.05rem, 1cqi, 1.35rem); font-weight: 650; }
+  .summary h2 { font-size: clamp(1.25rem, 1.6cqi, 2rem); margin: 8px 0; }
+  p, dt, small, .export span { color: var(--kmd-muted); }
+  p + p { margin-top: 6px; }
+  .panel {
+    background: var(--kmd-surface);
+    border: 1px solid var(--kmd-stroke);
+    padding: clamp(16px, 1.45cqi, 28px);
+    border-radius: 12px;
+    min-width: 0;
+  }
+  .summary { gap: clamp(16px, 2cqi, 36px); }
+  .summary img { width: clamp(180px, 16cqi, 340px); max-width: 100%; border-radius: 8px; }
+  .status { display: inline-block; font-size: .85rem; padding: .28rem .7rem; border-radius: 999px; background: var(--kmd-raised); }
   .connected { background: #173e33; color: #a5e6cb; }
-  .channels { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 1rem; margin-top: 1rem; }
-  .channel { display: grid; gap: .55rem; align-content: start; font-variant-numeric: tabular-nums; }
-  .channel strong { font-size: 1.65rem; }
-  meter { width: 100%; accent-color: #b9a2ff; }
+  .overview, .game-groups, .details-content { display: grid; gap: inherit; }
+  .details-content[hidden] { display: none; }
+  .details-control { display: flex; justify-content: flex-start; }
+  .overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+  .game-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 470px), 1fr)); align-items: start; }
+  .readings {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 155px), 1fr));
+    gap: clamp(10px, 1cqi, 16px);
+    margin: 12px 0 0;
+  }
+  .overview .readings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); }
+  .reading {
+    display: grid;
+    grid-template-rows: 2.52rem minmax(1.55rem, 1fr);
+    align-content: center;
+    gap: 8px;
+    height: clamp(108px, 6.2cqi, 138px);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: clamp(12px, 1.1cqi, 22px);
+    background: var(--kmd-canvas);
+    border: 1px solid var(--kmd-stroke);
+    border-radius: 9px;
+  }
+  dt {
+    font-size: .9rem;
+    line-height: 1.4;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  dd {
+    margin: 0;
+    font-size: clamp(1.3rem, 1.5cqi, 2.2rem);
+    font-weight: 650;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  small { margin-inline-start: 6px; font-size: .77rem; font-weight: 400; white-space: nowrap; }
+  small.percent { margin-inline-start: 0; font-size: .65em; }
+  @container (max-width: 840px) {
+    .overview .readings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+  }
+  button, input, select { background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 7px; color: var(--kmd-text); padding: 9px 13px; }
+  label { display: block; margin-top: 14px; }
+  .units { display: flex; align-items: center; gap: 8px; margin: 0; }
 </style>

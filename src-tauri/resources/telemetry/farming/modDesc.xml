@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<modDesc descVersion="KIMDOG_DESC_VERSION">
+    <author>KimDog Studios</author>
+    <version>1.0.2.0</version>
+    <title><en>KimDog Telemetry</en></title>
+    <description><en>Local telemetry for KimDog Controller.</en></description>
+    <iconFilename>icon.png</iconFilename>
+    <multiplayer supported="true"/>
+    <extraSourceFiles><sourceFile filename="KimDogTelemetry.lua"/></extraSourceFiles>
+</modDesc>

@@ -43,6 +43,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4", "serde", "v5"] }
 chrono = { version = "0.4", features = ["serde"] }
+
 zip = { version = "4", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs"] }
 
 # Cross-Platform Hardware, Input, Telemetry & Focus Gating
@@ -65,6 +66,9 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+discord-rich-presence = "1.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", default-features = false, features = [

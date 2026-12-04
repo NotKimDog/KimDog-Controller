@@ -7,7 +7,16 @@ pub(super) fn decode_physics(data: &[u8]) -> Option<Sample> {
         return None;
     }
     let speed = float(data, 28);
+    let pedal = |offset| {
+        let value = float(data, offset);
+        (0.0..=1.0).contains(&value).then_some(value)
+    };
     Some(Sample {
+        inputs: crate::telemetry::DriverInputs {
+            throttle: pedal(4),
+            brake: pedal(8),
+            ..Default::default()
+        },
         sequence: int(data, 0) as u64,
         rpm: rpm(int(data, 20) as f32),
         max_rpm: rpm(int(data, MAX_RPM_OFFSET) as f32).filter(|rpm| (500..=25_000).contains(rpm)),

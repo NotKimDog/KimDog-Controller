@@ -4,6 +4,7 @@ mod assetto_corsa_competizione;
 mod assetto_corsa_evo;
 mod assetto_corsa_rally;
 mod assetto_shared;
+pub(super) mod dirt_rally_2;
 mod euro_truck_simulator_2;
 mod f1_18;
 mod f1_19;
@@ -34,6 +35,15 @@ pub(super) const F1: &[(&str, super::f1::Format)] = &[
     f1_24::GAME,
     f1_25::GAME,
 ];
+
+#[cfg(windows)]
+pub(super) fn farming_feed(name: &str) -> Option<super::farming::Feed> {
+    match name {
+        farming_simulator_22::NAME => Some(farming_simulator_22::FEED),
+        farming_simulator_25::NAME => Some(farming_simulator_25::FEED),
+        _ => None,
+    }
+}
 
 pub(super) fn is_farming(name: &str) -> bool {
     matches!(

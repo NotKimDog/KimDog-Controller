@@ -137,6 +137,12 @@
     phase = "setup";
   }
 
+  $effect(() => {
+    if (phase === "ready" || phase === "setup") {
+      void invoke("set_discord_page", { page: phase === "ready" ? currentPage : "setup" }).catch(() => {});
+    }
+  });
+
   function navigate(id: string) {
     if (id !== "debug" || developerMode) currentPage = id;
   }

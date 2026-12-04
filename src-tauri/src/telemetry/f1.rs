@@ -108,7 +108,32 @@ impl Decoder {
             return None;
         }
         self.frame = Some(frame);
+        let input = |offset, range: std::ops::RangeInclusive<f32>| {
+            let value = super::float(row, offset);
+            range.contains(&value).then_some(value)
+        };
+        let inputs = if format.gear == 6 {
+            let percent = |value: u8| (value <= 100).then_some(f32::from(value) / 100.0);
+            let steering = row[3] as i8;
+            super::DriverInputs {
+                throttle: percent(row[2]),
+                brake: percent(row[4]),
+                clutch: percent(row[5]),
+                steering: (-100..=100)
+                    .contains(&steering)
+                    .then_some(f32::from(steering) / 100.0),
+            }
+        } else {
+            super::DriverInputs {
+                throttle: input(2, 0.0..=1.0),
+                steering: input(6, -1.0..=1.0),
+                brake: input(10, 0.0..=1.0),
+                clutch: (row[14] <= 100).then_some(f32::from(row[14]) / 100.0),
+            }
+        };
         Some(Sample {
+            sequence: u64::from(frame),
+            inputs,
             rpm: Some(u32::from(word(format.gear + 1))),
             max_rpm: Some(self.max_rpm.unwrap_or(15_000)),
             speed_kmh: Some(f32::from(word(0))),

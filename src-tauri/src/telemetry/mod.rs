@@ -1,4 +1,6 @@
 mod f1;
+#[cfg(windows)]
+mod farming;
 mod games;
 #[cfg(test)]
 use games::decode_scs;
@@ -21,6 +23,11 @@ pub enum FeedState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryStatus {
+    pub metadata: std::collections::BTreeMap<String, String>,
+    pub source_sequence: Option<u64>,
+    pub native_channels: Vec<NativeChannel>,
+    pub inputs: DriverInputs,
+    pub extra: std::collections::BTreeMap<String, f32>,
     pub engine_ready: bool,
     pub active_game: Option<String>,
     pub connected: bool,
@@ -42,10 +49,28 @@ pub struct TelemetryStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupportedGame {
+    pub setup_mode: SetupMode,
+    pub setup_steps: Vec<String>,
     pub id: String,
     pub name: String,
     pub status: String,
     pub notes: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupMode {
+    Automatic,
+    BuiltIn,
+    Guided,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativeChannel {
+    pub id: String,
+    pub label: String,
+    pub unit: String,
+    pub value: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,8 +91,20 @@ fn udp_setup(game: &str, year: u16) -> SetupGuide {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct DriverInputs {
+    pub throttle: Option<f32>,
+    pub brake: Option<f32>,
+    pub clutch: Option<f32>,
+    pub steering: Option<f32>,
+}
+
 #[derive(Clone, Default)]
 struct Sample {
+    metadata: std::collections::BTreeMap<String, String>,
+    native_channels: Vec<NativeChannel>,
+    inputs: DriverInputs,
+    extra: std::collections::BTreeMap<String, f32>,
     sequence: u64,
     rpm: Option<u32>,
     max_rpm: Option<u32>,
@@ -106,6 +143,11 @@ impl TelemetryStatus {
 
     pub fn default_status() -> Self {
         Self {
+            metadata: Default::default(),
+            source_sequence: None,
+            native_channels: Vec::new(),
+            inputs: DriverInputs::default(),
+            extra: Default::default(),
             engine_ready: true,
             active_game: None,
             connected: false,
@@ -185,18 +227,28 @@ pub fn supported_games() -> Vec<SupportedGame> {
         (
             "fs22",
             "Farming Simulator 22",
-            "Requires the MOZA telemetry mod",
+            "Requires the KimDog Telemetry mod",
             true,
         ),
         (
             "fs25",
             "Farming Simulator 25",
-            "Requires the MOZA telemetry mod",
+            "Requires the KimDog Telemetry mod",
             true,
         ),
     ]
     .into_iter()
     .map(|(id, name, notes, ready)| SupportedGame {
+        setup_mode: if matches!(id, "ats" | "ets2" | "fs22" | "fs25") {
+            SetupMode::Automatic
+        } else {
+            SetupMode::BuiltIn
+        },
+        setup_steps: match id {
+            "ats" | "ets2" => vec!["Install the telemetry plug-in, then reopen the game and enter a driving session.".into()],
+            "fs22" | "fs25" => vec!["Install KimDog Telemetry, then enable it for your save before loading the game.".into()],
+            _ => vec!["Start a driving session. The app reads the game's built-in shared memory automatically.".into()],
+        },
         id: id.into(),
         name: name.into(),
         status: if cfg!(windows) && ready {
@@ -207,10 +259,20 @@ pub fn supported_games() -> Vec<SupportedGame> {
         .into(),
         notes: notes.into(),
     })
+    .chain([SupportedGame {
+        setup_mode: if cfg!(windows) { SetupMode::Automatic } else { SetupMode::Guided },
+        setup_steps: games::dirt_rally_2::setup().steps,
+        id: "dirt-rally-2".into(),
+        name: games::dirt_rally_2::NAME.into(),
+        status: "available".into(),
+        notes: "Built-in UDP telemetry requires a game configuration change".into(),
+    }])
     .chain(
         games::F1
             .iter()
             .map(|&(name, f1::Format { year, .. })| SupportedGame {
+                setup_mode: SetupMode::Guided,
+                setup_steps: udp_setup(name, year).steps,
                 id: format!("f1-{year}"),
                 name: name.into(),
                 status: "available".into(),
@@ -308,12 +370,13 @@ pub fn start(app: &Arc<crate::state::AppState>, handle: tauri::AppHandle) {
     #[cfg(windows)]
     {
         let weak = Arc::downgrade(app);
-        tauri::async_runtime::spawn(farming(weak));
+        tauri::async_runtime::spawn(farming::run(weak));
     }
 }
 
 pub fn supports_game(name: &str) -> bool {
-    f1::format(name).is_some()
+    name == games::dirt_rally_2::NAME
+        || f1::format(name).is_some()
         || (cfg!(windows)
             && matches!(
                 name,
@@ -330,14 +393,19 @@ pub fn supports_game(name: &str) -> bool {
             ))
 }
 
-fn freshness(last: Option<Instant>, now: Instant) -> FeedState {
+fn freshness(
+    last: Option<Instant>,
+    now: Instant,
+    live_window: Duration,
+    lost_window: Duration,
+) -> FeedState {
     let Some(last) = last else {
         return FeedState::Waiting;
     };
     let age = now.saturating_duration_since(last);
-    if age < Duration::from_millis(350) {
+    if age < live_window {
         FeedState::Connected
-    } else if age < Duration::from_secs(2) {
+    } else if age < lost_window {
         FeedState::Weak
     } else {
         FeedState::Lost
@@ -352,7 +420,17 @@ fn feed_status(
 ) -> TelemetryStatus {
     let mut status = TelemetryStatus::default_status();
     status.active_game = Some(name.into());
-    status.feed_state = freshness(last.map(|(received, _)| *received), now);
+    let (live_window, lost_window) = if games::is_farming(name) {
+        (Duration::from_millis(900), Duration::from_secs(4))
+    } else {
+        (Duration::from_millis(350), Duration::from_secs(2))
+    };
+    status.feed_state = freshness(
+        last.map(|(received, _)| *received),
+        now,
+        live_window,
+        lost_window,
+    );
     match status.feed_state {
         FeedState::Connected => {
             if let Some((_, sample)) = last {
@@ -378,10 +456,21 @@ fn selected_game(state: &crate::state::AppState) -> Option<String> {
 }
 
 fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
+    let Some(initial) = app.upgrade() else { return };
+    let confirmed_path = initial
+        .documents
+        .join("KimDog Controller/telemetry-confirmed.json");
+    drop(initial);
+    let mut confirmed: std::collections::BTreeSet<String> = std::fs::read(&confirmed_path)
+        .ok()
+        .and_then(|file| serde_json::from_slice(&file).ok())
+        .unwrap_or_default();
+    let mut dirt_configured = false;
     let mut previous = None;
     let mut sequence = None;
     let mut last = None;
     let mut f1_receiver = None;
+    let mut dirt_receiver = None;
     let mut changed_at = Instant::now();
     let mut running_notified = std::collections::HashSet::new();
     while let Some(state) = app.upgrade() {
@@ -392,10 +481,13 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
         running_notified.retain(|name| games.contains(name));
         let source = games.iter().find(|name| supports_game(name));
         if source != previous.as_ref() {
+            dirt_configured = source.is_some_and(|name| name == games::dirt_rally_2::NAME)
+                && install::dirt_udp_configured(&state.documents);
             previous = source.cloned();
             sequence = None;
             last = None;
             f1_receiver = None;
+            dirt_receiver = None;
             changed_at = Instant::now();
             games::reset_iracing();
         }
@@ -404,9 +496,53 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
             (Some(name), Some(format)) => {
                 let now = Instant::now();
                 let receiver = f1_receiver.get_or_insert_with(f1::Receiver::new);
-                let waiting =
-                    "Enable F1 UDP Telemetry to 127.0.0.1:20777 in the game's telemetry settings.";
+                let waiting = if confirmed.contains(name) {
+                    "Waiting for telemetry from a driving session."
+                } else {
+                    "Waiting for F1 UDP on 127.0.0.1:20777."
+                };
                 let mut status = match receiver.read(format, now) {
+                    Ok(sample) => {
+                        if let Some(sample) = sample {
+                            if confirmed.insert(name.clone()) {
+                                let saved = serde_json::to_vec(&confirmed).ok().and_then(|bytes| {
+                                    crate::presets::atomic_save(&confirmed_path, &bytes).ok()
+                                });
+                                if saved.is_none() {
+                                    tracing::warn!("Could not save confirmed telemetry setup");
+                                }
+                            }
+                            last = Some((now, sample));
+                        }
+                        feed_status(name, waiting, last.as_ref(), now)
+                    }
+                    Err(error) => {
+                        let mut status = feed_status(name, error, None, now);
+                        status.feed_state = FeedState::Unavailable;
+                        status
+                    }
+                };
+                if status.feed_state == FeedState::Waiting
+                    && !confirmed.contains(name)
+                    && changed_at.elapsed() >= Duration::from_secs(3)
+                {
+                    let guide = udp_setup(name, format.year);
+                    if running_notified.insert(name.clone()) {
+                        request_setup_notification(&handle, &guide);
+                    }
+                    status.setup = Some(guide);
+                }
+                *state.telemetry.write() = status;
+            }
+            (Some(name), None) if name == games::dirt_rally_2::NAME => {
+                let now = Instant::now();
+                let receiver = dirt_receiver.get_or_insert_with(games::dirt_rally_2::Receiver::new);
+                let waiting = if dirt_configured {
+                    "UDP is enabled. Start a stage to receive telemetry."
+                } else {
+                    "Waiting for DiRT Rally 2.0 UDP telemetry."
+                };
+                let mut status = match receiver.read(now) {
                     Ok(sample) => {
                         if let Some(sample) = sample {
                             last = Some((now, sample));
@@ -419,8 +555,11 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                         status
                     }
                 };
-                if last.is_none() && changed_at.elapsed() >= Duration::from_secs(3) {
-                    let guide = udp_setup(name, format.year);
+                if status.feed_state == FeedState::Waiting
+                    && !dirt_configured
+                    && changed_at.elapsed() >= Duration::from_secs(3)
+                {
+                    let guide = games::dirt_rally_2::setup();
                     if running_notified.insert(name.clone()) {
                         request_setup_notification(&handle, &guide);
                     }
@@ -488,6 +627,11 @@ fn request_setup_notification(handle: &tauri::AppHandle, guide: &SetupGuide) {
 }
 
 fn update(status: &mut TelemetryStatus, sample: &Sample) {
+    status.source_sequence = (sample.sequence != 0).then_some(sample.sequence);
+    status.native_channels.clone_from(&sample.native_channels);
+    status.metadata.clone_from(&sample.metadata);
+    status.inputs = sample.inputs;
+    status.extra.clone_from(&sample.extra);
     status.connected = true;
     status.note = "Receiving live game telemetry".into();
     status.rpm = sample.rpm;
@@ -502,244 +646,11 @@ fn update(status: &mut TelemetryStatus, sample: &Sample) {
     status.truck_wipers = sample.truck_wipers;
 }
 
-#[cfg(windows)]
-#[derive(Default)]
-struct FarmingFrames {
-    buffer: Vec<u8>,
-    previous_physics: Option<f64>,
-}
-
-#[cfg(windows)]
-impl FarmingFrames {
-    fn mark_disconnected(last: &mut Option<(Instant, Sample)>, now: Instant) {
-        if let Some((received, _)) = last {
-            if let Some(weak_since) = now.checked_sub(Duration::from_millis(350)) {
-                *received = (*received).min(weak_since);
-            }
-        }
-    }
-
-    fn push(&mut self, chunk: &[u8], last: &mut Option<(Instant, Sample)>) -> bool {
-        self.buffer.extend_from_slice(chunk);
-        if self.buffer.len() > 1_048_576 {
-            return false;
-        }
-        let mut frames =
-            serde_json::Deserializer::from_slice(&self.buffer).into_iter::<serde_json::Value>();
-        let mut malformed = false;
-        while let Some(frame) = frames.next() {
-            let data = match frame {
-                Ok(data) => data,
-                Err(error) => {
-                    malformed = !error.is_eof();
-                    break;
-                }
-            };
-            if !data["isInVehicle"].is_boolean() && !data["currentPhysicsTime"].is_number() {
-                continue;
-            }
-            let physics = data["currentPhysicsTime"].as_f64();
-            if physics.is_some() && physics == self.previous_physics {
-                continue;
-            }
-            self.previous_physics = physics;
-            let mut sample = Sample::default();
-            if data["isInVehicle"].as_bool() == Some(true) {
-                sample.left = data["leftTurnIndicator"].as_bool() == Some(true);
-                sample.right = data["rightTurnIndicator"].as_bool() == Some(true);
-                if data["isMotorStarted"].as_bool() != Some(false) {
-                    sample.rpm = data["Rpm"].as_f64().and_then(|value| rpm(value as f32));
-                    sample.max_rpm = data["maxRpm"]
-                        .as_f64()
-                        .and_then(|value| rpm(value as f32))
-                        .filter(|r| *r >= 500);
-                    sample.gear = data["gear"]
-                        .as_i64()
-                        .and_then(|value| i32::try_from(value).ok())
-                        .and_then(gear);
-                }
-            }
-            *last = Some((Instant::now(), sample));
-        }
-        if malformed {
-            return false;
-        }
-        self.buffer.drain(..frames.byte_offset());
-        true
-    }
-}
-
-#[cfg(windows)]
-async fn farming(app: Weak<crate::state::AppState>) {
-    use tokio::{
-        io::AsyncReadExt,
-        net::windows::named_pipe::ServerOptions,
-        time::{sleep, timeout},
-    };
-    let active = |state: &crate::state::AppState| {
-        if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
-            return None;
-        }
-        selected_game(state).filter(|name| games::is_farming(name))
-    };
-    let mut previous_game = None;
-    let mut last = None;
-    let publish = |state: &crate::state::AppState, name: &str, last: Option<&(Instant, Sample)>| {
-        if active(state).as_deref() == Some(name) {
-            *state.telemetry.write() = feed_status(
-                name,
-                "Waiting for the MOZA farming telemetry mod",
-                last,
-                Instant::now(),
-            );
-        }
-    };
-    while let Some(state) = app.upgrade() {
-        if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
-            return;
-        }
-        let Some(name) = active(&state) else {
-            previous_game = None;
-            last = None;
-            drop(state);
-            sleep(Duration::from_millis(200)).await;
-            continue;
-        };
-        if previous_game.as_ref() != Some(&name) {
-            previous_game = Some(name.clone());
-            last = None;
-        }
-        publish(&state, &name, last.as_ref());
-        drop(state);
-        if let Ok(mut pipe) = ServerOptions::new()
-            .access_outbound(false)
-            .reject_remote_clients(true)
-            .first_pipe_instance(true)
-            .create(r"\\.\pipe\MozaTelemetry")
-        {
-            let connected = loop {
-                match timeout(Duration::from_millis(200), pipe.connect()).await {
-                    Ok(result) => break result.is_ok(),
-                    Err(_) => {
-                        let Some(state) = app.upgrade() else {
-                            return;
-                        };
-                        if active(&state).as_deref() != Some(&name) {
-                            break false;
-                        }
-                        publish(&state, &name, last.as_ref());
-                    }
-                }
-            };
-            if !connected {
-                sleep(Duration::from_millis(200)).await;
-                continue;
-            }
-            let mut frames = FarmingFrames::default();
-            let mut chunk = [0; 4096];
-            while let Some(state) = app.upgrade() {
-                if active(&state).as_ref() != Some(&name) {
-                    break;
-                }
-                drop(state);
-                match timeout(Duration::from_millis(200), pipe.read(&mut chunk)).await {
-                    Ok(Ok(n)) if n > 0 => {
-                        if !frames.push(&chunk[..n], &mut last) {
-                            break;
-                        }
-                    }
-                    Ok(_) => break,
-                    Err(_) => {}
-                }
-                if let Some(state) = app.upgrade() {
-                    publish(&state, &name, last.as_ref());
-                }
-            }
-            FarmingFrames::mark_disconnected(&mut last, Instant::now());
-            if let Some(state) = app.upgrade() {
-                publish(&state, &name, last.as_ref());
-            }
-        } else if let Some(state) = app.upgrade() {
-            if active(&state).as_deref() == Some(&name) {
-                let mut status = feed_status(
-                    &name,
-                    "The MOZA telemetry pipe is unavailable. Check whether Pit House is using it.",
-                    last.as_ref(),
-                    Instant::now(),
-                );
-                if status.feed_state == FeedState::Waiting {
-                    status.feed_state = FeedState::Unavailable;
-                }
-                *state.telemetry.write() = status;
-            }
-        }
-        sleep(Duration::from_millis(500)).await;
-    }
-}
-
 #[cfg(test)]
 mod tests {
 
-    #[cfg(windows)]
-    #[test]
-    fn farming_feed_clears_on_disconnect_and_accepts_the_first_frame_after_reconnect() {
-        use tokio::{
-            io::{AsyncReadExt, AsyncWriteExt},
-            net::windows::named_pipe::{ClientOptions, ServerOptions},
-            time::timeout,
-        };
-
-        tauri::async_runtime::block_on(async {
-            timeout(Duration::from_secs(5), async {
-                let pipe_name = format!(r"\\.\pipe\KimDog-Farming-Test-{}", uuid::Uuid::new_v4());
-                let name = "Farming Simulator 25";
-                let mut last = None;
-                for rpm in [1250, 2000] {
-                    let mut pipe = ServerOptions::new().create(&pipe_name).unwrap();
-                    let mut client = ClientOptions::new().open(&pipe_name).unwrap();
-                    pipe.connect().await.unwrap();
-
-                    let mut frames = FarmingFrames::default();
-                    let frame =
-                        format!(r#"{{"currentPhysicsTime":10,"isInVehicle":true,"Rpm":{rpm}}}"#);
-                    let (first, second) = frame.as_bytes().split_at(20);
-                    let mut partial = [0; 20];
-                    client.write_all(first).await.unwrap();
-                    pipe.read_exact(&mut partial).await.unwrap();
-                    assert!(frames.push(&partial, &mut last));
-                    assert!(last
-                        .as_ref()
-                        .is_none_or(|(_, sample)| sample.rpm != Some(rpm)));
-
-                    let mut tail = vec![0; second.len()];
-                    client.write_all(second).await.unwrap();
-                    pipe.read_exact(&mut tail).await.unwrap();
-                    assert!(frames.push(&tail, &mut last));
-                    let live = feed_status(name, "", last.as_ref(), Instant::now());
-                    assert_eq!(live.feed_state, FeedState::Connected);
-                    assert_eq!(live.rpm, Some(rpm));
-
-                    drop(client);
-                    match pipe.read(&mut partial).await {
-                        Ok(0) => {}
-                        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
-                        other => panic!("Expected a disconnected pipe, got {other:?}"),
-                    }
-                    let now = Instant::now();
-                    FarmingFrames::mark_disconnected(&mut last, now);
-                    let interrupted = feed_status(name, "", last.as_ref(), now);
-                    assert_eq!(interrupted.feed_state, FeedState::Weak);
-                    assert_eq!(interrupted.rpm, None);
-                    let lost = feed_status(name, "", last.as_ref(), now + Duration::from_secs(2));
-                    assert_eq!(lost.feed_state, FeedState::Lost);
-                }
-            })
-            .await
-            .expect("Farming Simulator pipe test timed out");
-        });
-    }
-
     use super::*;
+
     #[test]
     fn stale_feed_clears_values_before_becoming_lost() {
         let start = Instant::now();
@@ -761,12 +672,13 @@ mod tests {
         };
         assert_eq!(read(100).feed_state, FeedState::Connected);
         assert_eq!(read(100).rpm, Some(1800));
-        let weak = read(400);
+        assert_eq!(read(400).feed_state, FeedState::Connected);
+        let weak = read(1000);
         assert_eq!(weak.feed_state, FeedState::Weak);
         assert!(!weak.connected);
         assert!(!weak.left);
         assert_eq!(weak.rpm, None);
-        assert_eq!(read(2000).feed_state, FeedState::Lost);
+        assert_eq!(read(4000).feed_state, FeedState::Lost);
     }
 
     #[cfg(windows)]

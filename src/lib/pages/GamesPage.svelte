@@ -2,9 +2,13 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
   import artwork from "../game-artwork.json";
+  import { convertTelemetryReading, loadTelemetryUnits, usesMiles } from "../telemetry-units";
   import { privacy } from "../privacy.svelte";
 
-  type Integration = { id: string; name: string; status: string; notes: string };
+  type Integration = {
+    id: string; name: string; status: string; notes: string;
+    setup_mode: "automatic" | "built_in" | "guided"; setup_steps: string[];
+  };
   type Telemetry = {
     active_game: string | null; connected: boolean; feed_state: string; note: string;
     rpm: number | null; speed_kmh: number | null; gear: number | null;
@@ -14,7 +18,6 @@
   type GameConfig = { path: string; games: Game[] };
   const images: Record<string, { file: string; source: string }> = artwork;
   const cdn = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/";
-  const installers = new Set(["ats", "ets2", "fs22", "fs25"]);
 
   let { windows, onTelemetry }: { windows: boolean; onTelemetry: () => void } = $props();
   let config = $state<GameConfig | null>(null);
@@ -34,6 +37,7 @@
   let statusError = $state("");
   let selected = $state<Game | null>(null);
   let details: HTMLDialogElement;
+  let setupSection = $state<HTMLElement>();
   let gameDirectory = $state("");
   let installing = $state(false);
   let installMessage = $state("");
@@ -51,6 +55,8 @@
     .sort((left, right) => key(left.name).localeCompare(key(right.name))));
   const selectedIntegration = $derived(selected ? integrations.get(key(selected.name)) : undefined);
   const active = $derived(telemetry?.active_game?.trim());
+  const units = loadTelemetryUnits();
+  const previewSpeed = $derived(convertTelemetryReading("Vehicle speed", telemetry?.speed_kmh ?? null, "km/h", usesMiles(units, active)));
   const activeIntegration = $derived(active ? integrations.get(key(active)) : undefined);
 
   onMount(() => {
@@ -146,27 +152,32 @@
     else element.hidden = true;
   }
 
-  async function openDetails(game: Game) {
+  async function openDetails(game: Game, focusSetup = false) {
     selected = game;
-    gameDirectory = game.path || installedByName.get(key(game.name))?.folder || "";
+    gameDirectory = installedByName.get(key(game.name))?.folder || game.path || "";
     launchStatus = "";
     launchError = "";
     installMessage = "";
     installError = "";
     await tick();
     if (!details.open) details.showModal();
+    if (focusSetup) setupSection?.focus();
   }
 
   async function install(event: SubmitEvent) {
     event.preventDefault();
-    if (!windows || installing || !selectedIntegration || !installers.has(selectedIntegration.id)) return;
+    if (!windows || installing || !selectedIntegration || selectedIntegration.setup_mode !== "automatic") return;
     installing = true;
     installMessage = "";
     installError = "";
     const game = selectedIntegration.id;
     try {
       const destination = await invoke<string>("install_game_telemetry", { game, directory: gameDirectory.trim() || null });
-      installMessage = (game.startsWith("fs") ? "Enable the MOZA telemetry mod for your save. " : "Start the game and enter a driving session. ") + destination;
+      if (game === "dirt-rally-2") {
+        installMessage = "UDP enabled. Reopen the game and start a stage.";
+        return;
+      }
+      installMessage = (game.startsWith("fs") ? "Enable the KimDog Telemetry mod for your save. " : "Start the game and enter a driving session. ") + destination;
     } catch (reason) {
       installError = String(reason);
     } finally {
@@ -186,23 +197,20 @@
 
   {#if statusError}
     <p class="error" role="alert">{privacy.text(statusError)}</p>
-  {:else if telemetry && active}
-    <section class="live" aria-label="Active game telemetry">
-      <div class="live-info">
-        <p class="live-state" class:connected={telemetry.connected}><span></span>{telemetry.connected ? "Telemetry live" : activeIntegration?.status === "available" ? telemetry.feed_state : "Game detected"}</p>
-        <h2>{active}</h2>
-        <p>{privacy.text(telemetry.note)}</p>
-      </div>
-      <button class="control" onclick={onTelemetry}>Game Telemetry</button>
-      {#if telemetry.connected}
-        <dl>
-          <div><dt>RPM</dt><dd>{telemetry.rpm?.toLocaleString() ?? "—"}</dd></div>
-          <div><dt>Speed</dt><dd>{telemetry.speed_kmh == null ? "—" : Math.round(telemetry.speed_kmh)} <small>km/h</small></dd></div>
-          <div><dt>Gear</dt><dd>{telemetry.gear === -1 ? "R" : telemetry.gear === 0 ? "N" : telemetry.gear ?? "—"}</dd></div>
-        </dl>
-      {/if}
-    </section>
   {/if}
+  <section class="live" aria-label="Active game telemetry">
+    <div class="live-info">
+      <p class="live-state" class:connected={telemetry?.connected ?? false}><span></span>{telemetry?.connected ? "Telemetry live" : !active ? "Standby" : activeIntegration?.status === "available" ? telemetry?.feed_state : "Game detected"}</p>
+      <h2>{active ?? "Telemetry preview"}</h2>
+      <p>{active && telemetry ? privacy.text(telemetry.note) : "Start a supported game to see live values."}</p>
+    </div>
+    <button class="control" onclick={onTelemetry}>Game Telemetry</button>
+    <dl aria-label="Telemetry preview">
+      <div><dt>RPM</dt><dd>{telemetry?.rpm?.toLocaleString() ?? "—"}</dd></div>
+      <div><dt>Speed</dt><dd>{previewSpeed.value == null ? "—" : Math.round(previewSpeed.value)} <small>{previewSpeed.unit}</small></dd></div>
+      <div><dt>Gear</dt><dd>{telemetry?.gear === -1 ? "R" : telemetry?.gear === 0 ? "N" : telemetry?.gear ?? "—"}</dd></div>
+    </dl>
+  </section>
 
   <div class="toolbar">
     <label>Find a game <input type="search" placeholder="Search games" bind:value={search} /></label>
@@ -252,9 +260,9 @@
             </span>
           </button>
           <div class="quick-actions">
-            {#if installation?.can_launch && !isRunning}<button class="control" disabled={launching} onclick={() => { selected = null; void launch(game); }}>Launch</button>{/if}
-            <button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game); }}>{installation ? "Change path" : "Custom Path"}</button>
-            {#if installation?.custom_path}<button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game, true); }}>Clear</button>{/if}
+            {#if installation?.can_launch}<button class="control" disabled={launching || isRunning} onclick={() => { selected = null; void launch(game); }}>Launch</button>{/if}
+            {#if integration?.status === "available"}<button class="control" onclick={() => openDetails(game, true)}>Configure</button>{/if}
+            {#if !installation}<button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game); }}>Custom Path</button>{/if}
           </div>
           </div>
         </li>
@@ -290,22 +298,25 @@
     {/if}
     {#if launchStatus}<p role="status">{launchStatus}</p>{/if}
     {#if launchError}<p class="error" role="alert">{privacy.text(launchError)}</p>{/if}
-    <section class="setup">
-      <h3>Telemetry</h3>
+    <section class="setup" bind:this={setupSection} tabindex="-1" aria-labelledby="telemetry-setup">
+      <h3 id="telemetry-setup">Configure telemetry</h3>
       <p>{selectedIntegration?.notes ?? "This game supports preset switching. A live telemetry reader is unavailable."}</p>
-      {#if selectedIntegration?.id.startsWith("f1-")}
-        <p>In the game, open <strong>Settings → Telemetry Settings</strong>. Turn UDP on and broadcast off, then use the address, port and format above.</p>
-      {/if}
-      {#if selectedIntegration && installers.has(selectedIntegration.id)}
-        {#if windows}
+      {#if selectedIntegration?.status === "available"}
+        {#if selectedIntegration.setup_mode === "automatic" && windows}
           <form onsubmit={install}>
-            {#if !selectedIntegration.id.startsWith("fs")}
+            {#if selectedIntegration.id === "dirt-rally-2"}
+              <p>Close the game first. This enables its built-in UDP feed in existing desktop and VR settings.</p>
+            {:else if !selectedIntegration.id.startsWith("fs")}
               <label>Game installation folder <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={gameDirectory} required /></label>
             {/if}
-            <button class="control" disabled={installing}>{installing ? "Installing…" : "Install telemetry"}</button>
+            <button class="control" disabled={installing || runningKeys.has(key(game.name))}>
+              {installing ? "Configuring…" : "Set up automatically"}
+            </button>
+            {#if runningKeys.has(key(game.name))}<p>Close the game to change its telemetry setup.</p>{/if}
           </form>
-        {:else}
-          <p>Telemetry installation is available on Windows.</p>
+        {/if}
+        {#if selectedIntegration.setup_mode !== "automatic" || selectedIntegration.id !== "dirt-rally-2"}
+          <ol class="setup-steps">{#each selectedIntegration.setup_steps as step}<li>{step}</li>{/each}</ol>
         {/if}
       {/if}
       {#if installMessage}<p role="status">{privacy.text(installMessage)}</p>{/if}
@@ -362,6 +373,8 @@
   .game-details { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; }
   .setup { margin-top: 14px; border-top: 1px solid var(--kmd-stroke); padding-top: 14px; }
   .setup p, form { margin-top: 8px; }
+  .setup-steps { padding-inline-start: 1.35rem; margin: 10px 0; color: var(--kmd-muted); }
+  .setup-steps li + li { margin-top: 4px; }
   form { display: grid; justify-items: start; gap: 9px; }
   .error { color: var(--kmd-warning); }
   @container (max-width: 820px) { .game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

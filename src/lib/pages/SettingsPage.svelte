@@ -5,7 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
 
   type Info = {name:string;version:string;stage:string;platform:string};
-  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean};
+  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
   type Section = "General" | "Controller" | "Backups" | "Updates" | "Advanced";
@@ -92,6 +92,10 @@
         {/if}
         <label><input type="checkbox" bind:checked={preferences.start_minimized}/> Start minimized on next launch</label>
         <label><input type="checkbox" bind:checked={preferences.privacy_mode}/> Privacy Mode</label>
+        {#if info && ["Windows", "Linux", "macos"].includes(info.platform)}
+          <label><input type="checkbox" bind:checked={preferences.discord_rich_presence}/> Discord Rich Presence</label>
+          <p>Share the game or the settings page you are using through the Discord desktop app. Privacy Mode pauses sharing.</p>
+        {/if}
         <div class="row"><button onclick={savePreferences} disabled={busy}>Save preferences</button></div>
       </section>
   {:else if section === "Controller" && info}

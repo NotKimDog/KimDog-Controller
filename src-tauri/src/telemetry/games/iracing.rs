@@ -1,4 +1,6 @@
-use crate::telemetry::{float, gear, int, mapping, rpm, speed, Sample};
+use crate::telemetry::{
+    float, gear, int, mapping, rpm, speed, DriverInputs, NativeChannel, Sample,
+};
 use std::cell::RefCell;
 
 const MAPPING: &str = r"Local\IRSDKMemMapFileName";
@@ -37,6 +39,37 @@ fn latest_row(header: &[u8]) -> Option<Row> {
         .max_by(|a, b| a.tick.cmp(&b.tick))
 }
 
+struct Field {
+    id: String,
+    label: String,
+    unit: String,
+    offset: usize,
+    kind: i32,
+    size: usize,
+    count: usize,
+}
+
+impl Field {
+    fn value(&self, row: &[u8], index: usize) -> Option<f64> {
+        let at = self.offset + index * self.size;
+        let value = match self.kind {
+            1 => f64::from(u8::from(row[at] != 0)),
+            2 => f64::from(int(row, at)),
+            3 => f64::from(u32::from_le_bytes(crate::telemetry::bytes(row, at))),
+            4 => f64::from(float(row, at)),
+            5 => f64::from_le_bytes(crate::telemetry::bytes(row, at)),
+            _ => return None,
+        };
+        value.is_finite().then_some(value)
+    }
+}
+
+fn sdk_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes.split(|&byte| byte == 0).next().unwrap_or_default())
+        .trim()
+        .to_owned()
+}
+
 #[derive(Default)]
 struct Layout {
     key: Option<(i32, i32, i32, i32, usize)>,
@@ -44,6 +77,8 @@ struct Layout {
     speed: Option<usize>,
     gear: Option<usize>,
     max_rpm: Option<u32>,
+    fields: Vec<Field>,
+    inputs: [Option<usize>; 3],
 }
 
 thread_local! {
@@ -54,31 +89,97 @@ impl Layout {
     fn from_variables(data: &[u8], row_size: usize) -> Self {
         let mut layout = Self::default();
         for field in data.chunks_exact(VARIABLE) {
-            let Some(offset) = usize::try_from(int(field, 4))
-                .ok()
-                .filter(|offset| *offset + 4 <= row_size)
-            else {
+            let kind = int(field, 0);
+            let size = match kind {
+                1 => 1,
+                2..=4 => 4,
+                5 => 8,
+                _ => continue,
+            };
+            let (Ok(offset), Ok(count)) = (
+                usize::try_from(int(field, 4)),
+                usize::try_from(int(field, 8)),
+            ) else {
                 continue;
             };
-            if int(field, 8) != 1 {
+            if count == 0 || offset > row_size || count > (row_size - offset) / size {
                 continue;
             }
-            let name = field[16..48]
-                .split(|&byte| byte == 0)
-                .next()
-                .unwrap_or_default();
-            match (name, int(field, 0)) {
-                (b"RPM", 4) => layout.rpm = Some(offset),
-                (b"Speed", 4) => layout.speed = Some(offset),
-                (b"Gear", 2) => layout.gear = Some(offset),
-                _ => {}
+            let id = sdk_text(&field[16..48]);
+            if id.is_empty() {
+                continue;
             }
+            if count == 1 {
+                match (id.as_str(), kind) {
+                    ("RPM", 4) => layout.rpm = Some(offset),
+                    ("Speed", 4) => layout.speed = Some(offset),
+                    ("Gear", 2) => layout.gear = Some(offset),
+                    ("Throttle", 4) => layout.inputs[0] = Some(offset),
+                    ("Brake", 4) => layout.inputs[1] = Some(offset),
+                    ("Clutch", 4) => layout.inputs[2] = Some(offset),
+                    _ => {}
+                }
+            }
+            let description = sdk_text(&field[48..112]);
+            let label = if description.is_empty() {
+                id.clone()
+            } else {
+                description
+            };
+            layout.fields.push(Field {
+                id,
+                label,
+                unit: sdk_text(&field[112..144]),
+                offset,
+                kind,
+                size,
+                count,
+            });
         }
         layout
     }
 
     fn sample(&self, row: &[u8], tick: i32) -> Option<Sample> {
+        let pedal = |index: usize| {
+            self.inputs[index]
+                .map(|offset| float(row, offset))
+                .filter(|value| (0.0..=1.0).contains(value))
+        };
+        // Put scalar values first so per-car arrays cannot crowd out driver channels.
+        let native_channels = self
+            .fields
+            .iter()
+            .filter(|field| field.count == 1)
+            .chain(self.fields.iter().filter(|field| field.count > 1))
+            .flat_map(|field| {
+                (0..field.count.min(64)).filter_map(move |index| {
+                    let value = field.value(row, index)?;
+                    let (id, label) = if field.count == 1 {
+                        (field.id.clone(), field.label.clone())
+                    } else {
+                        (
+                            format!("{}[{index}]", field.id),
+                            format!("{} [{index}]", field.label),
+                        )
+                    };
+                    Some(NativeChannel {
+                        id,
+                        label,
+                        unit: field.unit.clone(),
+                        value,
+                    })
+                })
+            })
+            .take(512)
+            .collect();
         Some(Sample {
+            native_channels,
+            inputs: DriverInputs {
+                throttle: pedal(0),
+                brake: pedal(1),
+                clutch: pedal(2),
+                steering: None,
+            },
             sequence: tick as u64,
             rpm: rpm(float(row, self.rpm?)),
             speed_kmh: speed(float(row, self.speed?)),
@@ -199,6 +300,15 @@ mod tests {
         data.extend(6200f32.to_le_bytes());
         data.extend(50f32.to_le_bytes());
         let sample = layout.sample(&data, 9).unwrap();
+        assert_eq!(
+            sample
+                .native_channels
+                .iter()
+                .find(|channel| channel.id == "Speed")
+                .unwrap()
+                .value,
+            50.0
+        );
         assert_eq!(
             (sample.rpm, sample.max_rpm, sample.gear, sample.speed_kmh),
             (Some(6200), Some(8000), Some(4), Some(180.0))

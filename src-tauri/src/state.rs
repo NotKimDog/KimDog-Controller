@@ -32,6 +32,8 @@ pub struct AppState {
     pub documents: PathBuf,
     pub wheelbase_status: RwLock<crate::wheelbase_apply::Status>,
     pub telemetry: RwLock<TelemetryStatus>,
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    pub discord_activity: RwLock<&'static str>,
     pub input: RwLock<crate::input::Store>,
     pub stalks: RwLock<crate::stalks::Store>,
     pub onboarding: RwLock<crate::onboarding::Store>,
@@ -111,6 +113,8 @@ impl AppState {
             documents,
             wheelbase_status: RwLock::new(crate::wheelbase_apply::Status::default()),
             telemetry: RwLock::new(TelemetryStatus::default_status()),
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            discord_activity: RwLock::new("Idle"),
             input: RwLock::new(input),
             stalks: RwLock::new(stalks),
             boot_gate: parking_lot::Mutex::new(()),
