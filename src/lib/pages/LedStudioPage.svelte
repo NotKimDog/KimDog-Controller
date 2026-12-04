@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import RgbPanel from "../components/RgbPanel.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -204,7 +205,7 @@
     </div>
 
     {#if message}
-      <p class="msg">{message}</p>
+      <p class="msg">{privacy.text(message)}</p>
     {/if}
   {/if}
 </div>

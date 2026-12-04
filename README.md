@@ -6,7 +6,7 @@ Rust/Tauri desktop port of the **KimDog Controller Master** application. Built w
 
 ## First launch
 
-Accept the hardware warning, then complete Rig Mode setup. KimDog holds wheelbase writes, RGB output, input emulation, and background hardware sessions until setup is complete. Setup can scan connected devices after acceptance. Open **Settings & Sync → Run setup again** to revisit it. The update channel choice is saved locally.
+Accept the hardware warning, then complete Rig Mode setup. KimDog holds wheelbase writes, RGB output, input emulation, and background hardware sessions until setup is complete. Setup can scan connected devices after acceptance. Open **Settings → Advanced → Run setup again** to revisit it. The update channel choice is saved locally.
 
 ## Core Features
 
@@ -35,7 +35,7 @@ Accept the hardware warning, then complete Rig Mode setup. KimDog holds wheelbas
 
 ### Migration, Backup & Sync
 * **Automatic Master Import:** On first run, imports existing settings from KimDog Controller Master into `input-mapping.ini`, `Presets/Steering Wheel/wheel-rgb.ini`, and `Presets/Lighting/ambient-rgb.ini` (preserving raw JSON for settings awaiting Rust equivalents), along with named wheel presets from the `LED Profiles` folder.
-* **Local Backup & Restore:** The **Settings & Sync** page exports local backups and restores them on restart.
+* **Local Backup & Restore:** The **Settings → Backups** page exports ZIP backups, imports older JSON backups, and restores settings on restart.
 
 ---
 
@@ -75,6 +75,28 @@ npm run tauri dev
 Run `npm run tauri build` from the project root. Windows x64 builds go in `builds/win64/` and Linux x64 builds go in `builds/linux/`. Look under `release/bundle/` inside that folder for the packages and installers. Other architectures get their own folders. With an explicit `--target`, Cargo also inserts the Rust target triple before `release/`.
 
 Set `CARGO_TARGET_DIR` to use another base directory for these platform folders. On Linux, use an executable filesystem for the checkout and build output so Vite and Cargo can load and run their native tools.
+
+### Safe Mode
+
+Close any running KimDog Controller instance, then start the executable with `--safe-mode`. The app opens directly into its UI with device scanning, hardware output, and telemetry disabled. Launch it normally to use your rig again.
+
+### Signed desktop updates
+
+In **Settings → Updates**, select a release channel. With a signing key configured in the build, a newer release can be downloaded and verified while KimDog stays open. **Quit and install** asks for confirmation and checks the configured game executables before closing.
+
+To package a signed release, pass a Tauri config override to the normal build command. Set `bundle.createUpdaterArtifacts` to `true` and `plugins.updater.pubkey` to the project's updater public key. Provide the matching private key through `TAURI_SIGNING_PRIVATE_KEY` in the release environment. The release page for each version must include the platform installers or AppImage files, their signatures, and a `latest.json` manifest for that same version. See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) for the manifest format and signing commands.
+
+### Assetto Corsa telemetry
+
+On Windows, Assetto Corsa, Assetto Corsa Competizione, Assetto Corsa EVO and Assetto Corsa Rally use game-provided shared memory. Begin a live session or rally stage to see RPM, speed and gear. Close other Assetto Corsa games that share the same mapping names before testing a feed.
+
+### F1 telemetry
+
+In F1 2018 through F1 25, open Settings → Telemetry Settings. Enable UDP Telemetry, leave broadcast off, set the address to `127.0.0.1` and port to `20777`, and select the matching UDP format year. KimDog shows setup instructions if the game is running and the feed is missing. Start a driving session, then check RPM, speed and gear on the Games page. The feed also drives telemetry lighting when enabled.
+
+### iRacing telemetry
+
+On Windows, start a driving session to use the built-in iRacing SDK shared memory. No plug-in or telemetry recording hotkey is required for the live feed.
 
 ### Linux button mapping
 

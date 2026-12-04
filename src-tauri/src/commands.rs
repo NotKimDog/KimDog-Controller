@@ -11,6 +11,59 @@ pub fn get_app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
 }
 
 #[tauri::command]
+pub fn get_lights_paused(state: State<'_, Arc<AppState>>) -> bool {
+    state
+        .lights_paused
+        .load(std::sync::atomic::Ordering::Acquire)
+}
+
+#[tauri::command]
+pub fn set_lights_paused(state: State<'_, Arc<AppState>>, paused: bool) -> Result<bool, String> {
+    state.onboarding.read().require_complete()?;
+    state
+        .lights_paused
+        .store(paused, std::sync::atomic::Ordering::Release);
+    if paused {
+        *state.wheel_colour_preview.write() = None;
+    }
+    Ok(paused)
+}
+
+#[tauri::command]
+pub fn get_windows_autostart(#[allow(unused_variables)] app: AppHandle) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch()
+            .is_enabled()
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    Ok(false)
+}
+
+#[tauri::command]
+pub fn set_windows_autostart(
+    #[allow(unused_variables)] app: AppHandle,
+    #[allow(unused_variables)] enabled: bool,
+) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let manager = app.autolaunch();
+        if enabled {
+            manager.enable()
+        } else {
+            manager.disable()
+        }
+        .map_err(|error| error.to_string())?;
+        manager.is_enabled().map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    Err("Start with Windows is available on Windows.".into())
+}
+
+#[tauri::command]
 pub fn get_navigation() -> Vec<NavItem> {
     vec![
         NavItem {
@@ -23,49 +76,49 @@ pub fn get_navigation() -> Vec<NavItem> {
             id: "devices".into(),
             label: "Device Manager".into(),
             icon: "devices".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "wheelbase".into(),
             label: "Wheelbase".into(),
             icon: "wheelbase".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "pedals".into(),
             label: "Pedals".into(),
             icon: "pedals".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "shifter".into(),
             label: "Shifter".into(),
             icon: "shifter".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "handbrake".into(),
             label: "Handbrake".into(),
             icon: "handbrake".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "mapping".into(),
             label: "Button mapping".into(),
             icon: "edit".into(),
-            section: None,
+            section: Some("configuration".into()),
         },
         NavItem {
             id: "stalks".into(),
             label: "Indicator Stalks".into(),
             icon: "stalks".into(),
-            section: None,
+            section: Some("hardware".into()),
         },
         NavItem {
             id: "profiles".into(),
             label: "Profiles".into(),
             icon: "library".into(),
-            section: None,
+            section: Some("configuration".into()),
         },
         NavItem {
             id: "led-studio".into(),
@@ -81,7 +134,13 @@ pub fn get_navigation() -> Vec<NavItem> {
         },
         NavItem {
             id: "games".into(),
-            label: "Game integrations".into(),
+            label: "Games Supported".into(),
+            icon: "games".into(),
+            section: Some("integrations".into()),
+        },
+        NavItem {
+            id: "game-telemetry".into(),
+            label: "Game Telemetry".into(),
             icon: "games".into(),
             section: Some("integrations".into()),
         },
@@ -99,7 +158,7 @@ pub fn get_navigation() -> Vec<NavItem> {
         },
         NavItem {
             id: "settings".into(),
-            label: "Settings & Sync".into(),
+            label: "Settings".into(),
             icon: "settings".into(),
             section: Some("footer".into()),
         },
@@ -113,6 +172,9 @@ pub fn list_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
 
 #[tauri::command]
 pub fn scan_devices(state: State<'_, Arc<AppState>>) -> Result<Vec<DeviceSummary>, String> {
+    if state.info.safe_mode {
+        return Err("Device scanning is disabled in Safe Mode.".into());
+    }
     state.onboarding.read().require_warning()?;
     let devices = devices::scan_devices();
     *state.devices.write() = devices.clone();
@@ -167,6 +229,9 @@ pub fn set_wheel_colour_preview(
     colour: Option<[u8; 3]>,
 ) -> Result<(), String> {
     use std::sync::atomic::Ordering;
+    if colour.is_some() && state.lights_paused.load(Ordering::Acquire) {
+        return Err("Resume lights before previewing on the wheel.".into());
+    }
     if colour.is_some()
         && (!state.wheel_serial_open.load(Ordering::Acquire)
             || state.rgb_stop.load(Ordering::Acquire))
@@ -185,6 +250,60 @@ pub fn set_wheel_colour_preview(
 #[tauri::command]
 pub fn preview_solid_colour(r: u8, g: u8, b: u8) -> Vec<u8> {
     devices::solid_colour_frame(r, g, b)
+}
+
+#[tauri::command]
+pub fn get_running_games(state: State<'_, Arc<AppState>>) -> Vec<String> {
+    state.presets.read().running_games.clone()
+}
+
+#[derive(serde::Serialize)]
+pub struct LiveGameTelemetry {
+    active_game: Option<String>,
+    connected: bool,
+    feed_state: crate::telemetry::FeedState,
+    note: String,
+    rpm: Option<u32>,
+    speed_kmh: Option<f32>,
+    gear: Option<i8>,
+    max_rpm: Option<u32>,
+    turns: Option<(bool, bool)>,
+    selectors: [Option<bool>; 2],
+    truck_lights: Option<u8>,
+    truck_wipers: Option<bool>,
+}
+
+#[tauri::command]
+pub fn get_live_game_telemetry(state: State<'_, Arc<AppState>>) -> LiveGameTelemetry {
+    let live = state.telemetry.read();
+    LiveGameTelemetry {
+        active_game: live.active_game.clone(),
+        connected: live.connected,
+        feed_state: live.feed_state,
+        note: live.note.clone(),
+        rpm: live.rpm,
+        speed_kmh: live.speed_kmh,
+        gear: live.gear,
+        max_rpm: live.max_rpm,
+        turns: live.turns,
+        selectors: live.selectors,
+        truck_lights: live.truck_lights,
+        truck_wipers: live.truck_wipers,
+    }
+}
+
+#[tauri::command]
+pub fn get_active_game_preset(state: State<'_, Arc<AppState>>) -> String {
+    let devices = state.devices.read();
+    let store = state.presets.read();
+    let id = store
+        .preferences
+        .effective_profile(&store.running_games, &devices);
+    store
+        .preferences
+        .profiles()
+        .find(|profile| profile.id == id)
+        .map_or(id, |profile| profile.name)
 }
 
 #[tauri::command]
@@ -227,6 +346,7 @@ pub struct PedalView {
     axes: Vec<crate::input::Axis>,
     status: String,
     axis_sample_gap_ms: Option<u32>,
+    timing: crate::input::InputTiming,
 }
 
 #[tauri::command]
@@ -237,6 +357,7 @@ pub fn get_pedals(state: State<'_, Arc<AppState>>) -> PedalView {
         axes: input.view.axes.clone(),
         status: input.view.virtual_status.clone(),
         axis_sample_gap_ms: input.view.axis_sample_gap_ms,
+        timing: input.view.timing.clone(),
     }
 }
 
@@ -360,12 +481,13 @@ pub struct Diagnostics {
     telemetry: TelemetryStatus,
     devices: Vec<DeviceSummary>,
     running_games: Vec<String>,
-    preset: String,
+    active_presets: std::collections::BTreeMap<crate::presets::Category, String>,
     wheelbase: crate::wheelbase_apply::Status,
     wheel_rgb: String,
     ambient_rgb: String,
     mapping_status: String,
     virtual_status: String,
+    input_timing: crate::input::InputTiming,
     mapped_keyboard: bool,
     last_press: Option<crate::input::Press>,
     axes: Vec<crate::input::Axis>,
@@ -375,23 +497,30 @@ pub struct Diagnostics {
 #[tauri::command]
 pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
     let devices = state.devices.read().clone();
-    let (running_games, preset) = {
+    let (running_games, active_presets) = {
+        use crate::presets::Category;
         let store = state.presets.read();
-        let id = store
-            .preferences
-            .effective_profile(&store.running_games, &devices);
-        let name = store
-            .preferences
-            .profiles()
-            .find(|profile| profile.id == id)
-            .map_or(id, |profile| profile.name.clone());
-        (store.running_games.clone(), name)
+        let prefs = &store.preferences;
+        let builtin = crate::lighting::default_profiles();
+        let active = Category::ALL
+            .into_iter()
+            .filter_map(|category| {
+                let id = prefs.effective_for(category, &store.running_games, &devices)?;
+                let name = builtin
+                    .iter()
+                    .chain(&prefs.custom_profiles)
+                    .find(|profile| profile.id == id)
+                    .map_or(id, |profile| profile.name.clone());
+                Some((category, name))
+            })
+            .collect();
+        (store.running_games.clone(), active)
     };
     let (wheel_rgb, ambient_rgb) = {
         let rgb = state.rgb.read();
         (rgb.wheel.status.clone(), rgb.ambient.status.clone())
     };
-    let (mapping_status, mapped_keyboard, last_press, axes, virtual_status) = {
+    let (mapping_status, mapped_keyboard, last_press, axes, virtual_status, input_timing) = {
         let input = state.input.read();
         let view = &input.view;
         (
@@ -400,18 +529,21 @@ pub fn get_diagnostics(state: State<'_, Arc<AppState>>) -> Diagnostics {
             view.last_press.clone(),
             view.axes.clone(),
             view.virtual_status.clone(),
+            view.timing.clone(),
         )
     };
+    crate::support::remember_errors(&state);
     Diagnostics {
         telemetry: state.telemetry.read().clone(),
         devices,
         running_games,
-        preset,
+        active_presets,
         wheelbase: state.wheelbase_status.read().clone(),
         wheel_rgb,
         ambient_rgb,
         mapping_status,
         virtual_status,
+        input_timing,
         mapped_keyboard,
         last_press,
         axes,
@@ -464,6 +596,7 @@ pub fn preview_rgb(
     seconds: f64,
     boot: bool,
     count: usize,
+    ambient: bool,
     preview_rpm: Option<u32>,
 ) -> Vec<[u8; 3]> {
     let telemetry = preview_rpm.map(|rpm| {
@@ -475,10 +608,10 @@ pub fn preview_rgb(
     });
     let elapsed = seconds.clamp(0.0, 86400.0);
     let boot_time = boot.then_some(elapsed);
-    if count == 10 {
-        crate::rgb::effects::render_wheel(&settings, elapsed, boot_time, telemetry.as_ref())
-    } else {
+    if ambient {
         crate::rgb::effects::render(&settings, elapsed, boot_time, telemetry.as_ref(), count)
+    } else {
+        crate::rgb::effects::render_wheel(&settings, elapsed, boot_time, telemetry.as_ref())
     }
 }
 
@@ -553,7 +686,10 @@ pub struct PresetsView {
     effective_profile: String,
     running_games: Vec<String>,
     follow_game: bool,
-    assignments: std::collections::BTreeMap<String, String>,
+    assignments_by_category: std::collections::BTreeMap<
+        crate::presets::Category,
+        std::collections::BTreeMap<String, String>,
+    >,
     error: Option<String>,
     folder: std::path::PathBuf,
 }
@@ -591,7 +727,7 @@ pub fn get_presets(state: State<'_, Arc<AppState>>, device_id: Option<String>) -
             .effective_profile(&store.running_games, devices),
         running_games: store.running_games.clone(),
         follow_game: store.preferences.follow_game,
-        assignments: store.preferences.assignments.clone(),
+        assignments_by_category: store.preferences.game_defaults(),
         error: store.error(),
         folder: state.preset_folder.clone(),
     }
@@ -713,12 +849,10 @@ pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Resul
         moza,
     };
     store.change(|preferences| {
-        preferences
-            .assignments
-            .retain(|_, assigned| assigned != &id);
+        preferences.clear_game_defaults_for(&id);
         if game_default {
             for game in &preset.games {
-                preferences.assignments.insert(game.clone(), id.clone());
+                preferences.set_game_default(category, game.clone(), id.clone());
             }
         }
         if let Some(previous) = preferences
@@ -747,9 +881,7 @@ pub fn delete_preset(state: State<'_, Arc<AppState>>, id: String) -> Result<(), 
         if preferences.custom_profiles.remove(index).automatic_import {
             preferences.hidden_imports.insert(id.clone());
         }
-        preferences
-            .assignments
-            .retain(|_, assigned| assigned != &id);
+        preferences.clear_game_defaults_for(&id);
         preferences
             .manual_by_category
             .retain(|_, selected| selected != &id);
@@ -1188,6 +1320,9 @@ pub async fn begin_runtime(
     state: State<'_, Arc<AppState>>,
 ) -> Result<Vec<BootCheck>, String> {
     use std::sync::atomic::Ordering;
+    if state.info.safe_mode {
+        return Err("Hardware and telemetry workers are disabled in Safe Mode.".into());
+    }
     state.onboarding.read().require_complete()?;
     let state = state.inner().clone();
     #[cfg(windows)]
@@ -1240,7 +1375,7 @@ pub async fn begin_runtime(
             crate::game_detection::start(&state, state.documents.clone());
             crate::preset_import::start(&state);
             crate::wheelbase_apply::start(&state);
-            crate::telemetry::start(&state);
+            crate::telemetry::start(&state, app.clone());
             crate::input::start(&state, hwnd);
             crate::rgb::start(&state);
         }

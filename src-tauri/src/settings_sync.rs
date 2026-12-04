@@ -18,6 +18,8 @@ const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 pub struct Preferences {
     pub compact_sidebar: bool,
     pub start_minimized: bool,
+    pub privacy_mode: bool,
+    pub developer_mode: bool,
 }
 
 #[derive(Serialize)]
@@ -113,7 +115,7 @@ pub fn inventory(root: &Path) -> Inventory {
 
 fn valid_name(name: &str) -> bool {
     name.starts_with("settings-")
-        && name.ends_with(".json")
+        && (name.ends_with(".zip") || name.ends_with(".json"))
         && Path::new(name).components().count() == 1
         && !name.contains(['\\', ':'])
 }
@@ -183,29 +185,73 @@ pub fn export(root: &Path) -> Result<String, String> {
             }
         }
     }
-    let name = format!(
-        "settings-{}-{}.json",
-        chrono::Utc::now().format("%Y%m%dT%H%M%S"),
-        &uuid::Uuid::new_v4().simple().to_string()[..8]
-    );
-    let bytes = serde_json::to_vec(&Bundle { version: 1, files }).map_err(|err| err.to_string())?;
+    save_bundle(root, &Bundle { version: 1, files })
+}
+
+const ZIP_ENTRY: &str = "settings.json";
+
+fn save_bundle(root: &Path, bundle: &Bundle) -> Result<String, String> {
+    use std::io::{Cursor, Write};
+    let bytes = serde_json::to_vec(bundle).map_err(|error| error.to_string())?;
     if bytes.len() as u64 > MAX_BUNDLE {
         return Err("Settings bundle is larger than 32 MiB.".into());
     }
-    crate::presets::atomic_save(&backup_folder(root).join(&name), &bytes)
-        .map_err(|err| err.to_string())?;
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    archive
+        .start_file(ZIP_ENTRY, options)
+        .map_err(|error| error.to_string())?;
+    archive
+        .write_all(&bytes)
+        .map_err(|error| error.to_string())?;
+    let archive = archive
+        .finish()
+        .map_err(|error| error.to_string())?
+        .into_inner();
+    let name = format!(
+        "settings-{}-{}.zip",
+        chrono::Utc::now().format("%Y%m%dT%H%M%S"),
+        uuid::Uuid::new_v4().simple()
+    );
+    crate::presets::atomic_save(&backup_folder(root).join(&name), &archive)
+        .map_err(|error| error.to_string())?;
     Ok(name)
 }
 
 fn read_bundle(path: &Path) -> Result<Bundle, String> {
-    if fs::symlink_metadata(path)
-        .map_err(|err| err.to_string())?
-        .len()
-        > MAX_BUNDLE
-    {
+    use std::io::{Cursor, Read};
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(|error| error.to_string())?
+        .take(MAX_BUNDLE + 65_537)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_BUNDLE + 65_536 {
+        return Err("Settings backup exceeds the maximum archive size.".into());
+    }
+    if bytes.starts_with(b"PK\x03\x04") {
+        let mut archive =
+            zip::ZipArchive::new(Cursor::new(bytes)).map_err(|error| error.to_string())?;
+        if archive.len() != 1 {
+            return Err("Expected a KimDog backup ZIP with one settings file.".into());
+        }
+        let file = archive.by_index(0).map_err(|error| error.to_string())?;
+        if file.name() != ZIP_ENTRY
+            || !file.is_file()
+            || file.is_symlink()
+            || file.size() > MAX_BUNDLE
+        {
+            return Err("The ZIP must contain only a settings.json file of up to 32 MiB.".into());
+        }
+        bytes = Vec::new();
+        file.take(MAX_BUNDLE + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+    }
+    if bytes.len() as u64 > MAX_BUNDLE {
         return Err("Settings bundle is larger than 32 MiB.".into());
     }
-    let bytes = fs::read(path).map_err(|err| err.to_string())?;
     let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|err| err.to_string())?;
     if bundle.version != 1
         || bundle.files.len() > 3000
@@ -240,15 +286,7 @@ pub fn queue_restore(root: &Path, name: &str) -> Result<(), String> {
 
 pub fn import_file(root: &Path, path: &Path) -> Result<String, String> {
     let bundle = read_bundle(path)?;
-    let name = format!(
-        "settings-{}-{}.json",
-        chrono::Utc::now().format("%Y%m%dT%H%M%S"),
-        &uuid::Uuid::new_v4().simple().to_string()[..8]
-    );
-    let bytes = serde_json::to_vec(&bundle).map_err(|err| err.to_string())?;
-    crate::presets::atomic_save(&backup_folder(root).join(&name), &bytes)
-        .map_err(|err| err.to_string())?;
-    Ok(name)
+    save_bundle(root, &bundle)
 }
 
 pub fn restore_at_launch(root: &Path) -> Result<(), String> {
@@ -290,6 +328,27 @@ pub fn restore_at_launch(root: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn imports_legacy_json_as_a_zip_backup() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir_all(&root).unwrap();
+        let legacy = root.join("legacy.json");
+        fs::write(&legacy, br#"{"version":1,"files":{}}"#).unwrap();
+        let imported = import_file(&root, &legacy).unwrap();
+        assert!(imported.ends_with(".zip"));
+        assert!(read_bundle(&backup_folder(&root).join(imported))
+            .unwrap()
+            .files
+            .is_empty());
+        fs::write(
+            &legacy,
+            br#"{"version":1,"files":{"../outside.ini":"[General]"}}"#,
+        )
+        .unwrap();
+        assert!(import_file(&root, &legacy).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn backup_restore_preserves_previous_settings_and_rejects_path_escape() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         save_preferences(
@@ -297,15 +356,22 @@ mod tests {
             Preferences {
                 compact_sidebar: true,
                 start_minimized: false,
+                privacy_mode: true,
+                developer_mode: true,
             },
         )
         .unwrap();
         let snapshot = export(&root).unwrap();
+        assert!(snapshot.ends_with(".zip"));
+        let archive = fs::read(backup_folder(&root).join(&snapshot)).unwrap();
+        assert!(archive.starts_with(b"PK\x03\x04"));
         save_preferences(&root, Preferences::default()).unwrap();
         assert!(queue_restore(&root, "../snapshot.json").is_err());
         queue_restore(&root, &snapshot).unwrap();
         restore_at_launch(&root).unwrap();
         assert!(preferences(&root).compact_sidebar);
+        assert!(preferences(&root).privacy_mode);
+        assert!(preferences(&root).developer_mode);
         assert_eq!(inventory(&root).snapshots.len(), 2);
         fs::remove_dir_all(root).unwrap();
     }

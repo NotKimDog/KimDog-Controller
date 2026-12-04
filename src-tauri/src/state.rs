@@ -12,6 +12,7 @@ pub struct AppInfo {
     pub version: String,
     pub stage: String,
     pub platform: String,
+    pub safe_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,6 +41,8 @@ pub struct AppState {
     pub wheel_serial_open: std::sync::atomic::AtomicBool,
     pub wheel_colour_preview: RwLock<Option<([u8; 3], std::time::Instant)>>,
     pub serial_gate: parking_lot::Mutex<()>,
+    pub lights_paused: std::sync::atomic::AtomicBool,
+    pub support_history: parking_lot::Mutex<crate::support::History>,
     pub rgb_stop: std::sync::atomic::AtomicBool,
     pub shutdown_complete: std::sync::atomic::AtomicBool,
     pub ambient_stopped: std::sync::atomic::AtomicBool,
@@ -67,7 +70,7 @@ impl AppState {
         status
     }
 
-    pub fn new(documents: PathBuf, legacy: PathBuf) -> Arc<Self> {
+    pub fn new(documents: PathBuf, legacy: PathBuf, safe_mode: bool) -> Arc<Self> {
         let preset_folder = documents.join("KimDog Controller").join("Presets");
         let mut presets = crate::presets::Store::open(preset_folder.join("settings.ini"), &legacy);
 
@@ -88,6 +91,7 @@ impl AppState {
                 name: "KimDog Controller".into(),
                 version: env!("CARGO_PKG_VERSION").into(),
                 stage: "Early Access".into(),
+                safe_mode,
                 platform: if cfg!(target_os = "windows") {
                     "Windows"
                 } else if cfg!(target_os = "linux") {
@@ -115,6 +119,8 @@ impl AppState {
             wheel_serial_open: std::sync::atomic::AtomicBool::new(false),
             wheel_colour_preview: RwLock::new(None),
             serial_gate: parking_lot::Mutex::new(()),
+            lights_paused: std::sync::atomic::AtomicBool::new(false),
+            support_history: parking_lot::Mutex::new(crate::support::History::default()),
             rgb_stop: std::sync::atomic::AtomicBool::new(false),
             shutdown_complete: std::sync::atomic::AtomicBool::new(false),
             ambient_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),

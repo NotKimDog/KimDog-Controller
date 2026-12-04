@@ -1,9 +1,10 @@
 <script lang="ts">
+  import AccountMenu from "./AccountMenu.svelte";
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-shell";
 
-  let { info }: { info: { platform: string; version: string } | null } = $props();
+  let { info, onSettings }: { info: { platform: string; version: string } | null; onSettings?: () => void } = $props();
 
   const window = getCurrentWindow();
   const repo = "https://github.com/NotKimDog/KimDog-Controller";
@@ -49,6 +50,7 @@
       <option value="rig">Rig Mode</option>
       <option value="controller" disabled>Controller Mode · unavailable</option>
     </select>
+    <AccountMenu {onSettings} />
     <button class="repository" aria-label="Open the project on GitHub" title="Open the project on GitHub" onclick={() => run(() => open(repo))}>
       <img src="/github-mark.png" alt="" />
       <span>GitHub</span>

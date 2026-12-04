@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   type Channel = "early_access" | "stable";
@@ -116,7 +117,7 @@
         {/if}
       </footer>
     {/if}
-    {#if error || setup.error}<p class="error" role="alert">{error || setup.error}</p>{/if}
+    {#if error || setup.error}<p class="error" role="alert">{privacy.text(error || setup.error)}</p>{/if}
   </main>
 </div>
 

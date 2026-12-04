@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import RigIllustration from "../components/RigIllustration.svelte";
@@ -53,7 +54,7 @@
     </div>
   </header>
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
   <div class="layout">
     <section class="card hero" aria-label="Wheelbase">
       <div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -122,7 +123,7 @@
   </header>
   {#if !supported && platform}<p>Controller mapping is available on Windows and Linux.</p>{/if}
   {#if view?.last_press}<p>Last input: {view.last_press.label} · Button {view.last_press.button}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
   {#if status}<p role="status">{status}</p>{/if}
   {#if settings}
     <fieldset class="card options" disabled={!supported}>

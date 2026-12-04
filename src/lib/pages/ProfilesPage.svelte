@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -22,7 +23,7 @@
   type Presets = {
     profiles: Profile[]; manual_profile: string; effective_profile: string;
     manual_by_category: Partial<Record<Category, string>>; active_by_category: Partial<Record<Category, string>>;
-    follow_game: boolean; running_games: string[]; assignments: Record<string, string>;
+    follow_game: boolean; running_games: string[]; assignments_by_category: Partial<Record<Category, Record<string, string>>>;
     folder: string; error: string | null;
   };
   type Game = { name: string; program: string; rank: number };
@@ -69,7 +70,7 @@
     !baseQuery || (base.name + " " + base.device_type + " " + base.devices.join(" ")).toLowerCase().includes(baseQuery.toLowerCase())
     || draft?.mozaId === base.id));
   const replacements = $derived(draft?.gameDefault ? draft.games.filter((game) => {
-    const assigned = presets?.assignments[game];
+    const assigned = presets?.assignments_by_category[draft!.category]?.[game];
     return assigned && assigned !== draft?.id;
   }) ?? [] : []);
 
@@ -142,7 +143,7 @@
       rpmEnabled: source?.rpm_enabled ?? true,
       flagsEnabled: source?.flags_enabled ?? true,
       games: editing ? [...profile.games] : [],
-      gameDefault: !editing || profile.games.some((name) => presets?.assignments[name] === profile.id),
+      gameDefault: !editing || profile.games.some((name) => presets?.assignments_by_category[profile.category]?.[name] === profile.id),
       mozaId: source?.moza?.id ?? null,
       category: source?.category ?? "steering_wheel",
     };
@@ -215,7 +216,7 @@
   </header>
 
   <input type="file" accept=".mzpreset" multiple hidden bind:this={importInput} onchange={importPreset} />
-  {#if error || presets?.error}<p class="error" role="alert">{error || presets?.error}</p>{/if}
+  {#if error || presets?.error}<p class="error" role="alert">{privacy.text(error || presets?.error)}</p>{/if}
   {#if loading}
     <p class="muted">Loading…</p>
   {:else if presets}
@@ -252,7 +253,7 @@
             {#if profile.description}<p class="desc notes">{profile.description}</p>{/if}
             <p class="meta">RPM {profile.rpm_enabled ? "on" : "off"} · Flags {profile.flags_enabled ? "on" : "off"} · {profile.brightness}%</p>
             {#if profile.moza}<p class="meta">MOZA base · {profile.moza.name} · {profile.moza.devices.join(", ") || profile.moza.deviceType}</p>{/if}
-            {#if profile.games.length}<p class="meta">{profile.games.map((game) => presets?.assignments[game] === profile.id ? game + " (default)" : game).join(", ")}</p>{/if}
+            {#if profile.games.length}<p class="meta">{profile.games.map((game) => presets?.assignments_by_category[profile.category]?.[game] === profile.id ? game + " (default)" : game).join(", ")}</p>{/if}
           </div>
           <div class="actions">
             {#if active}<span class="badge">Active</span>{/if}
@@ -278,7 +279,7 @@
     {#if filtered.length > visibleCount}
       <button class="btn more" onclick={() => visibleCount += 24}>Show more presets</button>
     {/if}
-    <p class="folder">Presets folder · {presets.folder}</p>
+    <p class="folder">Presets folder · {privacy.path(presets.folder)}</p>
   {/if}
 </div>
 
@@ -315,9 +316,9 @@
           {/each}
         </select>
         {#if catalogLoading}<p class="meta">Loading MOZA preset bases…</p>
-        {:else if catalogError}<p class="error" role="alert">{catalogError}</p>
+        {:else if catalogError}<p class="error" role="alert">{privacy.text(catalogError)}</p>
         {:else}<p class="meta">{catalog.length} MOZA preset bases available</p>{/if}
-        {#if importWarnings.length}<details><summary>{importWarnings.length} preset files could not be read</summary>{#each importWarnings as warning}<p class="meta">{warning}</p>{/each}</details>{/if}
+        {#if importWarnings.length}<details><summary>{importWarnings.length} preset files could not be read</summary>{#each importWarnings as warning}<p class="meta">{privacy.text(warning)}</p>{/each}</details>{/if}
       </fieldset>
       <fieldset>
         <legend>{draft.category === "lighting" ? "Ambient lighting" : "Steering wheel lights"}</legend>
@@ -333,7 +334,7 @@
       <fieldset>
         <legend>Bind games · {draft.games.length} selected</legend>
         <input type="search" aria-label="Filter games" placeholder="Filter games" bind:value={gameQuery} />
-        {#if gameError}<p class="error" role="alert">{gameError}</p>{/if}
+        {#if gameError}<p class="error" role="alert">{privacy.text(gameError)}</p>{/if}
         <div class="games">
           {#each visibleGames as game (game.rank + ":" + game.name)}
             <label class="game" title={game.program || "No executable configured"}>
@@ -350,7 +351,7 @@
         {#if replacements.length}<p class="meta">This replaces the game default for {replacements.join(", ")}.</p>{/if}
       </fieldset>
       <label class="field">Preset notes<textarea maxlength="1000" rows="3" bind:value={draft.notes}></textarea></label>
-      {#if editorError}<p class="error" role="alert">{editorError}</p>{/if}
+      {#if editorError}<p class="error" role="alert">{privacy.text(editorError)}</p>{/if}
       <footer class="actions">
         <button type="button" class="btn" onclick={() => editor.close()} disabled={saving || choosingBase}>Cancel</button>
         <button class="btn primary" type="submit" disabled={saving || choosingBase || !draft.name.trim()}>Save</button>

@@ -1,7 +1,9 @@
+mod account;
 mod commands;
 mod devices;
 mod game_config;
 mod game_detection;
+mod game_installations;
 mod input;
 mod lighting;
 mod migration;
@@ -14,6 +16,7 @@ mod rgb;
 mod settings_sync;
 mod stalks;
 mod state;
+mod support;
 mod telemetry;
 mod updates;
 mod wheelbase;
@@ -25,9 +28,17 @@ use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn request_shutdown(app: &tauri::AppHandle, code: i32) {
+    let _ = request_shutdown_with_update(app, code, None);
+}
+
+fn request_shutdown_with_update(
+    app: &tauri::AppHandle,
+    code: i32,
+    update: Option<updates::Downloaded>,
+) -> Result<(), String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
     if state.rgb_stop.swap(true, Ordering::AcqRel) {
-        return;
+        return Err("KimDog Controller is already shutting down.".into());
     }
 
     let app = app.clone();
@@ -69,6 +80,21 @@ fn request_shutdown(app: &tauri::AppHandle, code: i32) {
         while !released() && started.elapsed() < Duration::from_secs(4) {
             std::thread::sleep(Duration::from_millis(25));
         }
+        if let Some(update) = update {
+            let result = if released() {
+                updates::ensure_no_game(&state.documents).and_then(|()| update.install())
+            } else {
+                Err("Hardware cleanup timed out. The update was skipped.".into())
+            };
+            if let Err(error) = result {
+                use tauri_plugin_dialog::DialogExt;
+                tracing::warn!("Could not install update: {error}");
+                app.dialog()
+                    .message(error)
+                    .title("Update skipped")
+                    .blocking_show();
+            }
+        }
         let message = if released() {
             "Hardware connections released. Closing KimDog Controller…"
         } else {
@@ -80,6 +106,63 @@ fn request_shutdown(app: &tauri::AppHandle, code: i32) {
         state.shutdown_complete.store(true, Ordering::Release);
         app.exit(code);
     });
+    Ok(())
+}
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::{
+        menu::{Menu, MenuItem},
+        tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    };
+    let show = MenuItem::with_id(
+        app,
+        "tray-show",
+        "Show KimDog Controller",
+        true,
+        None::<&str>,
+    )?;
+    let hide = MenuItem::with_id(app, "tray-hide", "Hide to tray", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray-quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("kimdog-controller")
+        .menu(&menu)
+        .tooltip("KimDog Controller")
+        .show_menu_on_left_click(cfg!(target_os = "linux"))
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray-show" => show_main(app),
+            "tray-hide" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+            "tray-quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -91,17 +174,30 @@ pub fn run() {
         )
         .init();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            show_main(app)
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(updates::Staging::default());
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_notification::init());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
+            account::account_profile,
+            account::start_account_sign_in,
+            account::poll_account_sign_in,
+            account::sign_out_account,
+            commands::get_lights_paused,
+            commands::set_lights_paused,
+            commands::get_windows_autostart,
+            commands::set_windows_autostart,
+            support::export_diagnostics,
             commands::get_navigation,
             commands::list_devices,
             commands::scan_devices,
@@ -115,6 +211,13 @@ pub fn run() {
             commands::get_telemetry_status,
             commands::install_game_telemetry,
             commands::get_game_config,
+            commands::get_running_games,
+            game_installations::scan_installed_games,
+            game_installations::launch_installed_game,
+            game_installations::pick_game_path,
+            game_installations::clear_game_path,
+            commands::get_live_game_telemetry,
+            commands::get_active_game_preset,
             commands::get_input,
             commands::get_application_settings,
             commands::save_application_settings,
@@ -136,6 +239,9 @@ pub fn run() {
             commands::get_setup,
             commands::save_update_channel,
             updates::select_update,
+            updates::signed_updates_enabled,
+            updates::download_update,
+            updates::install_update,
             commands::accept_warning,
             commands::finish_setup,
             commands::begin_runtime,
@@ -159,17 +265,24 @@ pub fn run() {
             commands::import_moza_preset,
         ])
         .setup(|app| {
+            if updates::signed_updates_enabled(app.handle().clone()) {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let legacy = app.path().app_config_dir()?.join("active-lighting-profile");
             let documents = app
                 .path()
                 .document_dir()
                 .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))?;
             let controller_folder = documents.join("KimDog Controller");
-            if let Err(error) = settings_sync::restore_at_launch(&controller_folder) {
-                tracing::error!("Could not restore settings snapshot: {error}");
+            let safe_mode = std::env::args_os().any(|arg| arg == "--safe-mode");
+            if !safe_mode {
+                if let Err(error) = settings_sync::restore_at_launch(&controller_folder) {
+                    tracing::error!("Could not restore settings snapshot: {error}");
+                }
             }
             let start_minimized = settings_sync::preferences(&controller_folder).start_minimized;
-            let state = AppState::new(documents.clone(), legacy);
+            let state = AppState::new(documents.clone(), legacy, safe_mode);
             for category in presets::Category::ALL {
                 let folder = state.preset_folder.join(category.folder());
                 if let Err(error) = std::fs::create_dir_all(folder) {
@@ -181,15 +294,25 @@ pub fn run() {
             }
             let can_minimize = state.onboarding.read().view().complete;
             let info = &state.info;
-            let title = format!("{} · {} · v{}", info.name, info.platform, info.version);
+            let title = if safe_mode {
+                format!("{} - Safe Mode", info.name)
+            } else {
+                format!("{} · {} · v{}", info.name, info.platform, info.version)
+            };
             app.manage(state);
+            app.manage(account::Account::new(
+                app.path().app_local_data_dir()?.join("account.dpapi"),
+            )?);
+            if let Err(error) = setup_tray(app.handle()) {
+                tracing::warn!("System tray unavailable: {error}");
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title(&title);
                 #[cfg(any(windows, target_os = "linux"))]
                 if let Err(error) = window.set_decorations(false) {
                     tracing::warn!("Could not activate custom window chrome: {error}");
                 }
-                if start_minimized && can_minimize {
+                if start_minimized && can_minimize && !safe_mode {
                     let _ = window.minimize();
                 }
             }

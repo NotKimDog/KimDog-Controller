@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -151,8 +152,8 @@
   {:else if !error}
     <p>Looking for handbrake input…</p>
   {/if}
-  {#if message}<p role="status">{message}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if message}<p role="status">{privacy.text(message)}</p>{/if}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </div>
 
 <style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -12,6 +13,8 @@
     firmware?: string | null;
     port?: string | null;
   };
+
+  let { safeMode = false }: { safeMode?: boolean } = $props();
 
   let devices = $state<Device[]>([]);
   let loading = $state(true);
@@ -36,6 +39,7 @@
   }
 
   onMount(() => {
+    if (safeMode) { loading = false; return; }
     void load();
     const timer = window.setInterval(load, 1000);
     return () => window.clearInterval(timer);
@@ -67,12 +71,14 @@
       <h1>Device Manager</h1>
       <p class="sub">Devices currently connected to this PC</p>
     </div>
-    <button class="btn primary" onclick={scan} disabled={scanning}>
+    <button class="btn primary" onclick={scan} disabled={scanning || safeMode}>
       {scanning ? "Scanning…" : "Scan devices"}
     </button>
   </header>
 
-  {#if loading}
+  {#if safeMode}
+    <p class="muted">Device scanning is disabled in Safe Mode.</p>
+  {:else if loading}
     <p class="muted">Loading devices…</p>
   {:else if devices.length === 0}
     <div class="empty">
@@ -101,10 +107,10 @@
   {/if}
 
   {#if message}
-    <p class="msg">{message}</p>
+    <p class="msg">{privacy.text(message)}</p>
   {/if}
   {#if error}
-    <p class="err">{error}</p>
+    <p class="err">{privacy.text(error)}</p>
   {/if}
 </div>
 

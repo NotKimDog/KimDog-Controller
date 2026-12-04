@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { privacy } from "./lib/privacy.svelte";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import TelemetrySetupNotice from "./lib/components/TelemetrySetupNotice.svelte";
   import TitleBar from "./lib/components/TitleBar.svelte";
   import SetupPage from "./lib/pages/SetupPage.svelte";
   import DebugPage from "./lib/pages/DebugPage.svelte";
@@ -18,17 +20,19 @@
   import ProfilesPage from "./lib/pages/ProfilesPage.svelte";
   import LedStudioPage from "./lib/pages/LedStudioPage.svelte";
   import AmbientPage from "./lib/pages/AmbientPage.svelte";
+  import GameTelemetryPage from "./lib/pages/GameTelemetryPage.svelte";
   import GamesPage from "./lib/pages/GamesPage.svelte";
   import SettingsPage from "./lib/pages/SettingsPage.svelte";
   import PlaceholderPage from "./lib/pages/PlaceholderPage.svelte";
 
   type NavItem = { id: string; label: string; icon: string; section?: string | null };
-  type AppInfo = { name: string; version: string; stage: string; platform: string };
+  type AppInfo = { name: string; version: string; stage: string; platform: string; safe_mode: boolean };
 
   let currentPage = $state("overview");
   let navItems = $state<NavItem[]>([]);
   let appInfo = $state<AppInfo | null>(null);
   let collapsed = $state(false);
+  let developerMode = $state(false);
   type Setup = { accepted:boolean; complete:boolean; update_channel:"early_access"|"stable"; error:string|null };
   type BootCheck = {id:string;status:"attention"|"idle"|"ready";detail:string};
   const bootSteps = [
@@ -66,6 +70,15 @@
         invoke<AppInfo>("get_app_info"),
         invoke<Setup>("get_setup"),
       ]);
+      if (appInfo.safe_mode) {
+        const [nav, prefs] = await loadShell();
+        navItems = nav;
+        collapsed = prefs.compact_sidebar;
+        privacy.enabled = prefs.privacy_mode;
+        developerMode = prefs.developer_mode;
+        enterRig();
+        return;
+      }
       if (!setup.complete) { phase = "setup"; return; }
       await startRuntime();
     } catch (reason) {
@@ -74,15 +87,26 @@
     }
   }
 
+  function loadShell() {
+    return Promise.all([
+      invoke<NavItem[]>("get_navigation"),
+      invoke<{compact_sidebar:boolean;privacy_mode:boolean;developer_mode:boolean}>("get_application_settings"),
+    ]);
+  }
+
   async function startRuntime() {
     phase = "loading";
     try {
-      const [nav, prefs] = await Promise.all([
-        invoke<NavItem[]>("get_navigation"),
-        invoke<{compact_sidebar:boolean}>("get_application_settings"),
-      ]);
+      if (appInfo?.safe_mode) {
+        reviewing = false;
+        enterRig();
+        return;
+      }
+      const [nav, prefs] = await loadShell();
       navItems = nav;
       collapsed = prefs.compact_sidebar;
+      privacy.enabled = prefs.privacy_mode;
+      developerMode = prefs.developer_mode;
       readyToEnter = false;
       bootReport = {};
       const stop = await listen<BootCheck>("boot-check", ({payload}) => { bootReport[payload.id]=payload; });
@@ -114,12 +138,12 @@
   }
 
   function navigate(id: string) {
-    currentPage = id;
+    if (id !== "debug" || developerMode) currentPage = id;
   }
 </script>
 
 <div class="app-window" class:linux={appInfo?.platform === "Linux"}>
-  {#if customTitleBar}<TitleBar info={appInfo} />{/if}
+  {#if customTitleBar}<TitleBar info={appInfo} onSettings={phase === "ready" ? () => navigate("settings") : undefined} />{/if}
   <div class="app-body">
 {#if shutdownMessage}
   <div class="boot">
@@ -138,7 +162,7 @@
       <img class="logo" src="/kimdog.png" alt="" />
       <div class="subtitle">KimDog Controller</div>
       {#if phase === "error"}
-        <p role="alert">{startupError}</p>
+        <p role="alert">{privacy.text(startupError)}</p>
         <button class="retry" onclick={initialize}>Retry startup</button>
       {:else}
         <h1>Starting your rig</h1>
@@ -156,9 +180,10 @@
     </div>
   </div>
 {:else}
+  {#if !appInfo?.safe_mode}<TelemetrySetupNotice onGames={() => navigate("games")} />{/if}
   <div class="shell" class:collapsed>
     <Sidebar
-      items={navItems}
+      items={navItems.filter((item) => (item.id !== "settings" || !customTitleBar) && (item.id !== "debug" || developerMode))}
       {currentPage}
       {collapsed}
       info={appInfo}
@@ -167,10 +192,13 @@
     />
 
     <main class="content">
+      {#if appInfo?.safe_mode}
+        <p class="safe-mode" role="status">Safe Mode · Hardware, input and telemetry are disabled. Relaunch without <code>--safe-mode</code> to use your rig.</p>
+      {/if}
       {#if currentPage === "overview"}
         <OverviewPage onNavigate={navigate} />
       {:else if currentPage === "devices"}
-        <DevicesPage />
+        <DevicesPage safeMode={appInfo?.safe_mode ?? false} />
       {:else if currentPage === "wheelbase"}
         <WheelbasePage />
       {:else if currentPage === "handbrake"}
@@ -190,11 +218,13 @@
       {:else if currentPage === "ambient"}
         <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}
-        <GamesPage windows={appInfo?.platform === "Windows"} />
-      {:else if currentPage === "debug"}
+        <GamesPage windows={appInfo?.platform === "Windows"} onTelemetry={() => navigate("game-telemetry")} />
+      {:else if currentPage === "game-telemetry"}
+        <GameTelemetryPage onGames={() => navigate("games")} />
+      {:else if currentPage === "debug" && developerMode}
         <DebugPage />
       {:else if currentPage === "settings"}
-        <SettingsPage onPreferences={(prefs) => collapsed = prefs.compact_sidebar} onRunSetup={reviewSetup} />
+        <SettingsPage onPreferences={(prefs) => { collapsed = prefs.compact_sidebar; developerMode = prefs.developer_mode; }} onRunSetup={reviewSetup} />
       {:else}
         <PlaceholderPage pageId={currentPage} />
       {/if}
@@ -205,6 +235,13 @@
 </div>
 
 <style>
+  .safe-mode {
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--kmd-stroke);
+    color: var(--kmd-warning);
+    background: var(--kmd-surface);
+  }
+
   .app-window { display: flex; flex-direction: column; height: 100%; }
   .app-body { flex: 1; min-height: 0; overflow: auto; }
   .boot {

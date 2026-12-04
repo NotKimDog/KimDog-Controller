@@ -10,11 +10,18 @@
   let channel = $state<Channel | null>(null);
   let update = $state<Release | null>(null);
   let busy = $state(false);
+  let signed = $state(false);
+  let downloadedTag = $state("");
+  let action = $state<"download" | "install" | null>(null);
   let status = $state("");
   let error = $state("");
 
   onMount(() => {
-    void invoke<{ update_channel: Channel }>("get_setup").then((setup) => {
+    void Promise.all([
+      invoke<{ update_channel: Channel }>("get_setup"),
+      invoke<boolean>("signed_updates_enabled"),
+    ]).then(([setup, supported]) => {
+      signed = supported;
       channel = setup.update_channel;
       void check();
     }).catch((reason) => { error = String(reason); });
@@ -30,6 +37,7 @@
       if (next && next !== channel) {
         await invoke("save_update_channel", { channel: next });
         channel = next;
+        downloadedTag = "";
       }
       const response = await fetch(releaseApi, {
         headers: { Accept: "application/vnd.github+json" },
@@ -44,6 +52,30 @@
     } finally { busy = false; }
   }
 
+  async function prepareUpdate(release: Release) {
+    action = "download";
+    error = "";
+    try {
+      downloadedTag = await invoke<string>("download_update", { tag: release.tag_name });
+    } catch (reason) {
+      error = String(reason);
+    } finally {
+      action = null;
+    }
+  }
+
+  async function installUpdate(release: Release) {
+    if (!window.confirm("Close KimDog Controller and install this update now?")) return;
+    action = "install";
+    error = "";
+    try {
+      await invoke("install_update", { tag: release.tag_name });
+    } catch (reason) {
+      error = String(reason);
+      action = null;
+    }
+  }
+
   async function viewRelease() {
     const url = update ? repository + "/tag/" + encodeURIComponent(update.tag_name) : repository;
     try { await open(url); }
@@ -55,7 +87,7 @@
   <h2>Updates</h2>
   <div class="actions">
     <label>Release channel
-      <select value={channel ?? ""} disabled={busy || !channel}
+      <select value={channel ?? ""} disabled={busy || action !== null || !channel}
         onchange={(event) => {
           const next = event.currentTarget.value as Channel;
           event.currentTarget.value = channel ?? "";
@@ -66,12 +98,24 @@
         <option value="stable">Stable</option>
       </select>
     </label>
-    <button disabled={busy || !channel} onclick={() => check()}>{busy ? "Checkingâ€¦" : "Check for updates"}</button>
+    <button disabled={busy || action !== null || !channel} onclick={() => check()}>{busy ? "Checkingâ€¦" : "Check for updates"}</button>
   </div>
   {#if update}
     <h3>{update.name || update.tag_name}</h3>
     {#if update.body}<pre aria-label="Release notes">{update.body}</pre>{/if}
-    <button onclick={viewRelease}>Open release on GitHub</button>
+    <div class="actions">
+      {#if signed}
+        {#if downloadedTag === update.tag_name}
+          <button disabled={action !== null} onclick={() => installUpdate(update!)}>Quit and install</button>
+        {:else}
+          <button disabled={action !== null} onclick={() => prepareUpdate(update!)}>Download update</button>
+        {/if}
+      {/if}
+      <button onclick={viewRelease}>Open release on GitHub</button>
+    </div>
+    {#if action === "download"}<p role="status">Downloading and verifying the update…</p>
+    {:else if action === "install"}<p role="status">Preparing to close and install…</p>
+    {:else if downloadedTag === update.tag_name}<p role="status">Verified and ready to install after you close your game.</p>{/if}
   {:else if status}<p role="status">{status}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>

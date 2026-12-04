@@ -48,6 +48,7 @@ pub struct Preferences {
     pub manual_by_category: BTreeMap<Category, String>,
     pub follow_game: bool,
     pub assignments: BTreeMap<String, String>,
+    pub assignments_by_category: BTreeMap<Category, BTreeMap<String, String>>,
     pub custom_profiles: Vec<LightingProfile>,
     pub hidden_imports: std::collections::BTreeSet<String>,
 }
@@ -59,6 +60,7 @@ impl Default for Preferences {
             manual_by_category: BTreeMap::new(),
             follow_game: false,
             assignments: BTreeMap::new(),
+            assignments_by_category: BTreeMap::new(),
             custom_profiles: Vec::new(),
             hidden_imports: Default::default(),
         }
@@ -107,6 +109,53 @@ impl Preferences {
         self.manual_profile = id;
     }
 
+    pub fn game_default(&self, category: Category, game: &str) -> Option<&String> {
+        self.assignments_by_category
+            .get(&category)
+            .and_then(|assignments| assignments.get(game))
+            .or_else(|| {
+                self.assignments
+                    .get(game)
+                    .filter(|id| self.category_of(id) == Some(category))
+            })
+    }
+
+    pub fn game_defaults(&self) -> BTreeMap<Category, BTreeMap<String, String>> {
+        let mut categories = self.assignments_by_category.clone();
+        for (game, id) in &self.assignments {
+            if let Some(category) = self.category_of(id) {
+                categories
+                    .entry(category)
+                    .or_default()
+                    .entry(game.clone())
+                    .or_insert_with(|| id.clone());
+            }
+        }
+        categories
+    }
+
+    pub fn set_game_default(&mut self, category: Category, game: String, id: String) {
+        if self
+            .assignments
+            .get(&game)
+            .is_some_and(|previous| self.category_of(previous) == Some(category))
+        {
+            self.assignments.remove(&game);
+        }
+        self.assignments_by_category
+            .entry(category)
+            .or_default()
+            .insert(game, id);
+    }
+
+    pub fn clear_game_defaults_for(&mut self, id: &str) {
+        self.assignments.retain(|_, assigned| assigned != id);
+        self.assignments_by_category.retain(|_, assignments| {
+            assignments.retain(|_, assigned| assigned != id);
+            !assignments.is_empty()
+        });
+    }
+
     pub fn effective_for(
         &self,
         category: Category,
@@ -118,7 +167,7 @@ impl Preferences {
         if self.follow_game {
             if let Some(id) = running_games
                 .iter()
-                .filter_map(|game| self.assignments.get(game))
+                .filter_map(|game| self.game_default(category, game))
                 .find(|id| compatible(id))
             {
                 return Some(id.clone());
@@ -156,11 +205,18 @@ impl Preferences {
         devices: &[crate::devices::DeviceSummary],
     ) -> String {
         if self.follow_game {
+            let preferred = self.category_of(&self.manual_profile).unwrap_or_default();
             for game in running_games {
-                if let Some(id) = self.assignments.get(game) {
-                    if self.is_available(id, devices) {
-                        return id.clone();
-                    }
+                let categories = std::iter::once(preferred).chain(
+                    Category::ALL
+                        .into_iter()
+                        .filter(|category| *category != preferred),
+                );
+                if let Some(id) = categories
+                    .filter_map(|category| self.game_default(category, game))
+                    .find(|id| self.is_available(id, devices))
+                {
+                    return id.clone();
                 }
             }
         }
@@ -220,6 +276,10 @@ fn decode(bytes: &[u8]) -> Result<Preferences, String> {
             prefs.hidden_imports =
                 serde_json::from_str(hidden).map_err(|error| error.to_string())?;
         }
+        if let Some(categories) = general.get("game_defaults_by_category") {
+            prefs.assignments_by_category =
+                serde_json::from_str(categories).map_err(|error| error.to_string())?;
+        }
         if let Some(assignments) = general.get("game_defaults") {
             prefs.assignments =
                 serde_json::from_str(assignments).map_err(|error| error.to_string())?;
@@ -263,6 +323,11 @@ fn encode_settings(prefs: &Preferences) -> Result<Vec<u8>, String> {
         .set(
             "hidden_imports",
             serde_json::to_string(&prefs.hidden_imports).map_err(|error| error.to_string())?,
+        )
+        .set(
+            "game_defaults_by_category",
+            serde_json::to_string(&prefs.assignments_by_category)
+                .map_err(|error| error.to_string())?,
         )
         .set(
             "game_defaults",
@@ -643,6 +708,66 @@ mod tests {
         );
         std::fs::remove_dir_all(folder).unwrap();
     }
+    #[test]
+    fn game_defaults_coexist_across_categories_and_survive_reload() {
+        let game = "Euro Truck Simulator 2";
+        let mut prefs = Preferences {
+            follow_game: true,
+            assignments: [(game.into(), "race".into())].into(),
+            ..Preferences::default()
+        };
+        for (id, category) in [
+            ("truck-base", Category::Wheelbase),
+            ("truck-ambient", Category::Lighting),
+            ("replacement-ambient", Category::Lighting),
+        ] {
+            let mut profile = lighting::default_profiles().remove(0);
+            profile.id = id.into();
+            profile.name = id.into();
+            profile.category = category;
+            prefs.custom_profiles.push(profile);
+            prefs.set_game_default(category, game.into(), id.into());
+        }
+        let mut saved = decode(&encode_settings(&prefs).unwrap()).unwrap();
+        saved.custom_profiles = prefs.custom_profiles;
+        assert_eq!(
+            saved.game_defaults()[&Category::SteeringWheel][game],
+            "race"
+        );
+        assert_eq!(
+            saved.game_defaults()[&Category::Wheelbase][game],
+            "truck-base"
+        );
+
+        let games = [game.to_owned()];
+        let mut base = wheel();
+        base.kind = crate::devices::DeviceKind::Wheelbase;
+        let devices = [wheel(), base];
+        assert_eq!(
+            saved
+                .effective_for(Category::Wheelbase, &games, &devices)
+                .as_deref(),
+            Some("truck-base")
+        );
+        assert_eq!(
+            saved
+                .effective_for(Category::SteeringWheel, &games, &devices)
+                .as_deref(),
+            Some("race")
+        );
+        assert_eq!(
+            saved
+                .effective_for(Category::Lighting, &games, &devices)
+                .as_deref(),
+            Some("replacement-ambient")
+        );
+
+        saved.clear_game_defaults_for("replacement-ambient");
+        assert!(saved.game_default(Category::Lighting, game).is_none());
+        assert!(saved.game_default(Category::Wheelbase, game).is_some());
+        assert!(saved.game_default(Category::SteeringWheel, game).is_some());
+    }
+
     #[test]
     fn stores_ambient_and_wheelbase_in_their_own_folders() {
         let folder = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

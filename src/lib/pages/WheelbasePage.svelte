@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import RigIllustration from "../components/RigIllustration.svelte";
@@ -141,7 +142,7 @@
       </label>
     {/if}
   </header>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
   {#if settings && presets}
     <section class="toolbar" aria-label="Wheelbase preset">
       <label>Preset
@@ -159,7 +160,7 @@
     </section>
     <p class="hint">Changes apply when you save an active wheelbase preset or select one to use.</p>
     {#if hardware?.message}<p class="apply" class:error={hardware.state === "failed"} role="status">{hardware.message}</p>{/if}
-    {#if message}<p class="success" role="status">{message}</p>{/if}
+    {#if message}<p class="success" role="status">{privacy.text(message)}</p>{/if}
     <div class="panels">
       {#each ["Steering", "Force feedback", "Mechanical effects"] as group}
         <section class="panel" class:steering={group === "Steering"}>

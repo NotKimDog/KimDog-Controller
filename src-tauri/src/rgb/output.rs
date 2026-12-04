@@ -110,6 +110,7 @@ fn wheel(state: Weak<AppState>) {
     while let Some(app) = state.upgrade() {
         let frame_started = Instant::now();
         let stopping = app.rgb_stop.load(Ordering::Relaxed);
+        let lights_paused = app.lights_paused.load(Ordering::Acquire);
         let (mut settings, elapsed, mut boot) = {
             let rgb = app.rgb.read();
             (
@@ -119,11 +120,11 @@ fn wheel(state: Weak<AppState>) {
             )
         };
         let telemetry = app.telemetry.read().clone();
-        let game = telemetry
-            .active_game
-            .as_ref()
-            .filter(|game| settings.telemetry && crate::telemetry::supports_game(game))
-            .cloned();
+        let game = if settings.telemetry && telemetry.expects_feed() {
+            telemetry.active_game.clone()
+        } else {
+            None
+        };
         let entered_game = game.is_some() && game != telemetry_game;
         if entered_game {
             app.rgb.write().wheel.boot = None;
@@ -276,10 +277,14 @@ fn wheel(state: Weak<AppState>) {
                         .read()
                         .filter(|(_, until)| Instant::now() < *until)
                         .map(|(rgb, _)| rgb);
-                    let frame = preview.map_or_else(
-                        || effects::render_wheel(&settings, elapsed, boot, Some(&telemetry)),
-                        |colour| vec![colour; 10],
-                    );
+                    let frame = if lights_paused {
+                        vec![[0; 3]; 10]
+                    } else {
+                        preview.map_or_else(
+                            || effects::render_wheel(&settings, elapsed, boot, Some(&telemetry)),
+                            |colour| vec![colour; 10],
+                        )
+                    };
                     // Maintain ownership during a steady colour or an all-black frame.
                     if last_frame.as_ref() != Some(&frame)
                         || last_sent.elapsed() >= Duration::from_millis(80)
@@ -298,7 +303,9 @@ fn wheel(state: Weak<AppState>) {
                     app.rgb.write().wheel.status = format!("Wheel RGB unavailable: {error}");
                 } else {
                     telemetry_game = game.clone();
-                    app.rgb.write().wheel.status = if app
+                    app.rgb.write().wheel.status = if lights_paused {
+                        "Wheel RGB · paused".into()
+                    } else if app
                         .wheel_colour_preview
                         .read()
                         .is_some_and(|(_, until)| Instant::now() < until)
@@ -579,13 +586,18 @@ async fn ambient(state: Weak<AppState>) {
                 rgb.ambient.boot = Some(now + Duration::from_secs_f64(delay));
                 boot = Some(0.);
             }
-            let frame = effects::render(
-                &settings,
-                elapsed,
-                boot,
-                Some(&app.telemetry.read()),
-                devices.len(),
-            );
+            let lights_paused = app.lights_paused.load(Ordering::Acquire);
+            let frame = if lights_paused {
+                vec![[0; 3]; devices.len()]
+            } else {
+                effects::render(
+                    &settings,
+                    elapsed,
+                    boot,
+                    Some(&app.telemetry.read()),
+                    devices.len(),
+                )
+            };
             for (index, &address) in devices.iter().enumerate() {
                 let Some(lamp) = lamps.get(&address) else {
                     continue;
@@ -599,7 +611,9 @@ async fn ambient(state: Weak<AppState>) {
                 writes.spawn(async move { (address, pixel, lamp.send(pixel).await) });
             }
 
-            app.rgb.write().ambient.status = if lamps.is_empty() {
+            app.rgb.write().ambient.status = if lights_paused && !lamps.is_empty() {
+                "Ambient RGB · paused".into()
+            } else if lamps.is_empty() {
                 failures.values().next().map_or_else(
                     || "Waiting for Bluetooth lights to reconnect".into(),
                     |error| format!("Bluetooth RGB unavailable: {error} · retrying"),

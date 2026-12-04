@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn materializes_catalog_once_and_preserves_existing_preset() {
         let documents = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let app = AppState::new(documents.clone(), documents.join("legacy"));
+        let app = AppState::new(documents.clone(), documents.join("legacy"), false);
         let pit_house = documents.join("MOZA Pit House").join("Presets");
         populate(&app, &pit_house).unwrap();
         let preset = app
@@ -108,7 +108,7 @@ mod tests {
         let bytes = fs::read(&path).unwrap();
         assert_eq!(app.presets.read().preferences.custom_profiles.len(), 421);
 
-        let reopened = AppState::new(documents.clone(), documents.join("legacy"));
+        let reopened = AppState::new(documents.clone(), documents.join("legacy"), false);
         populate(&reopened, &pit_house).unwrap();
         assert_eq!(
             reopened.presets.read().preferences.custom_profiles.len(),

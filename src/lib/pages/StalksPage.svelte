@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   type Settings = { enabled: boolean; lane_change: boolean; lane_change_seconds: number; quick_return_seconds: number; device: string | null; keys: Record<string,string> };
@@ -78,7 +79,7 @@
       <footer><button type="button" onclick={() => save(true)} disabled={busy}>Restore MOZA defaults</button><button class="primary" disabled={busy}>Save stalk settings</button></footer>
     </form>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
   {#if feedback}<p role="status">{feedback}</p>{/if}
 </div>
 

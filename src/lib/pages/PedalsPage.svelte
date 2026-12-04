@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   type Axis = { id: string; device_id: string; device: string; name: string; standard_axis: string | null; raw: number; min: number; max: number };
   type Binding = { source: string; invert: boolean; deadzone_percent: number };
   type Settings = { enabled: boolean; axes: Binding[] };
-  type View = { settings: Settings; axes: Axis[]; status: string; axis_sample_gap_ms: number | null };
+  type View = { settings: Settings; axes: Axis[]; status: string; axis_sample_gap_ms: number | null;
+    timing: { direct_input_ms: number | null; direct_input_device: string | null; vjoy_ms: number | null };
+  };
 
   let { platform }: { platform: string | undefined } = $props();
   const linux = $derived(platform === "Linux");
@@ -133,7 +136,7 @@
   {#if !supported}
     <p>Live pedal input and vJoy output are currently available on Windows and Linux.</p>
   {:else}
-    {#if readError || error}<p class="error" role="alert">{readError || error}</p>{/if}
+    {#if readError || error}<p class="error" role="alert">{privacy.text(readError || error)}</p>{/if}
     {#if draft}
       <form onsubmit={save}>
         <fieldset disabled={saving}>
@@ -186,6 +189,12 @@
             {#if view?.axis_sample_gap_ms}
               <p>Last physical input sampling gap over 100 ms: {view.axis_sample_gap_ms} ms</p>
             {/if}
+            {#if view?.timing.direct_input_ms}
+              <p>Last slow DirectInput read · {view.timing.direct_input_device} · {view.timing.direct_input_ms} ms</p>
+            {/if}
+            {#if view?.timing.vjoy_ms}
+              <p>Last slow vJoy update · {view.timing.vjoy_ms} ms</p>
+            {/if}
             <div class="controls">
               <button type="button" disabled={!axes.length} onclick={() => {
                 manualChanged = true;
@@ -196,7 +205,7 @@
             </div>
           </section>
         </fieldset>
-        {#if message}<p role="status">{message}</p>{/if}
+        {#if message}<p role="status">{privacy.text(message)}</p>{/if}
       </form>
     {:else if !readError}
       <p>Looking for pedal inputâ€¦</p>

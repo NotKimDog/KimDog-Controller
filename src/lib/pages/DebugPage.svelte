@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -12,12 +13,13 @@
     };
     devices: { id: string; name: string; port: string | null }[];
     running_games: string[];
-    preset: string;
+    active_presets: Record<string, string>;
     wheelbase: { state: string; message: string };
     wheel_rgb: string;
     ambient_rgb: string;
     mapping_status: string;
     virtual_status: string;
+    input_timing: { direct_input_ms: number | null; direct_input_device: string | null; vjoy_ms: number | null };
     mapped_keyboard: boolean;
     last_press: { sequence: number; label: string; button: number } | null;
     axes: Axis[];
@@ -28,22 +30,33 @@
   let paused = $state(false);
   let pending = false;
   let error = $state("");
+  let exportMessage = $state("");
+  let exporting = $state(false);
   let updated = $state("");
   let activity = $state<{ id: number; time: string; detail: string }[]>([]);
   let sequence = 0;
   let previous = new Map<string, string>();
 
+  const presetLabels: Record<string, string> = {
+    wheelbase: "Wheelbase", steering_wheel: "Steering wheel", pedals: "Pedals", lighting: "Ambient RGB",
+    meter: "Dash", farming_control_panel: "Farming Control Panel", vibration_module: "Vibration Module",
+  };
+
   function record(snapshot: Snapshot, time: string) {
     const statuses = new Map([
       ["Telemetry", snapshot.telemetry.note],
       ["Running games", snapshot.running_games.join(", ") || "None detected"],
-      ["Active preset", snapshot.preset],
+      ...Object.entries(presetLabels).map(([category, label]): [string, string] =>
+        [`${label} preset`, snapshot.active_presets[category] ?? "None"]),
       ["Wheelbase", snapshot.wheelbase.message || snapshot.wheelbase.state],
       ["Wheel RGB", snapshot.wheel_rgb.replace(/ · \d+ RPM$/, " · receiving RPM")],
       ["Ambient RGB", snapshot.ambient_rgb.replace(/ · \d+ RPM$/, " · receiving RPM")],
       ["Hardware", snapshot.devices.map((device) => device.name).sort().join(", ") || "No serial devices"],
       ["Mapping", snapshot.mapping_status],
       ["vJoy", snapshot.virtual_status],
+      ["Slow DirectInput read", snapshot.input_timing.direct_input_ms
+        ? `${snapshot.input_timing.direct_input_device} � ${snapshot.input_timing.direct_input_ms} ms` : ""],
+      ["Slow vJoy update", snapshot.input_timing.vjoy_ms ? `${snapshot.input_timing.vjoy_ms} ms` : ""],
       ["Keyboard output", snapshot.mapped_keyboard ? "Enabled" : "Disabled"],
       ["Indicator stalks", snapshot.stalks],
       ["Button input", snapshot.last_press ? `${snapshot.last_press.label} · Button ${snapshot.last_press.button}` : ""],
@@ -121,6 +134,20 @@
     }
   }
 
+  async function exportDiagnostics() {
+    if (exporting) return;
+    exporting = true;
+    exportMessage = "";
+    try {
+      const name = await invoke<string>("export_diagnostics");
+      exportMessage = `Saved ${name} in Documents / KimDog Controller / Diagnostics.`;
+    } catch (reason) {
+      exportMessage = String(reason);
+    } finally {
+      exporting = false;
+    }
+  }
+
   onMount(() => {
     void refresh();
     const timer = window.setInterval(refresh, 100);
@@ -133,10 +160,12 @@
     <div><h1>Debug Console</h1><p>{paused ? "Paused" : updated ? `Live · last update ${updated}` : "Waiting for a snapshot"}</p></div>
     <div class="actions">
       <button onclick={() => { paused = !paused; if (!paused) void refresh(); }}>{paused ? "Resume" : "Pause"}</button>
+      <button onclick={exportDiagnostics} disabled={exporting}>{exporting ? "Exporting…" : "Export diagnostics"}</button>
       <button onclick={() => activity = []} disabled={!activity.length}>Clear activity</button>
     </div>
   </header>
-  {#if error}<p role="alert" class="error">{error}</p>{/if}
+  {#if exportMessage}<p role="status">{privacy.text(exportMessage)}</p>{/if}
+  {#if error}<p role="alert" class="error">{privacy.text(error)}</p>{/if}
   {#if snapshot}
     {@const tele = snapshot.telemetry}
     <div class="grid">
@@ -161,12 +190,20 @@
         <dl>
           <dt>Serial devices</dt><dd>{snapshot.devices.map((device) => device.port && !device.name.includes(device.port) ? `${device.name} (${device.port})` : device.name).join(", ") || "None detected"}</dd>
           <dt>Running games</dt><dd>{snapshot.running_games.join(", ") || "None detected"}</dd>
-          <dt>Active preset</dt><dd>{snapshot.preset}</dd>
-          <dt>Wheelbase</dt><dd>{snapshot.wheelbase.message || "Waiting for a wheelbase"}</dd>
+          {#each Object.entries(snapshot.active_presets) as [category, preset] (category)}
+            <dt>{presetLabels[category]} preset</dt><dd>{preset}</dd>
+          {/each}
+          <dt>Wheelbase</dt><dd>{privacy.text(snapshot.wheelbase.message) || "Waiting for a wheelbase"}</dd>
           <dt>Wheel RGB</dt><dd>{snapshot.wheel_rgb}</dd>
           <dt>Ambient RGB</dt><dd>{snapshot.ambient_rgb}</dd>
           <dt>Input mapping</dt><dd>{snapshot.mapping_status} · keyboard {snapshot.mapped_keyboard ? "enabled" : "disabled"}</dd>
           <dt>vJoy</dt><dd>{snapshot.virtual_status}</dd>
+          {#if snapshot.input_timing.direct_input_ms}
+            <dt>Last slow DirectInput read</dt><dd>{snapshot.input_timing.direct_input_device} � {snapshot.input_timing.direct_input_ms} ms</dd>
+          {/if}
+          {#if snapshot.input_timing.vjoy_ms}
+            <dt>Last slow vJoy update</dt><dd>{snapshot.input_timing.vjoy_ms} ms</dd>
+          {/if}
           <dt>Indicator stalks</dt><dd>{snapshot.stalks}</dd>
         </dl>
       </section>
@@ -220,7 +257,7 @@
       <h2>Recent activity</h2>
       <ol>
         {#each activity as entry (entry.id)}
-          <li><time>{entry.time}</time><span>{entry.detail}</span></li>
+          <li><time>{entry.time}</time><span>{privacy.text(entry.detail)}</span></li>
         {:else}<li>Waiting for the next status change.</li>{/each}
       </ol>
     </section>

@@ -1,170 +1,370 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { onMount, tick } from "svelte";
+  import artwork from "../game-artwork.json";
+  import { privacy } from "../privacy.svelte";
 
-  type Game = { id: string; name: string; status: string; notes: string };
-  type TelemetryStatus = {
-    engine_ready: boolean;
-    active_game: string | null;
-    connected: boolean;
-    feed_state: string;
-    rpm: number | null;
-    speed_kmh: number | null;
-    gear: number | null;
-    note: string;
-    supported_games: Game[];
+  type Integration = { id: string; name: string; status: string; notes: string };
+  type Telemetry = {
+    active_game: string | null; connected: boolean; feed_state: string; note: string;
+    rpm: number | null; speed_kmh: number | null; gear: number | null;
   };
+  type Game = { name: string; rank: number; path: string; program: string };
+  type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean };
+  type GameConfig = { path: string; games: Game[] };
+  const images: Record<string, { file: string; source: string }> = artwork;
+  const cdn = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/";
+  const installers = new Set(["ats", "ets2", "fs22", "fs25"]);
 
-  type GameConfig = {
-    path: string;
-    games: { name: string; rank: number; path: string; program: string }[];
-  };
-
-  let { windows }: { windows: boolean } = $props();
+  let { windows, onTelemetry }: { windows: boolean; onTelemetry: () => void } = $props();
+  let config = $state<GameConfig | null>(null);
+  let telemetry = $state<Telemetry | null>(null);
+  let supported = $state<Integration[]>([]);
+  let installed = $state<Installed[]>([]);
+  let scanning = $state(false);
+  let scanError = $state("");
+  let launching = $state(false);
+  let launchStatus = $state("");
+  let launchError = $state("");
+  let running = $state<string[]>([]);
+  let search = $state("");
+  let filter = $state("installed");
+  let editingPath = $state(false);
+  let configError = $state("");
+  let statusError = $state("");
+  let selected = $state<Game | null>(null);
+  let details: HTMLDialogElement;
+  let gameDirectory = $state("");
   let installing = $state(false);
   let installMessage = $state("");
   let installError = $state("");
-  let installGame = $state("ats");
-  let gameDirectory = $state("");
+  let reading = false;
 
-  async function install(event: SubmitEvent) {
-    event.preventDefault();
-    if (!windows || installing) return;
-    installing = true;
-    installMessage = "";
-    installError = "";
-    try {
-      const destination = await invoke<string>("install_game_telemetry", { game: installGame, directory: gameDirectory.trim() || null });
-      installMessage = (installGame.startsWith("fs") ? "Enable the MOZA telemetry mod for your save. " : "Start the game and enter a driving session. ") + destination;
-    } catch (reason) { installError = String(reason); }
-    finally { installing = false; }
-  }
-
-  let config = $state<GameConfig | null>(null);
-  let configError = $state("");
-  let status = $state<TelemetryStatus | null>(null);
-  let loading = $state(true);
-  let error = $state("");
+  const key = (name: string) => name.replace(/[®™]/g, "").trim().toLowerCase();
+  const integrations = $derived(new Map(supported.map((game) => [key(game.name), game])));
+  const installedByName = $derived(new Map(installed.map((game) => [key(game.name), game])));
+  const selectedInstall = $derived(selected ? installedByName.get(key(selected.name)) : undefined);
+  const runningKeys = $derived(new Set(running.map(key)));
+  const games = $derived((config?.games ?? []).filter((game) =>
+    key(game.name).includes(key(search)) &&
+    (filter === "all" || (filter === "running" ? runningKeys.has(key(game.name)) : filter === "installed" ? installedByName.has(key(game.name)) : integrations.get(key(game.name))?.status === "available")))
+    .sort((left, right) => key(left.name).localeCompare(key(right.name))));
+  const selectedIntegration = $derived(selected ? integrations.get(key(selected.name)) : undefined);
+  const active = $derived(telemetry?.active_game?.trim());
+  const activeIntegration = $derived(active ? integrations.get(key(active)) : undefined);
 
   onMount(() => {
-    void loadStatus();
-    void loadConfig();
-    const interval = window.setInterval(loadStatus, 2000);
-    return () => window.clearInterval(interval);
+    void invoke<GameConfig>("get_game_config").then((data) => config = data).catch((reason) => configError = String(reason));
+    void invoke<{ supported_games: Integration[] }>("get_telemetry_status")
+      .then((data) => supported = data.supported_games).catch((reason) => statusError = String(reason));
+    void refreshRunning();
+    void refreshTelemetry();
+    void scanInstalled();
+    const runningTimer = window.setInterval(refreshRunning, 1500);
+    const telemetryTimer = window.setInterval(refreshTelemetry, 50);
+    return () => { window.clearInterval(runningTimer); window.clearInterval(telemetryTimer); };
   });
 
-  async function loadConfig() {
+  async function refreshRunning() {
     try {
-      config = await invoke<GameConfig>("get_game_config");
+      const next = await invoke<string[]>("get_running_games");
+      const changed = next.join("\n") !== running.join("\n");
+      running = next;
+      if (changed && next.some((game) => !installedByName.has(key(game)))) void scanInstalled();
     } catch (reason) {
-      configError = String(reason);
+      statusError = String(reason);
     }
   }
 
-  async function loadStatus() {
+  async function refreshTelemetry() {
+    if (reading || document.hidden) return;
+    reading = true;
     try {
-      status = await invoke<TelemetryStatus>("get_telemetry_status");
+      telemetry = await invoke<Telemetry>("get_live_game_telemetry");
+      statusError = "";
     } catch (reason) {
-      error = String(reason);
+      statusError = String(reason);
     } finally {
-      loading = false;
+      reading = false;
+    }
+  }
+
+  async function scanInstalled() {
+    if (scanning) return;
+    scanning = true;
+    scanError = "";
+    try {
+      installed = await invoke<Installed[]>("scan_installed_games");
+    } catch (reason) {
+      scanError = String(reason);
+    } finally {
+      scanning = false;
+    }
+  }
+
+  async function editPath(game: Game, clear = false) {
+    if (editingPath) return;
+    editingPath = true;
+    launchError = "";
+    launchStatus = "";
+    try {
+      const updated = clear
+        ? (await invoke("clear_game_path", { game: game.name }), true)
+        : await invoke<boolean>("pick_game_path", { game: game.name });
+      if (updated) await scanInstalled();
+    } catch (reason) {
+      launchError = String(reason);
+    } finally {
+      editingPath = false;
+    }
+  }
+
+  async function launch(game: Game) {
+    if (launching) return;
+    launching = true;
+    launchStatus = "";
+    launchError = "";
+    try {
+      await invoke("launch_installed_game", { game: game.name });
+      launchStatus = `Launch requested for ${game.name.trim()}.`;
+      void refreshRunning();
+    } catch (reason) {
+      launchError = String(reason);
+    } finally {
+      launching = false;
+    }
+  }
+
+  function initials(name: string) {
+    return name.replace(/[®™]/g, "").split(/[\s./:-]+/).filter(Boolean)
+      .slice(0, 4).map((word) => /^[\dF]+$/.test(word) ? word : word[0]).join("").toUpperCase();
+  }
+
+  function fallbackArt(event: Event, image: { file: string; source: string }) {
+    const element = event.currentTarget as HTMLImageElement;
+    if (element.src !== image.source) element.src = image.source;
+    else element.hidden = true;
+  }
+
+  async function openDetails(game: Game) {
+    selected = game;
+    gameDirectory = game.path || installedByName.get(key(game.name))?.folder || "";
+    launchStatus = "";
+    launchError = "";
+    installMessage = "";
+    installError = "";
+    await tick();
+    if (!details.open) details.showModal();
+  }
+
+  async function install(event: SubmitEvent) {
+    event.preventDefault();
+    if (!windows || installing || !selectedIntegration || !installers.has(selectedIntegration.id)) return;
+    installing = true;
+    installMessage = "";
+    installError = "";
+    const game = selectedIntegration.id;
+    try {
+      const destination = await invoke<string>("install_game_telemetry", { game, directory: gameDirectory.trim() || null });
+      installMessage = (game.startsWith("fs") ? "Enable the MOZA telemetry mod for your save. " : "Start the game and enter a driving session. ") + destination;
+    } catch (reason) {
+      installError = String(reason);
+    } finally {
+      installing = false;
     }
   }
 </script>
 
 <div class="page">
   <header class="page-header">
-    <h1>Game integrations</h1>
-    <p class="sub">Telemetry sources and supported titles</p>
+    <div>
+      <h1>Games Supported</h1>
+      <p>Game detection, preset switching and live telemetry.</p>
+    </div>
+    {#if config}<span class="total">{installed.length} installed · {config.games.length} games</span>{/if}
   </header>
 
-  {#if loading}
-    <p class="muted">Loading…</p>
-  {:else if error}
-    <p role="alert">{error}</p>
-  {:else if status}
-    <div class="status card">
-      <div class="row"><span>Engine</span><span>{status.engine_ready ? "Ready" : "Unavailable on this platform"}</span></div>
-      <div class="row"><span>Telemetry</span><span>{status.note}</span></div>
-      <div class="row"><span>Feed status</span><span class="feed" class:weak={status.feed_state === "weak" || status.feed_state === "lost"}>{status.feed_state}</span></div>
-      <div class="row"><span>Active game</span><span>{status.active_game ?? "—"}</span></div>
-      {#if status.connected}
-        <div class="row"><span>Engine RPM</span><span>{status.rpm ?? "—"}</span></div>
-        <div class="row"><span>Speed</span><span>{status.speed_kmh == null ? "—" : status.speed_kmh.toFixed(1) + " km/h"}</span></div>
-        <div class="row"><span>Gear</span><span>{status.gear ?? "—"}</span></div>
+  {#if statusError}
+    <p class="error" role="alert">{privacy.text(statusError)}</p>
+  {:else if telemetry && active}
+    <section class="live" aria-label="Active game telemetry">
+      <div class="live-info">
+        <p class="live-state" class:connected={telemetry.connected}><span></span>{telemetry.connected ? "Telemetry live" : activeIntegration?.status === "available" ? telemetry.feed_state : "Game detected"}</p>
+        <h2>{active}</h2>
+        <p>{privacy.text(telemetry.note)}</p>
+      </div>
+      <button class="control" onclick={onTelemetry}>Game Telemetry</button>
+      {#if telemetry.connected}
+        <dl>
+          <div><dt>RPM</dt><dd>{telemetry.rpm?.toLocaleString() ?? "—"}</dd></div>
+          <div><dt>Speed</dt><dd>{telemetry.speed_kmh == null ? "—" : Math.round(telemetry.speed_kmh)} <small>km/h</small></dd></div>
+          <div><dt>Gear</dt><dd>{telemetry.gear === -1 ? "R" : telemetry.gear === 0 ? "N" : telemetry.gear ?? "—"}</dd></div>
+        </dl>
       {/if}
-    </div>
-
-    <h3>Game integrations from Master</h3>
-    <div class="list">
-      {#each status.supported_games as g}
-        <div class="card game">
-          <div>
-            <div class="name">{g.name}</div>
-            <div class="notes">{g.notes}</div>
-          </div>
-          <span class="badge">{g.status}</span>
-        </div>
-      {/each}
-    </div>
+    </section>
   {/if}
 
-  <form class="card install" onsubmit={install}>
-    <h3>Install Windows telemetry feed</h3>
-    {#if !windows}<p class="notes">Telemetry installation is available on Windows.</p>{/if}
-    <fieldset disabled={!windows || installing}>
-    <label>Game <select bind:value={installGame}>
-      <option value="ats">American Truck Simulator</option><option value="ets2">Euro Truck Simulator 2</option>
-      <option value="fs22">Farming Simulator 22</option><option value="fs25">Farming Simulator 25</option>
+  <div class="toolbar">
+    <label>Find a game <input type="search" placeholder="Search games" bind:value={search} /></label>
+    <label>Show <select bind:value={filter}>
+      <option value="all">All games</option>
+      <option value="running">Running</option>
+      <option value="installed">Installed</option>
+      <option value="telemetry">Telemetry available</option>
     </select></label>
-    {#if !installGame.startsWith("fs")}<label>Game installation folder <input bind:value={gameDirectory} required /></label>{/if}
-    <button disabled={installing}>{installing ? "Installing…" : "Install telemetry"}</button>
-    </fieldset>
-    {#if installMessage}<p role="status">{installMessage}</p>{/if}
-    {#if installError}<p role="alert">{installError}</p>{/if}
-  </form>
+    <button class="control" disabled={scanning} onclick={scanInstalled}>{scanning ? "Scanning…" : "Scan installed games"}</button>
+  </div>
+  {#if launchStatus && !selected}<p role="status">{launchStatus}</p>{/if}
+  {#if launchError && !selected}<p class="error" role="alert">{privacy.text(launchError)}</p>{/if}
+  {#if scanError}<p class="error" role="alert">{privacy.text(scanError)}</p>{/if}
 
-  {#if config}
-    <details class="card config">
-      <summary>Game configuration · {config.games.length} titles</summary>
-      <p class="notes config-path">{config.path}</p>
-      <table>
-        <thead><tr><th>Game</th><th>Executable</th><th>Install path</th></tr></thead>
-        <tbody>
-          {#each config.games as game}
-            <tr><td>{game.name}</td><td>{game.program || "—"}</td><td>{game.path || "—"}</td></tr>
-          {/each}
-        </tbody>
-      </table>
-    </details>
-  {:else if configError}
-    <p class="config" role="alert">{configError}</p>
+  {#if configError}
+    <p class="error" role="alert">{privacy.text(configError)}</p>
+  {:else if !config}
+    <p>Loading games…</p>
+  {:else if !games.length}
+    <p>{scanning ? "Looking for installed games…" : filter === "running" && !search ? "No configured games are running." : filter === "installed" && !search ? "No installed games found." : "No games match your search."}</p>
+  {:else}
+    <ul class="game-grid" aria-label="Configured games">
+      {#each games as game}
+        {@const name = game.name.trim()}
+        {@const gameKey = key(name)}
+        {@const integration = integrations.get(gameKey)}
+        {@const isRunning = runningKeys.has(gameKey)}
+        {@const installation = installedByName.get(gameKey)}
+        {@const image = images[name]}
+        <li>
+          <div class="tile" class:running={isRunning}>
+          <button class="tile-main" onclick={() => openDetails(game)}>
+            <span class="cover">
+              <span class="initials" aria-hidden="true">{initials(name)}</span>
+              {#if image}<img src={cdn + image.file} class:logo={!image.file.startsWith("steam-")} loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={(event) => fallbackArt(event, image)} alt="" />{/if}
+            </span>
+            <span class="tile-body">
+              <strong>{name}</strong>
+              <span class="badges">
+                {#if isRunning}<span class="pill live-pill">Running</span>{/if}
+                {#if installation?.custom_path}<span class="pill custom-pill">Custom Path</span>
+                {:else if installation}<span class="pill installed-pill">Installed</span>{/if}
+                {#if integration?.status === "available"}<span class="pill telemetry-pill">Telemetry Available</span>
+                {:else}<span class="pill">Preset Ready</span>{/if}
+              </span>
+            </span>
+          </button>
+          <div class="quick-actions">
+            {#if installation?.can_launch && !isRunning}<button class="control" disabled={launching} onclick={() => { selected = null; void launch(game); }}>Launch</button>{/if}
+            <button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game); }}>{installation ? "Change path" : "Custom Path"}</button>
+            {#if installation?.custom_path}<button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game, true); }}>Clear</button>{/if}
+          </div>
+          </div>
+        </li>
+      {/each}
+    </ul>
   {/if}
+
+  {#if config}<footer>Game list · {privacy.path(config.path)}</footer>{/if}
 </div>
 
+<dialog bind:this={details} aria-labelledby="game-title" oncancel={(event) => { if (installing) event.preventDefault(); }}>
+  {#if selected}
+    {@const game = selected}
+    <div class="dialog-header">
+      <h2 id="game-title">{game.name.trim()}</h2>
+      <button class="control" aria-label="Close game details" disabled={installing} onclick={() => details.close()}>Close</button>
+    </div>
+    <dl class="game-details">
+      <div><dt>Game status</dt><dd>{runningKeys.has(key(game.name)) ? "Running" : "Not running"}</dd></div>
+      <div><dt>Executable</dt><dd>{(selectedInstall ? privacy.path(selectedInstall.executable) : (privacy.enabled ? game.program.split(/[\\/]/).at(-1) : game.program)) || "—"}</dd></div>
+      <div><dt>Install folder</dt><dd>{privacy.path(game.path || selectedInstall?.folder || "") || "—"}</dd></div>
+    </dl>
+    <div class="detail-actions">
+      <button class="control" disabled={editingPath} onclick={() => editPath(game)}>{selectedInstall ? "Change path" : "Custom Path"}</button>
+      {#if selectedInstall?.custom_path}<button class="control" disabled={editingPath} onclick={() => editPath(game, true)}>Clear custom path</button>{/if}
+    </div>
+    {#if selectedInstall?.can_launch}
+      <button class="control" onclick={() => launch(game)} disabled={launching || runningKeys.has(key(game.name))}>
+        {runningKeys.has(key(game.name)) ? "Already running" : launching ? "Launching…" : "Launch game"}
+      </button>
+    {:else if !selectedInstall}
+      <p>KimDog hasn’t found an executable for this game.</p>
+    {/if}
+    {#if launchStatus}<p role="status">{launchStatus}</p>{/if}
+    {#if launchError}<p class="error" role="alert">{privacy.text(launchError)}</p>{/if}
+    <section class="setup">
+      <h3>Telemetry</h3>
+      <p>{selectedIntegration?.notes ?? "This game supports preset switching. A live telemetry reader is unavailable."}</p>
+      {#if selectedIntegration?.id.startsWith("f1-")}
+        <p>In the game, open <strong>Settings → Telemetry Settings</strong>. Turn UDP on and broadcast off, then use the address, port and format above.</p>
+      {/if}
+      {#if selectedIntegration && installers.has(selectedIntegration.id)}
+        {#if windows}
+          <form onsubmit={install}>
+            {#if !selectedIntegration.id.startsWith("fs")}
+              <label>Game installation folder <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={gameDirectory} required /></label>
+            {/if}
+            <button class="control" disabled={installing}>{installing ? "Installing…" : "Install telemetry"}</button>
+          </form>
+        {:else}
+          <p>Telemetry installation is available on Windows.</p>
+        {/if}
+      {/if}
+      {#if installMessage}<p role="status">{privacy.text(installMessage)}</p>{/if}
+      {#if installError}<p class="error" role="alert">{privacy.text(installError)}</p>{/if}
+    </section>
+  {/if}
+</dialog>
+
 <style>
-  .feed { text-transform: capitalize; }
-  .feed.weak { color: var(--kmd-warning); }
-  fieldset { border: 0; padding: 0; display: grid; gap: 10px; justify-items: start; }
-  .page { padding: 28px 32px 48px; max-width: 800px; }
-  h1 { font-size: 24px; font-weight: 650; }
-  .sub, .muted, .notes { color: var(--kmd-muted); }
-  .sub { margin: 4px 0 20px; }
-  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--kmd-muted); margin: 20px 0 10px; }
-  .card { background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); padding: 14px 16px; }
-  .status .row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--kmd-stroke); font-size: 13.5px; }
-  .status .row:last-child { border-bottom: none; }
-  .list { display: flex; flex-direction: column; gap: 8px; }
-  .game { display: flex; justify-content: space-between; align-items: center; }
-  .name { font-weight: 600; }
-  .notes { font-size: 12.5px; margin-top: 2px; }
-  .install { margin-top:16px;display:grid;gap:10px; } .install h3 {margin:0;}
-  .install button,.install input,.install select {color:var(--kmd-text);background:var(--kmd-raised);border:1px solid var(--kmd-stroke);padding:6px 9px;border-radius:6px;}
-  .install button {justify-self:start;}
-  .config { margin-top: 16px; overflow-x: auto; }
-  summary { cursor: pointer; font-weight: 600; }
-  .config-path { margin: 8px 0 12px; overflow-wrap: anywhere; }
-  table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
-  td, th { padding: 8px; border-bottom: 1px solid var(--kmd-stroke); overflow-wrap: anywhere; }
-  .badge { font-size: 11px; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; background: var(--kmd-raised); color: var(--kmd-muted); }
+  .page { padding: 28px clamp(16px, 3vw, 44px) 48px; max-width: 1680px; margin: 0 auto; container-type: inline-size; }
+  .page-header, .toolbar, .dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+  .page-header { margin-bottom: 22px; }
+  h1 { font-size: clamp(24px, 3vw, 36px); line-height: 1.1; letter-spacing: -.035em; }
+  p, .total, footer { color: var(--kmd-muted); }
+  .page-header p { margin-top: 7px; }
+  .total { font-size: 13px; white-space: nowrap; }
+  .toolbar { justify-content: flex-start; flex-wrap: wrap; margin: 18px 0 14px; }
+  label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  input, select, .control { color: var(--kmd-text); background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); padding: 8px 10px; border-radius: 7px; max-width: 100%; }
+  .game-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; }
+  .game-grid li { min-width: 0; }
+  .tile { position: relative; height: 100%; width: 100%; display: grid; overflow: hidden; text-align: start; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--kmd-surface); color: var(--kmd-text); }
+  .tile-main { display: grid; grid-template-rows: auto 1fr; text-align: start; width: 100%; color: inherit; }
+  .tile:hover, .tile:focus-within { border-color: var(--kmd-accent); }
+  .tile.running { border-color: var(--kmd-live); }
+  .cover { display: grid; place-items: center; aspect-ratio: 460 / 215; position: relative; overflow: hidden; background: linear-gradient(128deg, var(--kmd-navigation), var(--kmd-raised)); }
+  .cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+  .cover img.logo { object-fit: contain; padding: 7px; background: var(--kmd-navigation); }
+  .initials { font-size: clamp(16px, 3vw, 34px); font-weight: 750; letter-spacing: -.025em; opacity: .55; }
+  .tile-body { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; padding: 10px; }
+  .tile-body strong { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+  .badges, .detail-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+  .detail-actions { margin-bottom: 9px; }
+  .pill { background: var(--kmd-raised); color: var(--kmd-text); border-radius: 99px; padding: 3px 7px; font-size: 10px; }
+  .installed-pill { background: #233b59; color: #c0dbff; }
+  .telemetry-pill { background: #333459; color: #d8d7ff; }
+  .custom-pill { background: #493320; color: #ffdcac; }
+  .live-pill, .live-state.connected { color: var(--kmd-live); }
+  .live-state span { height: 6px; width: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
+  .quick-actions { position: absolute; left: 0; right: 0; top: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 4px; opacity: 0; pointer-events: none; background: #0009; }
+  .tile:hover .quick-actions, .tile:focus-within .quick-actions { opacity: 1; pointer-events: auto; }
+  .quick-actions .control { padding: 5px 7px; font-size: 10px; }
+  .live { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--kmd-surface); padding: 15px 18px; }
+  .live-state { display: flex; align-items: center; gap: 7px; font-size: 11px; text-transform: capitalize; }
+  h2 { margin: 3px 0; }
+  .live dl { display: flex; gap: clamp(14px, 4vw, 38px); }
+  dt { color: var(--kmd-muted); font-size: 12px; }
+  dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+  .live dd { font-size: 22px; font-variant-numeric: tabular-nums; }
+  small { font-size: 11px; color: var(--kmd-muted); }
+  footer { margin-top: 18px; font-size: 12px; overflow-wrap: anywhere; }
+  dialog { color: var(--kmd-text); background: var(--kmd-surface); padding: 20px; border: 1px solid var(--kmd-stroke); border-radius: 12px; width: min(34rem, calc(100vw - 32px)); margin: auto; }
+  dialog::backdrop { background: #000a; }
+  .game-details { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; }
+  .setup { margin-top: 14px; border-top: 1px solid var(--kmd-stroke); padding-top: 14px; }
+  .setup p, form { margin-top: 8px; }
+  form { display: grid; justify-items: start; gap: 9px; }
+  .error { color: var(--kmd-warning); }
+  @container (max-width: 820px) { .game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @container (max-width: 635px) { .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (max-width: 440px) { .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 const WARNING_REVISION: u8 = 1;
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdateChannel {
     #[default]

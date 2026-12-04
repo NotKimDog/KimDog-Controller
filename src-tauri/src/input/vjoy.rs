@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use parking_lot::{Condvar, Mutex};
 use std::{
+    collections::VecDeque,
     os::windows::ffi::OsStrExt,
     path::PathBuf,
     sync::{Arc, Weak},
@@ -103,6 +104,7 @@ impl Interface {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Sample {
     pub pedals_enabled: bool,
     pub inputs: [Option<f64>; 3],
@@ -115,7 +117,39 @@ pub(super) struct Sample {
 #[derive(Default)]
 struct Pending {
     latest: Option<Sample>,
+    transitions: VecDeque<[bool; 128]>,
+    last_buttons: Option<[bool; 128]>,
     stopping: bool,
+}
+
+impl Pending {
+    fn submit(&mut self, sample: Sample) {
+        const MAX_TRANSITIONS: usize = 32;
+        if sample.buttons_enabled {
+            if self.last_buttons != Some(sample.buttons) {
+                if self.transitions.len() == MAX_TRANSITIONS {
+                    self.transitions.pop_front();
+                }
+                self.transitions.push_back(sample.buttons);
+                self.last_buttons = Some(sample.buttons);
+            }
+        } else {
+            self.transitions.clear();
+            self.last_buttons = None;
+        }
+        self.latest = Some(sample);
+    }
+
+    fn next(&mut self) -> Option<Sample> {
+        let mut sample = self.latest.take()?;
+        if let Some(buttons) = self.transitions.pop_front() {
+            if !self.transitions.is_empty() {
+                self.latest = Some(sample);
+            }
+            sample.buttons = buttons;
+        }
+        Some(sample)
+    }
 }
 
 pub(super) struct Worker {
@@ -141,21 +175,26 @@ impl Worker {
                     if pending.stopping {
                         break;
                     }
-                    pending.latest.take().unwrap()
+                    pending.next().unwrap()
                 };
+                let started = Instant::now();
                 let status = output.update(sample);
+                let slow_ms = super::slow_input_ms(started.elapsed());
                 let capacity = if output.owned {
                     Some(output.button_count)
                 } else {
                     previous_capacity
                 };
-                if status != previous_status || capacity != previous_capacity {
+                if status != previous_status || capacity != previous_capacity || slow_ms.is_some() {
                     previous_status = status;
                     previous_capacity = capacity;
                     if let Some(app) = app.upgrade() {
                         let mut input = app.input.write();
                         input.view.virtual_status = status.into();
                         input.view.virtual_button_capacity = capacity;
+                        if let Some(ms) = slow_ms {
+                            input.view.timing.vjoy_ms = Some(ms);
+                        }
                     }
                 }
             }
@@ -168,9 +207,8 @@ impl Worker {
 
     pub fn submit(&self, sample: Sample) {
         let (queue, wake) = &*self.mailbox;
-        // The driver can block. Replace any waiting sample with the newest input,
-        // and never hold the mailbox lock while making a driver call.
-        queue.lock().latest = Some(sample);
+        // Keep axes current and keep button transitions ordered while the driver is busy.
+        queue.lock().submit(sample);
         wake.notify_one();
     }
 
@@ -404,6 +442,49 @@ fn midpoint((min, max): (i32, i32)) -> i32 {
 mod tests {
     use super::Report;
     use std::mem::{offset_of, size_of};
+
+    fn sample(pressed: bool, axis: f64) -> super::Sample {
+        let mut buttons = [false; 128];
+        buttons[39] = pressed;
+        super::Sample {
+            pedals_enabled: true,
+            inputs: [Some(axis), None, None],
+            buttons_enabled: true,
+            buttons,
+            handbrake_axis: None,
+            handbrake_button: None,
+        }
+    }
+
+    #[test]
+    fn stalled_worker_keeps_button_edges_and_coalesces_axis_samples() {
+        let mut pending = super::Pending::default();
+        pending.submit(sample(false, 0.0));
+        pending.next().unwrap();
+        pending.submit(sample(true, 0.25));
+        pending.submit(sample(false, 0.5));
+        pending.submit(sample(false, 0.75));
+        let press = pending.next().unwrap();
+        let release = pending.next().unwrap();
+        assert!(press.buttons[39]);
+        assert!(!release.buttons[39]);
+        assert_eq!(press.inputs[0], Some(0.75));
+        assert_eq!(release.inputs[0], Some(0.75));
+        assert!(pending.next().is_none());
+    }
+
+    #[test]
+    fn disabling_button_output_discards_queued_presses() {
+        let mut pending = super::Pending::default();
+        pending.submit(sample(true, 0.25));
+        let mut disabled = sample(false, 0.75);
+        disabled.buttons_enabled = false;
+        pending.submit(disabled);
+        let report = pending.next().unwrap();
+        assert!(!report.buttons_enabled);
+        assert!(!report.buttons[39]);
+        assert!(pending.next().is_none());
+    }
 
     #[test]
     fn report_matches_vjoy_native_layout() {

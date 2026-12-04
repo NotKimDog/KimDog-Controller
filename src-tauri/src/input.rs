@@ -260,6 +260,20 @@ pub struct Axis {
     pub max: i32,
 }
 
+#[derive(Clone, Default, Serialize)]
+pub struct InputTiming {
+    pub direct_input_ms: Option<u32>,
+    pub direct_input_device: Option<String>,
+    pub vjoy_ms: Option<u32>,
+}
+
+#[cfg(windows)]
+fn slow_input_ms(elapsed: std::time::Duration) -> Option<u32> {
+    const THRESHOLD_MS: u128 = 50;
+    let ms = elapsed.as_millis();
+    (ms >= THRESHOLD_MS).then(|| u32::try_from(ms).unwrap_or(u32::MAX))
+}
+
 #[derive(Clone, Serialize)]
 pub struct View {
     pub settings: Settings,
@@ -267,6 +281,7 @@ pub struct View {
     pub last_press: Option<Press>,
     pub axes: Vec<Axis>,
     pub axis_sample_gap_ms: Option<u32>,
+    pub timing: InputTiming,
     pub virtual_status: String,
     pub virtual_button_capacity: Option<usize>,
     pub required_virtual_buttons: u8,
@@ -291,6 +306,7 @@ impl Store {
             last_press: None,
             axes: Vec::new(),
             axis_sample_gap_ms: None,
+            timing: InputTiming::default(),
             virtual_status: "vJoy output is off".into(),
             virtual_button_capacity: None,
             required_virtual_buttons: 0,
@@ -985,6 +1001,7 @@ mod windows_input {
                 }
                 device_data.resize(32 + stick.axes.len(), 0);
                 device_data.fill(0);
+                let read_started = Instant::now();
                 let read = unsafe {
                     let _ = stick.handle.Poll();
                     if stick.buffered {
@@ -1023,6 +1040,13 @@ mod windows_input {
                     unsafe {
                         let _ = stick.handle.Acquire();
                     }
+                }
+                if let Some(ms) = super::slow_input_ms(read_started.elapsed()) {
+                    let mut store = state.input.write();
+                    store.view.timing.direct_input_ms = Some(ms);
+                    store.view.timing.direct_input_device = Some(stick.info.name.clone());
+                }
+                if read.is_err() {
                     continue;
                 }
                 if (publish_axes || virtual_pedals.enabled || handbrake.enabled)

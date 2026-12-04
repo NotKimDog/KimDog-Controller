@@ -277,11 +277,7 @@ pub fn mode(
             if sample.connected {
                 return Mode::Telemetry;
             }
-            if sample
-                .active_game
-                .as_deref()
-                .is_some_and(crate::telemetry::supports_game)
-            {
+            if sample.expects_feed() {
                 return Mode::WaitingForTelemetry;
             }
         }
@@ -421,10 +417,43 @@ mod tests {
         );
     }
     #[test]
+    fn every_standby_and_startup_effect_renders_on_wheel_and_ambient() {
+        let mut settings = Settings::default();
+        for &effect in crate::rgb::EFFECTS {
+            settings.effect = effect.into();
+            for time in [0.0, 0.5, 1.25, 4.0] {
+                let wheel = render_wheel(&settings, time, None, None);
+                assert_eq!(wheel, render(&settings, time, None, None, 10), "{effect}");
+                for count in [1, 6, 32] {
+                    assert_eq!(render(&settings, time, None, None, count).len(), count);
+                }
+            }
+        }
+        settings.startup_sequence = "#FF0000@500;#0000FF@500".into();
+        for &startup in crate::rgb::STARTUP {
+            settings.startup = startup.into();
+            for progress in [0.0, 0.25, 0.75, 1.0] {
+                let elapsed = startup_duration(&settings) * progress;
+                let boot = Some(elapsed);
+                let wheel = render_wheel(&settings, elapsed, boot, None);
+                assert_eq!(
+                    wheel,
+                    render(&settings, elapsed, boot, None, 10),
+                    "{startup}"
+                );
+                for count in [1, 6, 32] {
+                    assert_eq!(render(&settings, elapsed, boot, None, count).len(), count);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn active_game_preempts_boot_and_idle_rpm_stays_out_of_standby() {
         let settings = Settings::default();
         let mut sample = TelemetryStatus::default_status();
-        sample.active_game = Some("Assetto Corsa".into());
+        sample.engine_ready = true;
+        sample.active_game = Some("F1® 25".into());
         assert_eq!(
             mode(&settings, Some(0.), Some(&sample)),
             Mode::WaitingForTelemetry

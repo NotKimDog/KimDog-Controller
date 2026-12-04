@@ -1,0 +1,334 @@
+{
+  "American Truck Simulator": {
+    "file": "steam-270880.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/270880/header.jpg",
+    "steamAppId": 270880
+  },
+  "Assetto Corsa": {
+    "file": "steam-244210.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/244210/header.jpg",
+    "steamAppId": 244210
+  },
+  "Assetto Corsa Competizione": {
+    "file": "steam-805550.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/805550/header.jpg",
+    "steamAppId": 805550
+  },
+  "Assetto Corsa Evo": {
+    "file": "steam-3058630.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/3058630/header.jpg",
+    "steamAppId": 3058630
+  },
+  "Assetto Corsa Rally": {
+    "file": "steam-3917090.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3917090/6954316f59850d5eb912464e30f5644a38131e7b/header.jpg",
+    "steamAppId": 3917090
+  },
+  "Assetto Corsa(CM)": {
+    "file": "steam-244210.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/244210/header.jpg"
+  },
+  "Automobilista": {
+    "file": "steam-431600.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/431600/header.jpg",
+    "steamAppId": 431600
+  },
+  "Automobilista 2": {
+    "file": "steam-1066890.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1066890/header.jpg",
+    "steamAppId": 1066890
+  },
+  "BeamNG.drive": {
+    "file": "steam-284160.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/284160/header.jpg",
+    "steamAppId": 284160
+  },
+  "Bus Bound": {
+    "file": "steam-2095420.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2095420/9803e0013dffba0e3e2577691ec09196046bce99/header.jpg",
+    "steamAppId": 2095420
+  },
+  "CarX Drift Racing Online": {
+    "file": "steam-635260.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/635260/header.jpg",
+    "steamAppId": 635260
+  },
+  "City Car Driving": {
+    "file": "steam-493490.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/493490/header.jpg",
+    "steamAppId": 493490
+  },
+  "City Transport Simulator": {
+    "file": "steam-2604480.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2604480/header.jpg",
+    "steamAppId": 2604480
+  },
+  "DRIFT CE": {
+    "file": "steam-520950.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/520950/header.jpg",
+    "steamAppId": 520950
+  },
+  "Dakar Desert Rally": {
+    "file": "steam-1839940.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1839940/header.jpg",
+    "steamAppId": 1839940
+  },
+  "DiRT 4": {
+    "file": "steam-421020.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/421020/header.jpg",
+    "steamAppId": 421020
+  },
+  "DiRT Rally 2.0": {
+    "file": "steam-690790.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/690790/header.jpg",
+    "steamAppId": 690790
+  },
+  "EA SPORTS™ WRC": {
+    "file": "steam-1849250.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1849250/header.jpg",
+    "steamAppId": 1849250
+  },
+  "Euro Truck Simulator 2": {
+    "file": "steam-227300.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/227300/header.jpg",
+    "steamAppId": 227300
+  },
+  "F1 2018": {
+    "file": "steam-737800.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/737800/header.jpg",
+    "steamAppId": 737800
+  },
+  "F1 2019": {
+    "file": "steam-928600.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/928600/header.jpg",
+    "steamAppId": 928600
+  },
+  "F1 2020": {
+    "file": "steam-1080110.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1080110/header.jpg",
+    "steamAppId": 1080110
+  },
+  "F1 2021": {
+    "file": "steam-1134570.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1134570/header.jpg",
+    "steamAppId": 1134570
+  },
+  "F1® 22": {
+    "file": "steam-1692250.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1692250/header.jpg",
+    "steamAppId": 1692250
+  },
+  "F1® 23": {
+    "file": "steam-2108330.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2108330/header.jpg",
+    "steamAppId": 2108330
+  },
+  "F1® 24": {
+    "file": "steam-2488620.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2488620/header.jpg",
+    "steamAppId": 2488620
+  },
+  "F1® 25": {
+    "file": "steam-3059520.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3059520/76dc8ac45f1bd6dec26e04434ca1c8814e7bb330/header.jpg",
+    "steamAppId": 3059520
+  },
+  "Farming Simulator 22": {
+    "file": "steam-1248130.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1248130/header.jpg",
+    "steamAppId": 1248130
+  },
+  "Farming Simulator 25": {
+    "file": "steam-2300320.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2300320/header.jpg",
+    "steamAppId": 2300320
+  },
+  "Fernbus Simulator": {
+    "file": "steam-427100.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/427100/header.jpg",
+    "steamAppId": 427100
+  },
+  "Formula Legends": {
+    "file": "steam-3194360.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3194360/28d6f3aa14926a8d40df0fe4c432cbe8343f77e2/header.jpg",
+    "steamAppId": 3194360
+  },
+  "Forza Horizon 4": {
+    "file": "steam-1293830.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1293830/header.jpg",
+    "steamAppId": 1293830
+  },
+  "Forza Horizon 5": {
+    "file": "steam-1551360.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1551360/header.jpg",
+    "steamAppId": 1551360
+  },
+  "Forza Horizon 6": {
+    "file": "steam-2483190.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2483190/dc8c726b556e7721c4307e6734a7a573adc1c0e0/header_alt_assets_6.jpg",
+    "steamAppId": 2483190
+  },
+  "Forza Motorsport": {
+    "file": "steam-2440510.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2440510/header.jpg",
+    "steamAppId": 2440510
+  },
+  "JDM: Japanese Drift Master": {
+    "file": "steam-1153410.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1153410/header.jpg",
+    "steamAppId": 1153410
+  },
+  "Kart Racing Pro": {
+    "file": "steam-415600.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/415600/header.jpg",
+    "steamAppId": 415600
+  },
+  "KartKraft": {
+    "file": "steam-406350.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/406350/header.jpg",
+    "steamAppId": 406350
+  },
+  "LFS": {
+    "file": "live-for-speed.jpg",
+    "source": "https://www.lfs.net/static/logos/LFS_Logo.jpg"
+  },
+  "Le Mans Ultimate": {
+    "file": "steam-2399420.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2399420/header.jpg",
+    "steamAppId": 2399420
+  },
+  "MotoGP™26": {
+    "file": "steam-3875050.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3875050/b53a48a0eb23496725d62cd610096ce95a8491f1/header.jpg",
+    "steamAppId": 3875050
+  },
+  "MudRunner": {
+    "file": "steam-675010.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/675010/header.jpg",
+    "steamAppId": 675010
+  },
+  "NASCAR 25": {
+    "file": "steam-3873970.jpg",
+    "source": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/3873970/5993fe7123701b2a7baa25b60d728dd7787de3bf/header.jpg",
+    "steamAppId": 3873970
+  },
+  "NASCAR Heat 4": {
+    "file": "steam-1127980.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1127980/header.jpg",
+    "steamAppId": 1127980
+  },
+  "NASCAR Heat 5": {
+    "file": "steam-1265860.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1265860/header.jpg",
+    "steamAppId": 1265860
+  },
+  "OMSI 2": {
+    "file": "steam-252530.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/252530/header.jpg",
+    "steamAppId": 252530
+  },
+  "Project CARS": {
+    "file": "steam-234630.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/234630/header.jpg",
+    "steamAppId": 234630
+  },
+  "Project CARS 2": {
+    "file": "steam-378860.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/378860/header.jpg",
+    "steamAppId": 378860
+  },
+  "Project CARS 3": {
+    "file": "steam-958400.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/958400/header.jpg",
+    "steamAppId": 958400
+  },
+  "Project Motor Racing": {
+    "file": "steam-2999700.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2999700/header.jpg",
+    "steamAppId": 2999700
+  },
+  "RDS - The Official Drift Videogame": {
+    "file": "steam-934930.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/934930/header.jpg",
+    "steamAppId": 934930
+  },
+  "RENNSPORT": {
+    "file": "steam-2077450.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2077450/header.jpg",
+    "steamAppId": 2077450
+  },
+  "RaceRoom Racing Experience": {
+    "file": "steam-211500.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/211500/header.jpg",
+    "steamAppId": 211500
+  },
+  "Richard Burns Rally": {
+    "file": "richard-burns-rally.png",
+    "source": "https://images.launchbox-app.com/cfd27327-6e5d-4465-a635-1ad0aae9f756.png"
+  },
+  "SnowRunner": {
+    "file": "steam-1465360.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1465360/header.jpg",
+    "steamAppId": 1465360
+  },
+  "Test Drive Unlimited Solar Crown": {
+    "file": "steam-1249970.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1249970/header.jpg",
+    "steamAppId": 1249970
+  },
+  "The Bus": {
+    "file": "steam-491540.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/491540/header.jpg",
+    "steamAppId": 491540
+  },
+  "The Crew Motorfest": {
+    "file": "steam-2698940.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2698940/header.jpg",
+    "steamAppId": 2698940
+  },
+  "Tokyo Xtreme Racer": {
+    "file": "steam-2634950.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/2634950/header.jpg",
+    "steamAppId": 2634950
+  },
+  "Tourist Bus Simulator": {
+    "file": "steam-953580.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/953580/header.jpg",
+    "steamAppId": 953580
+  },
+  "WRC 10 FIA World Rally Championship": {
+    "file": "steam-1462810.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1462810/header.jpg",
+    "steamAppId": 1462810
+  },
+  "WRC 8 FIA World Rally Championship": {
+    "file": "steam-1004750.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1004750/header.jpg",
+    "steamAppId": 1004750
+  },
+  "WRC 9 FIA World Rally Championship": {
+    "file": "steam-1267540.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1267540/header.jpg",
+    "steamAppId": 1267540
+  },
+  "WRC Generations - The FIA WRC Official Game": {
+    "file": "steam-1953520.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/1953520/header.jpg",
+    "steamAppId": 1953520
+  },
+  "Wreckfest": {
+    "file": "steam-228380.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/228380/header.jpg",
+    "steamAppId": 228380
+  },
+  "iRacing": {
+    "file": "steam-266410.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/266410/header.jpg",
+    "steamAppId": 266410
+  },
+  "rFactor 2": {
+    "file": "steam-365960.jpg",
+    "source": "https://cdn.cloudflare.steamstatic.com/steam/apps/365960/header.jpg",
+    "steamAppId": 365960
+  }
+}

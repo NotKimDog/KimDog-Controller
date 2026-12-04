@@ -20,6 +20,7 @@
   let playing = $state(true);
   let previewVersion = 0;
   let bootStart = $state<number | null>(null);
+  let ambientPreviewCount = $state<number | undefined>(6);
   let previewRpm = $state<number | null>(null);
   let previewStart = 0;
   let pending = false;
@@ -44,11 +45,11 @@
     if (!draft || pending || !playing) return;
     pending = true;
     const now = performance.now();
-    if (bootStart !== null && now - bootStart > 60000) bootStart = null;
     try {
       const version = previewVersion;
       const frame = await invoke<number[][]>("preview_rgb", {settings: $state.snapshot(draft), boot: bootStart !== null,
-        seconds: (now-(bootStart ?? previewStart))/1000, count: ambient ? 6 : 10, previewRpm});
+        seconds: (now-(bootStart ?? previewStart))/1000, ambient,
+        count: ambient ? Math.min(32, Math.max(1, Math.round(ambientPreviewCount ?? 6))) : 10, previewRpm});
       if (playing && version === previewVersion) pixels = frame;
     } catch (reason) { error = String(reason); }
     finally { pending = false; }
@@ -157,6 +158,10 @@
     </div>
     <div class="top">
       <span>On-screen preview</span>
+      {#if ambient}
+        <label>Preview lights <input type="number" min="1" max="32" step="1" bind:value={ambientPreviewCount}
+          oninput={() => previewVersion += 1} /></label>
+      {/if}
       <button onclick={() => {
         if (playing) { previewVersion += 1; playing = false; } else { resetPreview(); }
       }}>{playing ? "Pause preview" : "Resume preview"}</button>

@@ -192,7 +192,11 @@ pub fn import_wheel_presets(sources: &Sources, store: &mut crate::presets::Store
         let entries: Vec<_> = bindings
             .into_iter()
             .filter_map(|(key, game)| {
-                (!store.preferences.assignments.contains_key(game)).then_some(())?;
+                store
+                    .preferences
+                    .game_default(crate::presets::Category::SteeringWheel, game)
+                    .is_none()
+                    .then_some(())?;
                 Some((
                     game.to_owned(),
                     migrated.get(application[key].as_str()?)?.clone(),
@@ -201,7 +205,9 @@ pub fn import_wheel_presets(sources: &Sources, store: &mut crate::presets::Store
             .collect();
         if !entries.is_empty() {
             let _ = store.change(|prefs| {
-                prefs.assignments.extend(entries);
+                for (game, id) in entries {
+                    prefs.set_game_default(crate::presets::Category::SteeringWheel, game, id);
+                }
                 Ok(())
             });
         }

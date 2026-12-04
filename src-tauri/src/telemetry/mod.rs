@@ -1,3 +1,7 @@
+mod f1;
+mod games;
+#[cfg(test)]
+use games::decode_scs;
 pub mod install;
 
 use serde::{Deserialize, Serialize};
@@ -33,6 +37,7 @@ pub struct TelemetryStatus {
     pub truck_wipers: Option<bool>,
     pub note: String,
     pub supported_games: Vec<SupportedGame>,
+    pub setup: Option<SetupGuide>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +46,24 @@ pub struct SupportedGame {
     pub name: String,
     pub status: String,
     pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetupGuide {
+    pub game: String,
+    pub steps: Vec<String>,
+}
+
+fn udp_setup(game: &str, year: u16) -> SetupGuide {
+    SetupGuide {
+        game: game.into(),
+        steps: vec![
+            "In the game, open Settings > Telemetry Settings.".into(),
+            "Turn UDP Telemetry on and UDP Broadcast Mode off.".into(),
+            "Set UDP IP Address to 127.0.0.1 and UDP Port to 20777.".into(),
+            format!("Set UDP Format to {year}, then start a driving session."),
+        ],
+    }
 }
 
 #[derive(Clone, Default)]
@@ -59,16 +82,34 @@ struct Sample {
 }
 
 impl TelemetryStatus {
+    pub(crate) fn expects_feed(&self) -> bool {
+        self.engine_ready && self.active_game.as_deref().is_some_and(supports_game)
+    }
+
+    fn without_feed(game: Option<&String>) -> Self {
+        let mut status = Self::default_status();
+        if let Some(game) = game {
+            status.active_game = Some(game.clone());
+            status.feed_state = FeedState::Unavailable;
+            status.note = if status
+                .supported_games
+                .iter()
+                .any(|entry| entry.name == *game)
+            {
+                format!("Telemetry is unavailable on this platform for {game}")
+            } else {
+                format!("No telemetry integration for {game}")
+            };
+        }
+        status
+    }
+
     pub fn default_status() -> Self {
         Self {
-            engine_ready: cfg!(windows),
+            engine_ready: true,
             active_game: None,
             connected: false,
-            feed_state: if cfg!(windows) {
-                FeedState::Idle
-            } else {
-                FeedState::Unavailable
-            },
+            feed_state: FeedState::Idle,
             rpm: None,
             max_rpm: None,
             speed_kmh: None,
@@ -80,12 +121,13 @@ impl TelemetryStatus {
             truck_lights: None,
             truck_wipers: None,
             note: if cfg!(windows) {
-                "Waiting for a supported game"
+                "Waiting for a game"
             } else {
-                "Windows shared-memory telemetry is unavailable on this platform"
+                "Waiting for a game with UDP telemetry"
             }
             .into(),
             supported_games: supported_games(),
+            setup: None,
         }
     }
 }
@@ -108,6 +150,30 @@ pub fn supported_games() -> Vec<SupportedGame> {
             "ac",
             "Assetto Corsa",
             "Built-in shared memory during a driving session",
+            true,
+        ),
+        (
+            "ac-evo",
+            "Assetto Corsa Evo",
+            "Built-in shared memory during a driving session",
+            true,
+        ),
+        (
+            "acc",
+            "Assetto Corsa Competizione",
+            "Built-in shared memory during a driving session",
+            true,
+        ),
+        (
+            "ac-rally",
+            "Assetto Corsa Rally",
+            "Built-in shared memory during a rally stage",
+            true,
+        ),
+        (
+            "iracing",
+            "iRacing",
+            "Built-in iRacing SDK shared memory during a driving session",
             true,
         ),
         (
@@ -141,6 +207,16 @@ pub fn supported_games() -> Vec<SupportedGame> {
         .into(),
         notes: notes.into(),
     })
+    .chain(
+        games::F1
+            .iter()
+            .map(|&(name, f1::Format { year, .. })| SupportedGame {
+                id: format!("f1-{year}"),
+                name: name.into(),
+                status: "available".into(),
+                notes: format!("Enable UDP Telemetry to 127.0.0.1:20777 with UDP Format {year}."),
+            }),
+    )
     .collect()
 }
 
@@ -161,19 +237,24 @@ mod mapping {
         fn CloseHandle(handle: *mut c_void) -> i32;
     }
     pub fn read(name: &str, length: usize) -> Option<Vec<u8>> {
+        read_range(name, 0, length)
+    }
+
+    pub fn read_range(name: &str, offset: usize, length: usize) -> Option<Vec<u8>> {
+        let end = offset.checked_add(length)?;
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         unsafe {
             let handle = OpenFileMappingW(4, 0, wide.as_ptr());
             if handle.is_null() {
                 return None;
             }
-            let view = MapViewOfFile(handle, 4, 0, 0, length);
+            let view = MapViewOfFile(handle, 4, 0, 0, end);
             let result = if view.is_null() {
                 None
             } else {
                 // The game owns this memory. Reject observed changes during the copy.
                 let copy = || {
-                    (0..length)
+                    (offset..end)
                         .map(|i| view.add(i).read_volatile())
                         .collect::<Vec<_>>()
                 };
@@ -191,6 +272,9 @@ mod mapping {
 #[cfg(not(windows))]
 mod mapping {
     pub fn read(_: &str, _: usize) -> Option<Vec<u8>> {
+        None
+    }
+    pub fn read_range(_: &str, _: usize, _: usize) -> Option<Vec<u8>> {
         None
     }
 }
@@ -218,106 +302,9 @@ fn gear(value: i32) -> Option<i8> {
     (-32..=32).contains(&value).then_some(value as i8)
 }
 
-fn decode_scs(data: &[u8], game: i32) -> Option<Sample> {
-    if data.len() != 21600
-        || data[0] == 0
-        || data[4] != 0
-        || int(data, 40) != 12
-        || int(data, 52) != game
-    {
-        return None;
-    }
-    let sequence = u64::from_le_bytes(bytes(data, 8));
-    if sequence == 0 {
-        return None;
-    }
-    Some(Sample {
-        sequence,
-        rpm: rpm(float(data, 952)),
-        max_rpm: rpm(float(data, 740)).filter(|r| *r >= 500),
-        speed_kmh: speed(float(data, 948)),
-        gear: gear(int(data, 504)),
-        left: data[1580] != 0,
-        right: data[1581] != 0,
-        turns: Some((data[1578] != 0, data[1579] != 0)),
-        truck_lights: Some(if data[1583] != 0 {
-            2
-        } else if data[1582] != 0 {
-            1
-        } else {
-            0
-        }),
-        truck_wipers: Some(data[1577] != 0),
-        selectors: [
-            (int(data, 84) >= 1).then(|| data[1606] != 0),
-            (int(data, 84) >= 2).then(|| data[1607] != 0),
-        ],
-    })
-}
-
-fn read_game(name: &str) -> Option<Sample> {
-    match name {
-        "American Truck Simulator" | "Euro Truck Simulator 2" => {
-            let data = mapping::read(r"Local\SCSTelemetry", 21600)?;
-            decode_scs(
-                &data,
-                if name == "American Truck Simulator" {
-                    2
-                } else {
-                    1
-                },
-            )
-        }
-        "Assetto Corsa" => {
-            if int(&mapping::read(r"Local\acpmf_graphics", 8)?, 4) != 2 {
-                return None;
-            }
-            let data = mapping::read(r"Local\acpmf_physics", 32)?;
-            let max_rpm = mapping::read(r"Local\acpmf_static", 416)
-                .and_then(|data| rpm(int(&data, 412) as f32))
-                .filter(|r| *r >= 500);
-            Some(Sample {
-                sequence: int(&data, 0) as u64,
-                rpm: rpm(int(&data, 20) as f32),
-                max_rpm,
-                gear: int(&data, 16).checked_sub(1).and_then(gear),
-                speed_kmh: (0.0..=1500.0)
-                    .contains(&float(&data, 28))
-                    .then(|| float(&data, 28)),
-                ..Default::default()
-            })
-        }
-        "RaceRoom Racing Experience" => {
-            let data = mapping::read("$R3E", 1412)?;
-            if int(&data, 0) != 3
-                || int(&data, 4) != 5
-                || int(&data, 8) < 1408
-                || [20, 24, 28, 36, 1388]
-                    .into_iter()
-                    .any(|offset| int(&data, offset) != 0)
-            {
-                return None;
-            }
-            let time = f64::from_le_bytes(bytes(&data, 48));
-            if !time.is_finite() || time < 0.0 {
-                return None;
-            }
-            let convert = |raw| rpm(float(&data, raw) * (60.0 / std::f32::consts::TAU));
-            Some(Sample {
-                sequence: time.to_bits(),
-                rpm: convert(1396),
-                max_rpm: convert(1400).filter(|r| *r >= 500),
-                gear: gear(int(&data, 1408)),
-                ..Default::default()
-            })
-        }
-        _ => None,
-    }
-}
-
-pub fn start(app: &Arc<crate::state::AppState>) {
+pub fn start(app: &Arc<crate::state::AppState>, handle: tauri::AppHandle) {
     let weak = Arc::downgrade(app);
-    std::thread::spawn(move || monitor(weak));
+    std::thread::spawn(move || monitor(weak, handle));
     #[cfg(windows)]
     {
         let weak = Arc::downgrade(app);
@@ -326,15 +313,21 @@ pub fn start(app: &Arc<crate::state::AppState>) {
 }
 
 pub fn supports_game(name: &str) -> bool {
-    matches!(
-        name,
-        "American Truck Simulator"
-            | "Euro Truck Simulator 2"
-            | "Assetto Corsa"
-            | "RaceRoom Racing Experience"
-            | "Farming Simulator 22"
-            | "Farming Simulator 25"
-    )
+    f1::format(name).is_some()
+        || (cfg!(windows)
+            && matches!(
+                name,
+                "American Truck Simulator"
+                    | "Euro Truck Simulator 2"
+                    | "Assetto Corsa"
+                    | "Assetto Corsa Rally"
+                    | "Assetto Corsa Evo"
+                    | "Assetto Corsa Competizione"
+                    | "iRacing"
+                    | "RaceRoom Racing Experience"
+                    | "Farming Simulator 22"
+                    | "Farming Simulator 25"
+            ))
 }
 
 fn freshness(last: Option<Instant>, now: Instant) -> FeedState {
@@ -384,26 +377,71 @@ fn selected_game(state: &crate::state::AppState) -> Option<String> {
         .cloned()
 }
 
-fn monitor(app: Weak<crate::state::AppState>) {
+fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
     let mut previous = None;
     let mut sequence = None;
     let mut last = None;
+    let mut f1_receiver = None;
+    let mut changed_at = Instant::now();
+    let mut running_notified = std::collections::HashSet::new();
     while let Some(state) = app.upgrade() {
         if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
             return;
         }
         let games = state.presets.read().running_games.clone();
+        running_notified.retain(|name| games.contains(name));
         let source = games.iter().find(|name| supports_game(name));
         if source != previous.as_ref() {
             previous = source.cloned();
             sequence = None;
             last = None;
+            f1_receiver = None;
+            changed_at = Instant::now();
+            games::reset_iracing();
         }
-        match source {
-            Some(name) if cfg!(windows) && name.starts_with("Farming Simulator") => {}
-            Some(name) if cfg!(windows) => {
+        let f1_format = source.and_then(|name| f1::format(name));
+        match (source, f1_format) {
+            (Some(name), Some(format)) => {
                 let now = Instant::now();
-                if let Some(sample) = read_game(name) {
+                let receiver = f1_receiver.get_or_insert_with(f1::Receiver::new);
+                let waiting =
+                    "Enable F1 UDP Telemetry to 127.0.0.1:20777 in the game's telemetry settings.";
+                let mut status = match receiver.read(format, now) {
+                    Ok(sample) => {
+                        if let Some(sample) = sample {
+                            last = Some((now, sample));
+                        }
+                        feed_status(name, waiting, last.as_ref(), now)
+                    }
+                    Err(error) => {
+                        let mut status = feed_status(name, error, None, now);
+                        status.feed_state = FeedState::Unavailable;
+                        status
+                    }
+                };
+                if last.is_none() && changed_at.elapsed() >= Duration::from_secs(3) {
+                    let guide = udp_setup(name, format.year);
+                    if running_notified.insert(name.clone()) {
+                        request_setup_notification(&handle, &guide);
+                    }
+                    status.setup = Some(guide);
+                }
+                *state.telemetry.write() = status;
+            }
+            (Some(name), None) if cfg!(windows) && games::is_farming(name) => {}
+            (Some(name), None) if cfg!(windows) => {
+                let now = Instant::now();
+                let ambiguous = games::uses_shared_assetto_tags(name)
+                    && games
+                        .iter()
+                        .filter(|game| games::uses_shared_assetto_tags(game))
+                        .take(2)
+                        .count()
+                        > 1;
+                if ambiguous {
+                    last = None;
+                    sequence = None;
+                } else if let Some(sample) = games::read_shared_memory(name) {
                     if sequence
                         .replace(sample.sequence)
                         .is_some_and(|old| old != sample.sequence)
@@ -413,25 +451,40 @@ fn monitor(app: Weak<crate::state::AppState>) {
                 }
                 *state.telemetry.write() = feed_status(
                     name,
-                    "Waiting for a live driving session and telemetry feed",
+                    if ambiguous {
+                        "Close the other Assetto Corsa game using the same shared memory."
+                    } else {
+                        "Waiting for a live driving session and telemetry feed"
+                    },
                     last.as_ref(),
                     now,
                 );
             }
             _ => {
-                let mut status = TelemetryStatus::default_status();
-                status.active_game = games.first().cloned();
-                *state.telemetry.write() = status;
+                *state.telemetry.write() = TelemetryStatus::without_feed(games.first());
             }
         }
-        let interval = if source.is_some() && cfg!(windows) {
-            16
-        } else {
-            100
-        };
+        let interval = if source.is_some() { 16 } else { 100 };
         drop(state);
         std::thread::sleep(Duration::from_millis(interval));
     }
+}
+
+fn request_setup_notification(handle: &tauri::AppHandle, guide: &SetupGuide) {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        let notification = handle
+            .notification()
+            .builder()
+            .title(format!("{} telemetry setup", guide.game))
+            .body(guide.steps.join("\n"));
+        if let Err(error) = notification.show() {
+            tracing::warn!("Could not show telemetry setup notification: {error}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (handle, guide);
 }
 
 fn update(status: &mut TelemetryStatus, sample: &Sample) {
@@ -450,6 +503,73 @@ fn update(status: &mut TelemetryStatus, sample: &Sample) {
 }
 
 #[cfg(windows)]
+#[derive(Default)]
+struct FarmingFrames {
+    buffer: Vec<u8>,
+    previous_physics: Option<f64>,
+}
+
+#[cfg(windows)]
+impl FarmingFrames {
+    fn mark_disconnected(last: &mut Option<(Instant, Sample)>, now: Instant) {
+        if let Some((received, _)) = last {
+            if let Some(weak_since) = now.checked_sub(Duration::from_millis(350)) {
+                *received = (*received).min(weak_since);
+            }
+        }
+    }
+
+    fn push(&mut self, chunk: &[u8], last: &mut Option<(Instant, Sample)>) -> bool {
+        self.buffer.extend_from_slice(chunk);
+        if self.buffer.len() > 1_048_576 {
+            return false;
+        }
+        let mut frames =
+            serde_json::Deserializer::from_slice(&self.buffer).into_iter::<serde_json::Value>();
+        let mut malformed = false;
+        while let Some(frame) = frames.next() {
+            let data = match frame {
+                Ok(data) => data,
+                Err(error) => {
+                    malformed = !error.is_eof();
+                    break;
+                }
+            };
+            if !data["isInVehicle"].is_boolean() && !data["currentPhysicsTime"].is_number() {
+                continue;
+            }
+            let physics = data["currentPhysicsTime"].as_f64();
+            if physics.is_some() && physics == self.previous_physics {
+                continue;
+            }
+            self.previous_physics = physics;
+            let mut sample = Sample::default();
+            if data["isInVehicle"].as_bool() == Some(true) {
+                sample.left = data["leftTurnIndicator"].as_bool() == Some(true);
+                sample.right = data["rightTurnIndicator"].as_bool() == Some(true);
+                if data["isMotorStarted"].as_bool() != Some(false) {
+                    sample.rpm = data["Rpm"].as_f64().and_then(|value| rpm(value as f32));
+                    sample.max_rpm = data["maxRpm"]
+                        .as_f64()
+                        .and_then(|value| rpm(value as f32))
+                        .filter(|r| *r >= 500);
+                    sample.gear = data["gear"]
+                        .as_i64()
+                        .and_then(|value| i32::try_from(value).ok())
+                        .and_then(gear);
+                }
+            }
+            *last = Some((Instant::now(), sample));
+        }
+        if malformed {
+            return false;
+        }
+        self.buffer.drain(..frames.byte_offset());
+        true
+    }
+}
+
+#[cfg(windows)]
 async fn farming(app: Weak<crate::state::AppState>) {
     use tokio::{
         io::AsyncReadExt,
@@ -460,7 +580,7 @@ async fn farming(app: Weak<crate::state::AppState>) {
         if state.rgb_stop.load(std::sync::atomic::Ordering::Acquire) {
             return None;
         }
-        selected_game(state).filter(|name| name.starts_with("Farming Simulator"))
+        selected_game(state).filter(|name| games::is_farming(name))
     };
     let mut previous_game = None;
     let mut last = None;
@@ -515,9 +635,8 @@ async fn farming(app: Weak<crate::state::AppState>) {
                 sleep(Duration::from_millis(200)).await;
                 continue;
             }
-            let mut buffer = Vec::new();
+            let mut frames = FarmingFrames::default();
             let mut chunk = [0; 4096];
-            let mut previous_physics = None;
             while let Some(state) = app.upgrade() {
                 if active(&state).as_ref() != Some(&name) {
                     break;
@@ -525,54 +644,9 @@ async fn farming(app: Weak<crate::state::AppState>) {
                 drop(state);
                 match timeout(Duration::from_millis(200), pipe.read(&mut chunk)).await {
                     Ok(Ok(n)) if n > 0 => {
-                        buffer.extend_from_slice(&chunk[..n]);
-                        if buffer.len() > 1_048_576 {
+                        if !frames.push(&chunk[..n], &mut last) {
                             break;
                         }
-                        let mut frames = serde_json::Deserializer::from_slice(&buffer)
-                            .into_iter::<serde_json::Value>();
-                        let mut malformed = false;
-                        while let Some(frame) = frames.next() {
-                            let data = match frame {
-                                Ok(data) => data,
-                                Err(error) => {
-                                    malformed = !error.is_eof();
-                                    break;
-                                }
-                            };
-                            if !data["isInVehicle"].is_boolean()
-                                && !data["currentPhysicsTime"].is_number()
-                            {
-                                continue;
-                            }
-                            let physics = data["currentPhysicsTime"].as_f64();
-                            if physics.is_some() && physics == previous_physics {
-                                continue;
-                            }
-                            previous_physics = physics;
-                            let mut sample = Sample::default();
-                            if data["isInVehicle"].as_bool() == Some(true) {
-                                sample.left = data["leftTurnIndicator"].as_bool() == Some(true);
-                                sample.right = data["rightTurnIndicator"].as_bool() == Some(true);
-                                if data["isMotorStarted"].as_bool() != Some(false) {
-                                    sample.rpm =
-                                        data["Rpm"].as_f64().and_then(|value| rpm(value as f32));
-                                    sample.max_rpm = data["maxRpm"]
-                                        .as_f64()
-                                        .and_then(|value| rpm(value as f32))
-                                        .filter(|r| *r >= 500);
-                                    sample.gear = data["gear"]
-                                        .as_i64()
-                                        .and_then(|value| i32::try_from(value).ok())
-                                        .and_then(gear);
-                                }
-                            }
-                            last = Some((Instant::now(), sample));
-                        }
-                        if malformed {
-                            break;
-                        }
-                        buffer.drain(..frames.byte_offset());
                     }
                     Ok(_) => break,
                     Err(_) => {}
@@ -580,6 +654,10 @@ async fn farming(app: Weak<crate::state::AppState>) {
                 if let Some(state) = app.upgrade() {
                     publish(&state, &name, last.as_ref());
                 }
+            }
+            FarmingFrames::mark_disconnected(&mut last, Instant::now());
+            if let Some(state) = app.upgrade() {
+                publish(&state, &name, last.as_ref());
             }
         } else if let Some(state) = app.upgrade() {
             if active(&state).as_deref() == Some(&name) {
@@ -601,6 +679,66 @@ async fn farming(app: Weak<crate::state::AppState>) {
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(windows)]
+    #[test]
+    fn farming_feed_clears_on_disconnect_and_accepts_the_first_frame_after_reconnect() {
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::windows::named_pipe::{ClientOptions, ServerOptions},
+            time::timeout,
+        };
+
+        tauri::async_runtime::block_on(async {
+            timeout(Duration::from_secs(5), async {
+                let pipe_name = format!(r"\\.\pipe\KimDog-Farming-Test-{}", uuid::Uuid::new_v4());
+                let name = "Farming Simulator 25";
+                let mut last = None;
+                for rpm in [1250, 2000] {
+                    let mut pipe = ServerOptions::new().create(&pipe_name).unwrap();
+                    let mut client = ClientOptions::new().open(&pipe_name).unwrap();
+                    pipe.connect().await.unwrap();
+
+                    let mut frames = FarmingFrames::default();
+                    let frame =
+                        format!(r#"{{"currentPhysicsTime":10,"isInVehicle":true,"Rpm":{rpm}}}"#);
+                    let (first, second) = frame.as_bytes().split_at(20);
+                    let mut partial = [0; 20];
+                    client.write_all(first).await.unwrap();
+                    pipe.read_exact(&mut partial).await.unwrap();
+                    assert!(frames.push(&partial, &mut last));
+                    assert!(last
+                        .as_ref()
+                        .is_none_or(|(_, sample)| sample.rpm != Some(rpm)));
+
+                    let mut tail = vec![0; second.len()];
+                    client.write_all(second).await.unwrap();
+                    pipe.read_exact(&mut tail).await.unwrap();
+                    assert!(frames.push(&tail, &mut last));
+                    let live = feed_status(name, "", last.as_ref(), Instant::now());
+                    assert_eq!(live.feed_state, FeedState::Connected);
+                    assert_eq!(live.rpm, Some(rpm));
+
+                    drop(client);
+                    match pipe.read(&mut partial).await {
+                        Ok(0) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {}
+                        other => panic!("Expected a disconnected pipe, got {other:?}"),
+                    }
+                    let now = Instant::now();
+                    FarmingFrames::mark_disconnected(&mut last, now);
+                    let interrupted = feed_status(name, "", last.as_ref(), now);
+                    assert_eq!(interrupted.feed_state, FeedState::Weak);
+                    assert_eq!(interrupted.rpm, None);
+                    let lost = feed_status(name, "", last.as_ref(), now + Duration::from_secs(2));
+                    assert_eq!(lost.feed_state, FeedState::Lost);
+                }
+            })
+            .await
+            .expect("Farming Simulator pipe test timed out");
+        });
+    }
+
     use super::*;
     #[test]
     fn stale_feed_clears_values_before_becoming_lost() {
