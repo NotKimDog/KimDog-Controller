@@ -95,6 +95,12 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("hardware".into()),
         },
         NavItem {
+            id: "steering-wheel".into(),
+            label: "Steering Wheel".into(),
+            icon: "wheel".into(),
+            section: Some("hardware".into()),
+        },
+        NavItem {
             id: "pedals".into(),
             label: "Pedals".into(),
             icon: "pedals".into(),
@@ -114,8 +120,14 @@ pub fn get_navigation() -> Vec<NavItem> {
         },
         NavItem {
             id: "mapping".into(),
-            label: "Button mapping".into(),
+            label: "Button map".into(),
             icon: "edit".into(),
+            section: Some("configuration".into()),
+        },
+        NavItem {
+            id: "share".into(),
+            label: "Share setup".into(),
+            icon: "library".into(),
             section: Some("configuration".into()),
         },
         NavItem {
@@ -155,9 +167,9 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("integrations".into()),
         },
         NavItem {
-            id: "community".into(),
-            label: "Community".into(),
-            icon: "people".into(),
+            id: "telemetry-guide".into(),
+            label: "Telemetry Guide".into(),
+            icon: "games".into(),
             section: Some("integrations".into()),
         },
         NavItem {
@@ -177,18 +189,121 @@ pub fn get_navigation() -> Vec<NavItem> {
 
 #[tauri::command]
 pub fn list_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
-    state.devices.read().clone()
+    with_rim(&state, state.devices.read().clone())
+}
+
+/// Adds the steering wheel, which has no USB port of its own.
+pub(crate) fn with_rim(state: &AppState, mut devices: Vec<DeviceSummary>) -> Vec<DeviceSummary> {
+    let base = devices.iter().any(|device| {
+        device.kind == devices::DeviceKind::Wheelbase
+            && device.connected
+            && device.manufacturer == "MOZA"
+    });
+    if let Some(rim) = state.wheel_rim.read().as_ref().filter(|_| base) {
+        devices.push(DeviceSummary {
+            id: "wheel:rim".into(),
+            name: format!("MOZA {rim} Wheel"),
+            kind: devices::DeviceKind::Wheel,
+            connected: true,
+            manufacturer: "MOZA".into(),
+            model: rim.clone(),
+            firmware: None,
+            port: None,
+        });
+    }
+    if base {
+        for (index, identity) in state.base_accessories.read().iter().enumerate() {
+            let (name, kind) = match identity.as_str() {
+                "HB" => ("MOZA HBP Handbrake".into(), devices::DeviceKind::Handbrake),
+                "H Shifter" => ("MOZA HGP Shifter".into(), devices::DeviceKind::Shifter),
+                "S Shifter" => ("MOZA SGP Shifter".into(), devices::DeviceKind::Shifter),
+                other => (format!("MOZA {other}"), devices::DeviceKind::Other),
+            };
+            devices.push(DeviceSummary {
+                id: format!("base:{index}"),
+                name,
+                kind,
+                connected: true,
+                manufacturer: "MOZA".into(),
+                model: identity.clone(),
+                firmware: None,
+                port: None,
+            });
+        }
+    }
+    devices.extend(state.input.read().racing.iter().cloned());
+    let firmware = state.firmware.read();
+    for device in &mut devices {
+        device.firmware =
+            devices::firmware::code_key(device).and_then(|key| firmware.get(key).cloned());
+    }
+    drop(firmware);
+    devices
 }
 
 #[tauri::command]
-pub fn scan_devices(state: State<'_, Arc<AppState>>) -> Result<Vec<DeviceSummary>, String> {
+pub fn get_device_details(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Option<devices::details::Details> {
+    let found = with_rim(&state, state.devices.read().clone());
+    devices::details::details(&state, &found, &id)
+}
+
+#[derive(serde::Serialize)]
+pub struct BaseStatus {
+    mcu: Option<f32>,
+    mosfet: Option<f32>,
+    motor: Option<f32>,
+    error: Option<u16>,
+}
+
+/// The base's latest temperatures, or nothing while it is not being heard.
+#[tauri::command]
+pub fn get_base_health(state: State<'_, Arc<AppState>>) -> Option<BaseStatus> {
+    let health = state.base_health.read();
+    health.at.filter(|at| at.elapsed().as_secs() < 5)?;
+    let [mcu, mosfet, motor] = health.temperatures;
+    Some(BaseStatus {
+        mcu,
+        mosfet,
+        motor,
+        error: health.error,
+    })
+}
+
+#[tauri::command]
+pub fn get_device_inputs(
+    state: State<'_, Arc<AppState>>,
+    controller: String,
+) -> Option<devices::details::Inputs> {
+    devices::details::inputs(&state, &controller)
+}
+
+/// While Pit House runs it holds MOZA's serial ports, so KimDog cannot use them.
+#[tauri::command]
+pub async fn pit_house_open() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::wheelbase_apply::pit_house_running(&mut sysinfo::System::new())
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn scan_devices(state: State<'_, Arc<AppState>>) -> Result<Vec<DeviceSummary>, String> {
     if state.info.safe_mode {
         return Err("Device scanning is disabled in Safe Mode.".into());
     }
     state.onboarding.read().require_warning()?;
-    let devices = devices::scan_devices();
-    *state.devices.write() = devices.clone();
-    Ok(devices)
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let devices = devices::scan_devices();
+        *state.devices.write() = devices.clone();
+        with_rim(&state, devices)
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -257,6 +372,39 @@ pub fn set_wheel_colour_preview(
     Ok(())
 }
 
+/// Button colours stored on the attached wheel, or null if it has none to set.
+#[tauri::command]
+pub async fn get_wheel_buttons(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Option<crate::rgb::buttons::Buttons>, String> {
+    if state.info.safe_mode {
+        return Err("Hardware is disabled in Safe Mode.".into());
+    }
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || crate::rgb::buttons::load(&state))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_wheel_buttons(
+    state: State<'_, Arc<AppState>>,
+    colours: Vec<String>,
+    brightness: u8,
+) -> Result<crate::rgb::buttons::Buttons, String> {
+    if state.info.safe_mode {
+        return Err("Hardware is disabled in Safe Mode.".into());
+    }
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::rgb::buttons::save(&state, &colours, brightness)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub fn preview_solid_colour(r: u8, g: u8, b: u8) -> Vec<u8> {
     devices::solid_colour_frame(r, g, b)
@@ -270,6 +418,7 @@ pub fn get_running_games(state: State<'_, Arc<AppState>>) -> Vec<String> {
 #[derive(serde::Serialize)]
 pub struct LiveGameTelemetry {
     schema_version: u32,
+    has_more_telemetry: bool,
     metadata: std::collections::BTreeMap<String, String>,
     source_sequence: Option<String>,
     native_channels: Vec<crate::telemetry::NativeChannel>,
@@ -295,13 +444,25 @@ pub struct LiveGameTelemetry {
 pub fn get_live_game_telemetry(
     state: State<'_, Arc<AppState>>,
     include_native: Option<bool>,
+    include_details: Option<bool>,
 ) -> LiveGameTelemetry {
     let live = state.telemetry.read();
+    let include_details = include_details == Some(true);
     LiveGameTelemetry {
         schema_version: 1,
-        metadata: live.metadata.clone(),
+        has_more_telemetry: !live.native_channels.is_empty()
+            || !live.metadata.is_empty()
+            || live
+                .extra
+                .keys()
+                .any(|key| !is_summary_telemetry_channel(key)),
+        metadata: if include_details {
+            live.metadata.clone()
+        } else {
+            Default::default()
+        },
         source_sequence: live.source_sequence.map(|value| value.to_string()),
-        native_channels: if include_native == Some(true) {
+        native_channels: if include_native == Some(true) || include_details {
             live.native_channels.clone()
         } else {
             Vec::new()
@@ -315,7 +476,15 @@ pub fn get_live_game_telemetry(
         gear: live.gear,
         max_rpm: live.max_rpm,
         inputs: live.inputs,
-        extra: live.extra.clone(),
+        extra: if include_details {
+            live.extra.clone()
+        } else {
+            live.extra
+                .iter()
+                .filter(|(key, _)| is_summary_telemetry_channel(key))
+                .map(|(key, value)| (key.clone(), *value))
+                .collect()
+        },
         left: live.left,
         right: live.right,
         turns: live.turns,
@@ -323,6 +492,30 @@ pub fn get_live_game_telemetry(
         truck_lights: live.truck_lights,
         truck_wipers: live.truck_wipers,
     }
+}
+
+fn is_summary_telemetry_channel(key: &str) -> bool {
+    let label = key.split(" (").next().unwrap_or(key);
+    matches!(
+        label,
+        "Stage time"
+            | "Session time"
+            | "Last stage time"
+            | "First sector time"
+            | "Second sector time"
+            | "Sector index"
+            | "Stage distance"
+            | "Stage length"
+            | "Current lap time"
+            | "Last lap time"
+            | "Best lap time"
+            | "Last sector time"
+            | "Session time remaining"
+            | "Laps completed"
+            | "Race position"
+            | "Route time"
+            | "Route distance"
+    )
 }
 
 #[tauri::command]
@@ -380,6 +573,8 @@ pub struct PedalView {
     status: String,
     axis_sample_gap_ms: Option<u32>,
     timing: crate::input::InputTiming,
+    trace: [Option<crate::input::PedalSample>; 3],
+    alerts: Vec<crate::input::health::Alert>,
 }
 
 #[tauri::command]
@@ -391,7 +586,14 @@ pub fn get_pedals(state: State<'_, Arc<AppState>>) -> PedalView {
         status: input.view.virtual_status.clone(),
         axis_sample_gap_ms: input.view.axis_sample_gap_ms,
         timing: input.view.timing.clone(),
+        trace: input.view.pedal_trace,
+        alerts: input.view.alerts.clone(),
     }
+}
+
+#[tauri::command]
+pub fn get_input_alerts(state: State<'_, Arc<AppState>>) -> Vec<crate::input::health::Alert> {
+    state.input.read().view.alerts.clone()
 }
 
 #[derive(serde::Serialize)]
@@ -593,9 +795,10 @@ pub fn get_rgb(state: State<'_, Arc<AppState>>, ambient: bool) -> RgbView {
         effects: crate::rgb::EFFECTS,
         startup: crate::rgb::STARTUP,
         status: channel.status.clone(),
-        wheel_connected: state
-            .wheel_serial_open
-            .load(std::sync::atomic::Ordering::Acquire),
+        wheel_connected: channel.settings.enabled
+            && state
+                .wheel_serial_open
+                .load(std::sync::atomic::Ordering::Acquire),
         wheel_preview_active: state
             .wheel_colour_preview
             .read()
@@ -624,6 +827,7 @@ pub fn save_rgb(
     Ok(())
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn preview_rgb(
     settings: crate::rgb::Settings,
     seconds: f64,
@@ -631,15 +835,58 @@ pub fn preview_rgb(
     count: usize,
     ambient: bool,
     preview_rpm: Option<u32>,
+    preview_signal: Option<String>,
+    preview_effect: Option<String>,
 ) -> Vec<[u8; 3]> {
-    let telemetry = preview_rpm.map(|rpm| {
+    let elapsed = seconds.clamp(0.0, 86400.0);
+    let mut settings = settings;
+    let mut telemetry = preview_rpm.map(|rpm| {
         let mut sample = crate::telemetry::TelemetryStatus::default_status();
         sample.connected = true;
         sample.rpm = Some(rpm.min(50_000));
         sample.max_rpm = Some(settings.max_rpm);
         sample
     });
-    let elapsed = seconds.clamp(0.0, 86400.0);
+    // Indicator lamps blinking once a second, without a game.
+    if let Some(side) = preview_signal {
+        let sample =
+            telemetry.get_or_insert_with(crate::telemetry::TelemetryStatus::default_status);
+        sample.connected = true;
+        let lit = elapsed.rem_euclid(1.0) < 0.5;
+        let (left, right) = (side != "right", side != "left");
+        sample.turns = Some((left, right));
+        sample.left = left && lit;
+        sample.right = right && lit;
+        settings.telemetry = true;
+        settings.indicators = true;
+    }
+    // One telemetry effect on its own, as if the thing were happening.
+    if let Some(rule) = preview_effect.and_then(|effect| {
+        settings
+            .telemetry_effects
+            .iter()
+            .find(|rule| rule.effect == effect)
+            .cloned()
+    }) {
+        let sweep = (elapsed % 3.0) / 3.0;
+        let mut sample = crate::telemetry::TelemetryStatus::default_status();
+        sample.connected = true;
+        sample.gear = Some(1);
+        sample.max_rpm = Some(settings.max_rpm);
+        sample.rpm = Some(settings.idle_rpm + (f64::from(settings.max_rpm) * sweep) as u32);
+        sample.left = true;
+        sample.right = true;
+        let brightness = f64::from(settings.brightness) / 100.0;
+        return crate::rgb::alerts::bar(
+            &rule,
+            &sample,
+            settings.idle_rpm,
+            settings.max_rpm,
+            elapsed,
+            brightness,
+            count.clamp(1, 32),
+        );
+    }
     let boot_time = boot.then_some(elapsed);
     if ambient {
         crate::rgb::effects::render(&settings, elapsed, boot_time, telemetry.as_ref(), count)
@@ -649,22 +896,154 @@ pub fn preview_rgb(
 }
 
 #[tauri::command]
+pub fn preview_buttons(
+    settings: crate::rgb::Settings,
+    seconds: f64,
+    colours: Vec<String>,
+) -> Vec<[u8; 3]> {
+    let stored = crate::rgb::buttons::pixels(&colours);
+    let elapsed = seconds.clamp(0.0, 86400.0);
+    // The RPM fill has nothing to show without revs.
+    let mut sample = crate::rgb::effects::rev_sweep(&settings, elapsed);
+    sample.connected = settings.button_effect == "RPM fill";
+    let mut settings = settings;
+    settings.telemetry = true;
+    settings.button_redline = false;
+    settings.telemetry_effects.clear();
+    crate::rgb::effects::render_buttons(&settings, &stored, elapsed, Some(&sample))
+        .unwrap_or(stored)
+}
+
+/// Plays the RPM fill on the wheel's buttons for a few seconds with made-up revs.
+#[tauri::command]
+pub fn test_button_rpm(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    if !state.rgb.read().wheel.settings.enabled {
+        return Err("Turn on “Send to wheel” and save first.".into());
+    }
+    *state.button_test.write() = Some(std::time::Instant::now());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_device_art(name: String) -> Result<Option<crate::pithouse::Art>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::pithouse::art(&name))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_device_pictures(
+    names: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::pithouse::pictures(&names))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn get_wheel_settings(
+    state: State<'_, Arc<AppState>>,
+) -> Result<crate::rgb::wheel_settings::Wheel, String> {
+    if state.info.safe_mode {
+        return Err("Hardware is disabled in Safe Mode.".into());
+    }
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || crate::rgb::wheel_settings::load(&state))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_wheel_setting(
+    state: State<'_, Arc<AppState>>,
+    key: String,
+    value: u32,
+) -> Result<(), String> {
+    if state.info.safe_mode {
+        return Err("Hardware is disabled in Safe Mode.".into());
+    }
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::rgb::wheel_settings::save(&state, &key, value)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[derive(serde::Serialize)]
+pub struct EffectInfo {
+    rule: crate::rgb::alerts::Rule,
+    games: &'static str,
+    /// What the running game reports for this effect, if it reports it.
+    live: Option<bool>,
+}
+
+#[derive(serde::Serialize)]
+pub struct RgbOptions {
+    indicators: &'static [&'static str],
+    limiters: &'static [&'static str],
+    buttons: &'static [&'static str],
+    random_effects: &'static [&'static str],
+    random_buttons: &'static [&'static str],
+    patterns: &'static [&'static str],
+    targets: &'static [&'static str],
+    effects: Vec<EffectInfo>,
+}
+
+#[tauri::command]
+pub fn get_rgb_options(state: State<'_, Arc<AppState>>) -> RgbOptions {
+    let telemetry = state.telemetry.read().clone();
+    RgbOptions {
+        indicators: &crate::rgb::indicators::NAMES,
+        limiters: &crate::rgb::effects::LIMITER_STYLES,
+        buttons: &crate::rgb::effects::BUTTON_EFFECTS,
+        random_effects: &crate::rgb::effects::RANDOM_EFFECTS,
+        random_buttons: &crate::rgb::effects::RANDOM_BUTTONS,
+        patterns: &crate::rgb::alerts::PATTERNS,
+        targets: &crate::rgb::alerts::TARGETS,
+        effects: crate::rgb::alerts::EFFECTS
+            .iter()
+            .map(|&(name, games)| {
+                let rule = crate::rgb::alerts::Rule::named(name);
+                let live = telemetry
+                    .connected
+                    .then(|| crate::rgb::alerts::signal(&rule, &telemetry))
+                    .flatten();
+                EffectInfo { rule, games, live }
+            })
+            .collect(),
+    }
+}
+
+#[tauri::command]
 pub fn get_game_config(
     state: State<'_, Arc<AppState>>,
 ) -> Result<crate::game_config::GameConfigView, String> {
-    crate::game_config::read(&state.documents)
+    let mut config = crate::game_config::read(&state.documents)?;
+    // Listed once, as Assetto Corsa.
+    config
+        .games
+        .retain(|game| game.name.trim() != crate::game_config::CONTENT_MANAGER_NAME);
+    Ok(config)
 }
 
 #[derive(serde::Serialize)]
 pub struct ProfileView {
     id: String,
     name: String,
+    author: Option<String>,
+    /// Made by this user rather than shipped by MOZA.
+    own: bool,
     description: String,
     rpm_enabled: bool,
     flags_enabled: bool,
     brightness: u8,
     colour: String,
     games: Vec<String>,
+    /// Pit House's tags, which name the games a preset was tuned for.
+    tags: Vec<String>,
     category: crate::presets::Category,
     automatic_import: bool,
     ambient: Option<crate::lighting::AmbientSettings>,
@@ -680,6 +1059,44 @@ struct MozaSummary {
     devices: Vec<String>,
 }
 
+fn is_own(profile: &LightingProfile) -> bool {
+    !matches!(profile.id.as_str(), "default" | "race" | "night" | "off")
+        && (!profile.automatic_import
+            || profile
+                .moza
+                .as_ref()
+                .is_some_and(|preset| preset.unofficial()))
+}
+
+/// A name someone typed, or nothing.
+fn author_name(author: Option<String>) -> Option<String> {
+    let author: String = author?.trim().chars().take(64).collect();
+    (!author.is_empty()).then_some(author)
+}
+
+#[tauri::command]
+pub fn rename_preset(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    name: String,
+    author: Option<String>,
+) -> Result<(), String> {
+    let name: String = name.trim().chars().take(128).collect();
+    if name.is_empty() {
+        return Err("Give the preset a name.".into());
+    }
+    state.presets.write().change(|preferences| {
+        let profile = preferences
+            .custom_profiles
+            .iter_mut()
+            .find(|profile| profile.id == id)
+            .ok_or("Only saved presets can be renamed.")?;
+        profile.name = name;
+        profile.author = author_name(author);
+        Ok(())
+    })
+}
+
 fn profile_views(
     preferences: &crate::presets::Preferences,
     devices: &[DeviceSummary],
@@ -691,12 +1108,19 @@ fn profile_views(
         .map(|profile| ProfileView {
             id: profile.id.clone(),
             name: profile.name.clone(),
+            author: profile.author.clone(),
+            own: is_own(profile),
             description: profile.description.clone(),
             rpm_enabled: profile.rpm_enabled,
             flags_enabled: profile.flags_enabled,
             brightness: profile.brightness,
             colour: profile.colour.clone(),
             games: profile.games.clone(),
+            tags: profile
+                .moza
+                .as_ref()
+                .map(|preset| preset.tags())
+                .unwrap_or_default(),
             category: profile.category,
             automatic_import: profile.automatic_import,
             ambient: profile.ambient.clone(),
@@ -725,6 +1149,10 @@ pub struct PresetsView {
     >,
     error: Option<String>,
     folder: std::path::PathBuf,
+    /// Imported presets that were deleted and can be restored.
+    deleted: usize,
+    /// The wheel base preset Follow game is holding, while a game runs.
+    followed: Option<crate::presets::Followed>,
 }
 
 #[tauri::command]
@@ -763,7 +1191,73 @@ pub fn get_presets(state: State<'_, Arc<AppState>>, device_id: Option<String>) -
         assignments_by_category: store.preferences.game_defaults(),
         error: store.error(),
         folder: state.preset_folder.clone(),
+        deleted: store.preferences.hidden_imports.len(),
+        followed: store.preferences.followed(
+            crate::presets::Category::Wheelbase,
+            &store.running_games,
+            devices,
+        ),
     }
+}
+
+#[tauri::command]
+pub fn set_favourite_presets(
+    state: State<'_, Arc<AppState>>,
+    names: std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    if state.presets.read().preferences.favourites == names {
+        return Ok(());
+    }
+    state.presets.write().change(|preferences| {
+        preferences.favourites = names;
+        Ok(())
+    })
+}
+
+/// The games a wheel base preset is bound to. A game has one preset, so binding
+/// it here takes it from whichever held it.
+#[tauri::command]
+pub fn set_preset_games(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    games: Vec<String>,
+) -> Result<(), String> {
+    state.presets.write().change(|preferences| {
+        let category = preferences
+            .custom_profiles
+            .iter()
+            .find(|profile| profile.id == id)
+            .ok_or("Only saved presets can be bound to a game.")?
+            .category;
+        preferences.clear_game_defaults_for(&id);
+        for game in games {
+            preferences.set_game_default(category, game, id.clone());
+        }
+        Ok(())
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct TelemetryForwards {
+    entries: Vec<String>,
+    programs: Vec<crate::telemetry::forward::Program>,
+}
+
+#[tauri::command]
+pub fn get_telemetry_forwards(state: State<'_, Arc<AppState>>, game: String) -> TelemetryForwards {
+    TelemetryForwards {
+        entries: crate::telemetry::forward::list(&state.documents, &game),
+        programs: crate::telemetry::forward::programs(&game),
+    }
+}
+
+#[tauri::command]
+pub fn set_telemetry_forwards(
+    state: State<'_, Arc<AppState>>,
+    game: String,
+    entries: Vec<String>,
+) -> Result<Vec<String>, String> {
+    crate::telemetry::forward::save(&state.documents, &game, entries)
 }
 
 #[tauri::command]
@@ -845,6 +1339,7 @@ pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Resul
     let category = existing
         .as_ref()
         .map_or(draft.category, |profile| profile.category);
+    let author = existing.as_ref().and_then(|profile| profile.author.clone());
     let ambient = draft.ambient.or_else(|| {
         existing
             .as_ref()
@@ -866,6 +1361,7 @@ pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Resul
     let preset = LightingProfile {
         id: id.clone(),
         name: draft.name.trim().to_owned(),
+        author,
         description: draft.notes,
         brightness: draft.brightness,
         colour: draft.colour,
@@ -992,13 +1488,13 @@ pub struct WheelbaseView {
     can_update: bool,
 }
 
-fn wheelbase_profile(profile: &LightingProfile, devices: &[DeviceSummary]) -> bool {
+pub(crate) fn wheelbase_profile(profile: &LightingProfile, devices: &[DeviceSummary]) -> bool {
     (matches!(profile.id.as_str(), "default" | "race" | "night" | "off")
         || profile.category == crate::presets::Category::Wheelbase)
         && crate::preset_compatibility::matches(profile, devices)
 }
 
-fn wheelbase_scope(state: &AppState, device_id: Option<&str>) -> Vec<DeviceSummary> {
+pub(crate) fn wheelbase_scope(state: &AppState, device_id: Option<&str>) -> Vec<DeviceSummary> {
     state
         .devices
         .read()
@@ -1054,6 +1550,7 @@ pub fn save_wheelbase_settings(
     new_name: Option<String>,
     values: crate::wheelbase::Values,
     device_id: Option<String>,
+    author: Option<String>,
 ) -> Result<String, String> {
     let devices = wheelbase_scope(&state, device_id.as_deref());
     let base = devices
@@ -1072,6 +1569,7 @@ pub fn save_wheelbase_settings(
             profile.category = crate::presets::Category::Wheelbase;
             profile.target_model = Some(base.model.clone());
             profile.name = name.trim().to_owned();
+            profile.author = author_name(author);
             profile.games.clear();
             profile.automatic_import = false;
             profile.wheelbase = Some(values);
@@ -1219,7 +1717,7 @@ pub fn save_rgb_profile(
 }
 
 #[tauri::command]
-pub fn install_game_telemetry(
+pub async fn install_game_telemetry(
     state: State<'_, Arc<AppState>>,
     game: String,
     directory: Option<String>,
@@ -1232,22 +1730,25 @@ pub fn install_game_telemetry(
     if state.presets.read().running_games.contains(&title) {
         return Err("Close the game before installing its telemetry feed.".into());
     }
-    if game == "dirt-rally-2" {
-        let config = crate::game_config::read(&state.documents)?;
+    let documents = state.documents.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let config = crate::game_config::read(&documents)?;
         let running = crate::game_detection::running_games(
             &mut sysinfo::System::new(),
             config
                 .games
                 .into_iter()
-                .filter(|game| game.name == title)
+                .filter(|game| game.name.trim() == title)
                 .collect(),
-            Some(&state.documents),
+            Some(&documents),
         );
         if !running.is_empty() {
-            return Err("Close DiRT Rally 2.0 before enabling its telemetry feed.".into());
+            return Err("Close the game before installing its telemetry feed.".into());
         }
-    }
-    crate::telemetry::install::install(&game, &state.documents, directory.as_deref())
+        crate::telemetry::install::install(&game, &documents, directory.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[derive(serde::Serialize)]
@@ -1297,6 +1798,51 @@ pub fn save_application_settings(
     settings: crate::settings_sync::Preferences,
 ) -> Result<(), String> {
     crate::settings_sync::save_preferences(&state.documents.join("KimDog Controller"), settings)
+}
+#[derive(serde::Serialize)]
+pub struct SettingsSync {
+    preferences: crate::settings_sync::Preferences,
+    /// "synced", "signed_out" or "offline".
+    status: &'static str,
+}
+
+/// Brings this PC and the account into step: whichever changed last wins.
+/// The copy on this PC is always the one in use, so nothing waits on the website.
+#[tauri::command]
+pub async fn sync_settings(
+    state: State<'_, Arc<AppState>>,
+    account: State<'_, crate::account::Account>,
+) -> Result<SettingsSync, String> {
+    let root = state.documents.join("KimDog Controller");
+    let status = match account.cloud_settings().await {
+        Ok(None) => "signed_out",
+        Err(_) => "offline",
+        Ok(Some(cloud)) => {
+            let cloud_saved = cloud["savedAt"].as_u64().unwrap_or(0);
+            // Read after the wait, so a change made meanwhile is not lost.
+            let local_saved = crate::settings_sync::saved_at(&root);
+            let remote = serde_json::from_value(cloud["settings"].clone()).ok();
+            match remote {
+                Some(preferences) if cloud_saved > local_saved => {
+                    crate::settings_sync::save_preferences_at(&root, preferences, cloud_saved)?;
+                    "synced"
+                }
+                Some(_) if cloud_saved == local_saved => "synced",
+                _ => {
+                    let settings = serde_json::to_value(crate::settings_sync::preferences(&root))
+                        .map_err(|error| error.to_string())?;
+                    match account.save_cloud_settings(settings, local_saved).await {
+                        Ok(()) => "synced",
+                        Err(_) => "offline",
+                    }
+                }
+            }
+        }
+    };
+    Ok(SettingsSync {
+        preferences: crate::settings_sync::preferences(&root),
+        status,
+    })
 }
 #[tauri::command]
 pub fn list_settings_backups(state: State<'_, Arc<AppState>>) -> crate::settings_sync::Inventory {
@@ -1424,6 +1970,8 @@ pub async fn begin_runtime(
             crate::preset_import::start(&state);
             crate::wheelbase_apply::start(&state);
             crate::telemetry::start(&state, app.clone());
+            #[cfg(windows)]
+            crate::telemetry::install::start(&state);
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             crate::discord_presence::start(&state);
             crate::input::start(&state, hwnd);
@@ -1441,11 +1989,6 @@ pub async fn begin_runtime(
             .into(),
         );
 
-        record(
-            "cloud",
-            "idle",
-            "Local mode · cloud sync is unavailable in this build".into(),
-        );
         Ok(checks)
     })
     .await

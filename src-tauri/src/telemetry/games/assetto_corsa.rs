@@ -12,7 +12,82 @@ pub(super) fn read() -> Option<Sample> {
     }
     let physics = mapping::read(r"Local\acpmf_physics", PHYSICS_SIZE)?;
     let info = mapping::read(r"Local\acpmf_static", STATIC_SIZE);
-    Some(decode(&physics, &graphics, info.as_deref()))
+    let mut sample = decode(&physics, &graphics, info.as_deref());
+    add_csp(&mut sample);
+    Some(sample)
+}
+
+fn add_csp(sample: &mut Sample) {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+    thread_local! {
+        static SEEN: Cell<Option<(i32, Instant)>> = const { Cell::new(None) };
+    }
+    let Some(data) = mapping::read(r"Local\KimDogAssettoCorsaCsp", 172) else {
+        SEEN.with(|seen| seen.set(None));
+        return;
+    };
+    let sequence = int(&data, 0);
+    if sequence <= 0 || int(&data, 4) != 1 || sequence != int(&data, 168) {
+        return;
+    }
+    let now = Instant::now();
+    if !SEEN.with(|seen| {
+        if let Some((previous, time)) = seen.get() {
+            if previous == sequence {
+                return now.duration_since(time) < Duration::from_millis(500);
+            }
+        }
+        seen.set(Some((sequence, now)));
+        true
+    }) {
+        return;
+    }
+    for (index, label) in [
+        "CSP drift points",
+        "CSP instant drift points",
+        "CSP drift combo",
+        "CSP drift valid",
+        "CSP coolant temperature (°C)",
+        "CSP oil temperature (°C)",
+        "CSP oil pressure",
+        "CSP exhaust temperature",
+        "CSP battery voltage (V)",
+        "CSP body wetness (0–1)",
+        "CSP session distance (km)",
+        "CSP powered wheel speed (km/h)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add_floats(sample, &data, &[(label, 8 + index * 4)]);
+    }
+    for (wheel, corner) in CORNERS.iter().enumerate() {
+        for (index, label) in [
+            "surface grip",
+            "surface dirt",
+            "surface damping",
+            "water thickness (m)",
+            "toe angle (°)",
+            "loaded tyre radius (m)",
+            "suspension damage",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            add_floats(
+                sample,
+                &data,
+                &[(
+                    &format!("CSP {corner} {label}"),
+                    56 + wheel * 28 + index * 4,
+                )],
+            );
+        }
+    }
+    sample
+        .metadata
+        .insert("CSP companion".into(), "Connected".into());
 }
 
 fn decode(physics: &[u8], graphics: &[u8], info: Option<&[u8]>) -> Sample {

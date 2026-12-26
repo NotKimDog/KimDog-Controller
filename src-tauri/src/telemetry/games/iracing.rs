@@ -145,12 +145,19 @@ impl Layout {
                 .map(|offset| float(row, offset))
                 .filter(|value| (0.0..=1.0).contains(value))
         };
-        // Put scalar values first so per-car arrays cannot crowd out driver channels.
+        // Single values first, then your car's lists, then the per-car lists
+        // (CarIdx…), so other drivers cannot crowd out your own channels.
+        let others = |field: &&Field| field.count > 1 && field.id.starts_with("CarIdx");
         let native_channels = self
             .fields
             .iter()
             .filter(|field| field.count == 1)
-            .chain(self.fields.iter().filter(|field| field.count > 1))
+            .chain(
+                self.fields
+                    .iter()
+                    .filter(|field| field.count > 1 && !others(field)),
+            )
+            .chain(self.fields.iter().filter(others))
             .flat_map(|field| {
                 (0..field.count.min(64)).filter_map(move |index| {
                     let value = field.value(row, index)?;

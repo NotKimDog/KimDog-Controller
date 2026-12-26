@@ -1,23 +1,35 @@
 :root {
-  /* Dark theme matching original KimDog feel */
-  --kmd-canvas: #111521;
-  --kmd-navigation: #161a28;
-  --kmd-surface: #191e2e;
-  --kmd-raised: #252b3e;
-  --kmd-stroke: #30364c;
-  --kmd-text: #f1f3fc;
-  --kmd-muted: #acb4ce;
-  --kmd-accent: #bba6fc;
-  --kmd-accent-hover: #cdbdfd;
-  --kmd-live: #56e4df;
-  --kmd-warning: #f59e0b;
-  --kmd-danger: #ef4444;
-  --kmd-selection: #a78bfa30;
+  color-scheme: dark;
+  --kmd-canvas: #07080b;
+  --kmd-navigation: #0a0b10;
+  --kmd-surface: #11131a;
+  --kmd-raised: #1a1d27;
+  --kmd-hover: #252a37;
+  --kmd-stroke: rgba(255, 255, 255, 0.075);
+  --kmd-stroke-hover: rgba(255, 255, 255, 0.18);
+  --kmd-text: #f4f6fb;
+  --kmd-muted: #929bb0;
+  --kmd-accent: #9d6bff;
+  --kmd-accent-2: #d946ef;
+  --kmd-accent-hover: #b490ff;
+  --kmd-accent-ink: #ffffff;
+  --kmd-accent-subtle: rgba(139, 92, 246, 0.13);
+  --kmd-selection: rgba(139, 92, 246, 0.1);
+  --kmd-live: #34e29b;
+  --kmd-live-subtle: rgba(52, 226, 155, 0.13);
+  --kmd-warning: #ffc04d;
+  --kmd-warning-subtle: rgba(255, 192, 77, 0.12);
+  --kmd-danger: #ff4d5e;
+  --ember: linear-gradient(120deg, #a855f7 0%, #8b5cf6 45%, #6d28d9 100%);
 
-  --sidebar-width: 252px;
-  --sidebar-collapsed: 48px;
-  --radius: 12px;
-  --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --radius: 18px;
+  --radius-sm: 11px;
+  --radius-lg: 24px;
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 48px -30px rgba(0, 0, 0, 0.95);
+  --panel: linear-gradient(165deg, rgba(34, 38, 52, 0.82), rgba(15, 17, 23, 0.9) 62%);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-numeric: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", system-ui, sans-serif;
 }
 
 * {
@@ -34,41 +46,220 @@ html, body, #app {
   color: var(--kmd-text);
   font-family: var(--font);
   font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
-button {
-  font-family: inherit;
-  cursor: pointer;
-  border: none;
-  background: none;
+body { user-select: none; cursor: default; }
+input, textarea, code, [role="alert"] { user-select: text; }
+img { -webkit-user-drag: none; }
+
+/*
+ * Shared controls. :where() keeps specificity at zero so a component can
+ * restyle any of them with a single class.
+ */
+:where(h1, h2, h3) { font-family: var(--font-display); }
+:where(h1) { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.12; }
+:where(h2) { font-size: 16px; font-weight: 650; letter-spacing: -0.005em; }
+:where(h3) { font-size: 14px; font-weight: 600; }
+
+:where(button, input, select, textarea) {
+  font: inherit;
   color: inherit;
+  accent-color: var(--kmd-accent);
 }
 
-.app-window.linux { color-scheme: dark; }
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--kmd-stroke);
+  border-radius: var(--radius-sm);
+  padding: 9px 15px;
+  max-width: 100%;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
 
-.app-window.linux select:not([multiple]):not([size]) {
+:where(button) { cursor: pointer; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+:where(button:hover:not(:disabled)) { background: rgba(255, 255, 255, 0.1); border-color: var(--kmd-stroke-hover); }
+:where(button:active:not(:disabled)) { transform: translateY(1px); }
+:where(select:not([multiple])) {
   appearance: none;
-  padding-inline-end: 2rem;
-  background-color: var(--kmd-raised);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23acb4ce' stroke-width='1.5'/%3E%3C/svg%3E");
+  padding-inline-end: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23929bb0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-size: 1rem;
-  background-position: right .55rem center;
+  background-size: 15px;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):hover:where(:not(:disabled)) {
+  border-color: var(--kmd-stroke-hover);
+}
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):focus {
+  border-color: var(--kmd-accent);
+  box-shadow: 0 0 0 3px var(--kmd-accent-subtle);
+}
+:where(button, input, select, textarea):disabled { opacity: 0.4; cursor: not-allowed; }
+:where(select option) { background: var(--kmd-raised); color: var(--kmd-text); }
+
+button.primary {
+  background: var(--ember);
+  border-color: transparent;
+  color: var(--kmd-accent-ink);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 26px -12px rgba(139, 92, 246, 0.9);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--ember);
+  border-color: transparent;
+  filter: brightness(1.1);
+}
+button.primary:disabled { box-shadow: none; }
+
+:focus-visible { outline: 2px solid var(--kmd-accent); outline-offset: 2px; }
+
+/* Checkboxes are drawn as switches. */
+:where(input[type="checkbox"]) {
+  appearance: none;
+  width: 36px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 99px;
+  border: 1px solid var(--kmd-stroke-hover);
+  background: radial-gradient(circle at 10px 50%, #c6ccda 0 6.5px, transparent 7px) rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+:where(input[type="checkbox"]:checked) {
+  border-color: transparent;
+  background: radial-gradient(circle at 24px 50%, #fff 0 7px, transparent 7.5px), var(--ember);
+  box-shadow: 0 0 14px -3px rgba(139, 92, 246, 0.8);
+}
+:where(input[type="radio"]) { width: 16px; height: 16px; flex-shrink: 0; }
+:where(input[type="color"]) {
+  width: 46px;
+  height: 34px;
+  padding: 3px;
+  background: var(--kmd-raised);
+  border: 1px solid var(--kmd-stroke);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
 
-/* Scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
+/* Set --fill (0% to 100%) on a slider to colour the travelled part. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   background: transparent;
+  cursor: pointer;
+  height: 24px;
+  min-width: 90px;
 }
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 99px;
+  background:
+    linear-gradient(90deg, #a855f7, #6d28d9) 0 0 / var(--fill, 0%) 100% no-repeat,
+    rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--kmd-accent) 0 3.5px, #fff 4px);
+  margin-top: -6px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7), 0 0 0 4px rgba(139, 92, 246, 0.16);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb { transform: scale(1.12); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7), 0 0 0 7px rgba(139, 92, 246, 0.18); }
+input[type="range"]:disabled::-webkit-slider-thumb { box-shadow: none; filter: grayscale(1); }
+
+/* Page frame used by every screen. */
+.page {
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 24px clamp(18px, 3vw, 36px) 32px;
+  animation: page-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+.page > header { margin-bottom: 18px; }
+.page > header p { color: var(--kmd-muted); margin-top: 4px; font-size: 13.5px; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--kmd-stroke);
+  border-radius: var(--radius);
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--kmd-stroke);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--kmd-muted);
+}
+.pill.live, .pill.warn { border-color: transparent; }
+.pill.live { background: var(--kmd-live-subtle); color: var(--kmd-live); }
+.pill.warn { background: var(--kmd-warning-subtle); color: var(--kmd-warning); }
+.pill.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+
+:where(dialog) { box-shadow: 0 40px 90px -20px #000; }
+dialog::backdrop { backdrop-filter: blur(6px); }
+
+::selection { background: var(--kmd-accent); color: #fff; }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--kmd-stroke);
-  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #3a455c;
+::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.22); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
 }
+
+/* A button doing something shows a turning ring. */
+button[aria-busy="true"]::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: 8px; vertical-align: -2px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: busy-spin 0.8s linear infinite; }
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+
+/* Page tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--kmd-stroke); margin-bottom: 14px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--kmd-muted); }
+.tabs button.active { color: var(--kmd-text); border-bottom-color: var(--kmd-accent); }
+
+/* Device pages use the width of a large screen. */
+.page.wide { max-width: 1760px; }
+
+/* Device status: a light that pulses in its state's colour. Only the ring's size and
+   fade move, which the graphics card does without repainting the page. */
+.state-dot { position: relative; display: inline-block; width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: #3b4150; color: #3b4150; }
+.state-dot.connected, .state-dot.attention, .state-dot.disconnected { background: currentColor; box-shadow: 0 0 8px currentColor; }
+.state-dot.connected { color: var(--kmd-live); --pulse: 1.8s; }
+.state-dot.attention { color: var(--kmd-warning); --pulse: 1.2s; }
+.state-dot.disconnected { color: var(--kmd-danger); --pulse: 2.4s; }
+.state-dot:is(.connected, .attention, .disconnected)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; opacity: 0; animation: state-pulse var(--pulse) ease-out infinite; }
+@keyframes state-pulse {
+  0% { transform: scale(1); opacity: 0.6; }
+  70%, 100% { transform: scale(2.8); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .state-dot::after { animation: none !important; } }
+/* A game has the focus or the window is in the tray: nothing needs to move. */
+html.resting *, html.resting *::before, html.resting *::after { animation-play-state: paused !important; }

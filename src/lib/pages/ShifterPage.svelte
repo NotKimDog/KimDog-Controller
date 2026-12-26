@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { ordered } from "../favourites.svelte";
+  import Spinner from "../components/Spinner.svelte";
+  import { every } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -13,7 +16,9 @@
     status: string;
   };
 
+  import HardwarePanel from "../components/HardwarePanel.svelte";
   let { platform }: { platform: string | undefined } = $props();
+  let tab = $state("device");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
   const output = $derived(linux ? "Virtual controller" : "vJoy");
@@ -97,14 +102,20 @@
   onMount(() => {
     if (!supported) return;
     void refresh();
-    const timer = window.setInterval(refresh, 65);
-    return () => window.clearInterval(timer);
+    const timer = every(65, refresh);
+    return () => timer();
   });
 </script>
 
-<div class="page">
+<div class="page wide">
   <header><h1>Shifter</h1><p>Map reverse and gears 1–7 to buttons on {linux ? "KimDog Virtual Controller" : "vJoy Device 1"}.</p></header>
-  {#if !supported}
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
+    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
+  </div>
+  {#if tab === "device"}
+    <HardwarePanel kind="shifter" gear={view?.gear ?? null} />
+  {:else if !supported}
     <p>vJoy shifter output is available on Windows and Linux.</p>
   {:else if draft && view}
     <form onsubmit={save}>
@@ -116,7 +127,7 @@
               {#if draft.device && !view.devices.some((device) => device.id === draft?.device)}
                 <option value={draft.device}>{draft.device_name || "Saved controller"} · disconnected</option>
               {/if}
-              {#each view.devices as device (device.id)}<option value={device.id}>{device.name}</option>{/each}
+              {#each ordered("devices", view.devices, (device) => device.name) as device (device.id)}<option value={device.id}>{device.name}</option>{/each}
             </select>
           </label>
           <button type="button" onclick={applyHgp}>Use MOZA HGP layout</button>
@@ -144,26 +155,19 @@
       <button class="primary" disabled={busy}>Save shifter settings</button>
     </form>
   {:else if !error}
-    <p>Looking for connected controllers…</p>
+    <Spinner label="Looking for connected controllers…" />
   {/if}
   {#if saved}<p role="status">{saved}</p>{/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </div>
 
 <style>
-  .page { padding: clamp(20px, 3vw, 44px); max-width: 940px; margin-inline: auto; }
-  h1 { font-size: 28px; }
   p { color: var(--kmd-muted); margin-top: 6px; }
-  header { margin-bottom: 16px; }
   form, .card { display: grid; gap: 12px; }
   form { justify-items: start; }
-  .card { width: 100%; padding: 16px; background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); }
+  .card { width: 100%; }
   .row, label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .gear-grid { display: grid; align-items: center; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px 12px; }
-  input[type="number"] { width: 5rem; }
-  input, select, button { color: inherit; accent-color: var(--kmd-accent); }
-  input[type="number"], select, button { padding: 6px 9px; background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 6px; }
-  button:disabled { opacity: .55; }
-  .primary { background: var(--kmd-accent); color: var(--kmd-canvas); }
+  input[type="number"] { width: 5.5rem; }
   .error { color: var(--kmd-warning); }
 </style>

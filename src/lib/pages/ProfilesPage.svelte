@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Star from "../components/Star.svelte";
+  import { ordered } from "../favourites.svelte";
+  import Spinner from "../components/Spinner.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -58,17 +61,16 @@
 
   const builtinIds = ["default", "race", "night", "off"];
   const importedCount = $derived(presets?.profiles.filter((profile) => profile.automatic_import).length ?? 0);
-  const filtered = $derived((presets?.profiles ?? []).filter((profile) =>
+  const filtered = $derived(ordered("presets", (presets?.profiles ?? []).filter((profile) =>
     (!categoryFilter || categoryFilter === profile.category) &&
     (!presetQuery || [profile.name, ...profile.moza?.devices ?? []].join(" ").toLowerCase().includes(presetQuery.trim().toLowerCase()))
-  ).sort((left, right) => Number(left.automatic_import) - Number(right.automatic_import)
-    || (left.automatic_import ? left.name.localeCompare(right.name) : 0)));
-  const visibleGames = $derived(games.filter((game) =>
+  ), (profile) => profile.name));
+  const visibleGames = $derived(ordered("games", games.filter((game) =>
     !gameQuery || (game.name + " " + game.program).toLowerCase().includes(gameQuery.toLowerCase())
-    || draft?.games.includes(game.name)));
-  const visibleBases = $derived(catalog.filter((base) =>
+    || draft?.games.includes(game.name)), (game) => game.name));
+  const visibleBases = $derived(ordered("bases", catalog.filter((base) =>
     !baseQuery || (base.name + " " + base.device_type + " " + base.devices.join(" ")).toLowerCase().includes(baseQuery.toLowerCase())
-    || draft?.mozaId === base.id));
+    || draft?.mozaId === base.id), (base) => base.name));
   const replacements = $derived(draft?.gameDefault ? draft.games.filter((game) => {
     const assigned = presets?.assignments_by_category[draft!.category]?.[game];
     return assigned && assigned !== draft?.id;
@@ -206,6 +208,8 @@
   }
 </script>
 
+{#if saving}<Spinner floating label="Saving…" />{/if}
+
 <div class="page">
   <header class="page-header">
     <div><h1>Profiles</h1><p class="sub">Save presets and choose which games use them.</p></div>
@@ -218,7 +222,7 @@
   <input type="file" accept=".mzpreset" multiple hidden bind:this={importInput} onchange={importPreset} />
   {#if error || presets?.error}<p class="error" role="alert">{privacy.text(error || presets?.error)}</p>{/if}
   {#if loading}
-    <p class="muted">Loading…</p>
+    <Spinner label="Loading…" />
   {:else if presets}
     <div class="card follow">
       <div>
@@ -248,10 +252,10 @@
         {@const manual = (presets.manual_by_category[profile.category] ?? presets.manual_profile) === profile.id}
         <article class="card profile" class:active>
           <div>
-            <div class="name">{profile.name}</div>
+            <div class="name"><Star list="presets" name={profile.name} />{profile.name}</div>
             <p class="meta">{categories[profile.category]}</p>
             {#if profile.description}<p class="desc notes">{profile.description}</p>{/if}
-            <p class="meta">RPM {profile.rpm_enabled ? "on" : "off"} · Flags {profile.flags_enabled ? "on" : "off"} · {profile.brightness}%</p>
+            <p class="meta">Brightness {profile.brightness}%</p>
             {#if profile.moza}<p class="meta">MOZA base · {profile.moza.name} · {profile.moza.devices.join(", ") || profile.moza.deviceType}</p>{/if}
             {#if profile.games.length}<p class="meta">{profile.games.map((game) => presets?.assignments_by_category[profile.category]?.[game] === profile.id ? game + " (default)" : game).join(", ")}</p>{/if}
           </div>
@@ -315,7 +319,7 @@
             <option value={base.id}>{base.imported ? "Imported · " : ""}{base.name} · {base.devices.join(", ") || base.device_type}</option>
           {/each}
         </select>
-        {#if catalogLoading}<p class="meta">Loading MOZA preset bases…</p>
+        {#if catalogLoading}<Spinner label="Loading MOZA preset bases…" />
         {:else if catalogError}<p class="error" role="alert">{privacy.text(catalogError)}</p>
         {:else}<p class="meta">{catalog.length} MOZA preset bases available</p>{/if}
         {#if importWarnings.length}<details><summary>{importWarnings.length} preset files could not be read</summary>{#each importWarnings as warning}<p class="meta">{privacy.text(warning)}</p>{/each}</details>{/if}
@@ -324,11 +328,7 @@
         <legend>{draft.category === "lighting" ? "Ambient lighting" : "Steering wheel lights"}</legend>
         <div class="lighting">
           <label>Brightness <input type="number" min="0" max="100" required bind:value={draft.brightness} /> %</label>
-          <label>{draft.category === "lighting" ? "Colour" : "RPM colour"} <input type="color" bind:value={draft.colour} /></label>
-          {#if draft.category !== "lighting"}
-          <label><input type="checkbox" bind:checked={draft.rpmEnabled} /> RPM LEDs</label>
-          <label><input type="checkbox" bind:checked={draft.flagsEnabled} /> Flag LEDs</label>
-          {/if}
+          <label>Colour <input type="color" bind:value={draft.colour} /></label>
         </div>
       </fieldset>
       <fieldset>
@@ -361,10 +361,8 @@
 </dialog>
 
 <style>
-  .page { padding: 28px 32px 48px; max-width: 1040px; }
   .page-header, .dialog-header { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
   .page-header { margin-bottom: 20px; }
-  h1 { font-size: 24px; font-weight: 650; }
   h2 { font-size: 20px; font-weight: 600; }
   .sub, .desc, .meta, .muted, .folder { color: var(--kmd-muted); }
   .sub, .desc, .meta { margin-top: 4px; }
@@ -383,9 +381,7 @@
   .name { font-weight: 600; }
   .actions, .base-row, .lighting { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .profile .actions { justify-content: end; flex-shrink: 0; max-width: 56%; }
-  .btn { padding: 8px 13px; border-radius: 8px; background: var(--kmd-raised); font-size: 13px; white-space: nowrap; }
-  .btn:disabled { opacity: .6; cursor: default; }
-  .btn.primary { background: var(--kmd-accent); color: var(--kmd-canvas); font-weight: 600; }
+  .btn { white-space: nowrap; }
   .badge { color: var(--kmd-accent); font-size: 12px; }
   dialog { margin: auto; width: min(720px, calc(100% - 28px)); max-height: calc(100% - 28px); padding: 20px; border: 1px solid var(--kmd-stroke); border-radius: var(--radius); background: var(--kmd-surface); color: var(--kmd-text); }
   dialog::backdrop { background: #090c16b8; }
@@ -393,10 +389,8 @@
   .field, fieldset { display: grid; gap: 8px; }
   fieldset { padding: 10px 12px; border: 1px solid var(--kmd-stroke); border-radius: 8px; min-width: 0; }
   legend { padding-inline: 6px; color: var(--kmd-text); }
-  input, select, textarea { color: var(--kmd-text); background: var(--kmd-canvas); border: 1px solid var(--kmd-stroke); border-radius: 6px; font: inherit; padding: 7px 9px; }
-  input[type="checkbox"] { accent-color: var(--kmd-accent); vertical-align: middle; }
-  input[type="number"] { width: 62px; }
-  input[type="color"] { width: 38px; height: 30px; padding: 2px; vertical-align: middle; }
+  input[type="checkbox"] { vertical-align: middle; }
+  input[type="number"] { width: 80px; }
   select { width: 100%; }
   .lighting { column-gap: 18px; }
   .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); max-height: 160px; overflow-y: auto; gap: 6px 14px; }

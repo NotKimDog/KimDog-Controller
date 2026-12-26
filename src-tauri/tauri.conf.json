@@ -21,11 +21,17 @@
         "fullscreen": false,
         "decorations": true,
         "transparent": false,
+        "backgroundColor": "#08090d",
         "center": true
       }
     ],
     "security": {
       "csp": null
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDQTlCMUY2QzM4NzcwRTAKUldUZ2NJZkQ5ckdwbkcyV2JOWEZIYUVaMnIrWE1yemtzeTAvOE91Z1plOEpuRjRpc09QeUU3QzYK"
     }
   },
   "bundle": {

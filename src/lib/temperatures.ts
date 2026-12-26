@@ -1,0 +1,32 @@
+export type BaseHealth = { mcu: number | null; mosfet: number | null; motor: number | null; error: number | null };
+
+export type Reading = { label: string; short: string; info: string; celsius: number };
+
+/** The bands used for colouring. They are a guide, not MOZA's own limits. */
+export const BANDS = [
+  { below: 30, name: "Cold", colour: "#4cc3ff" },
+  { below: 55, name: "Normal", colour: "#34e29b" },
+  { below: 70, name: "Warm", colour: "#ffb020" },
+  { below: Infinity, name: "Hot", colour: "#ff5470" },
+];
+
+export const bandOf = (celsius: number) => BANDS.find((band) => celsius < band.below) ?? BANDS[BANDS.length - 1];
+
+/** The base's temperature readings, skipping any it has not sent. */
+export function baseTemperatures(health: BaseHealth | null): Reading[] {
+  const readings = [
+    {
+      label: "Motor temperature", short: "Motor", celsius: health?.motor,
+      info: "The motor that turns the wheel and makes the force feedback. It warms up with strong forces over long drives.",
+    },
+    {
+      label: "MOSFET temperature", short: "MOSFET", celsius: health?.mosfet,
+      info: "MOSFETs are the power switches that feed electricity to the motor. They heat up quickly when the forces are heavy.",
+    },
+    {
+      label: "Controller temperature", short: "Controller", celsius: health?.mcu,
+      info: "The small computer (microcontroller) that runs the base and talks to your PC.",
+    },
+  ];
+  return readings.flatMap((reading) => (reading.celsius == null ? [] : [{ ...reading, celsius: Math.round(reading.celsius) }]));
+}

@@ -1,0 +1,70 @@
+// Puts the last signed build on the KimDog CDN, and the telemetry dashboard on the website.
+//   npm run publish             both, then save the release to GitHub
+//   npm run publish dashboard   only the website's copy of the dashboard
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { saveRelease } from "./git-release.mjs";
+
+const WEBSITE = process.env.KIMDOG_WEBSITE ?? "S:/Websites/kimdog-studios";
+const root = fileURLToPath(new URL("..", import.meta.url));
+const server = join(root, "src-tauri", "src", "web_server");
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+if (!existsSync(WEBSITE)) fail(`The website folder was not found at ${WEBSITE}.`);
+
+/** The website's page is the app's own dashboard, pointed at the app on this PC. */
+function publishDashboard() {
+  const out = join(WEBSITE, "public", "controller-dashboard");
+  let page = readFileSync(join(server, "dashboard.html"), "utf8");
+  const swap = (from, to) => {
+    if (!page.includes(from)) fail(`dashboard.html no longer contains ${from}: update scripts/publish.mjs.`);
+    page = page.replaceAll(from, to);
+  };
+  const app = "http://localhost:8765";
+  swap("fetch('/api/telemetry')", `fetch('${app}/api/telemetry')`);
+  swap("new EventSource('/api/telemetry/events')", `new EventSource('${app}/api/telemetry/events')`);
+  // The website has its own sign-in, and may not use the app's.
+  swap("void refreshWebProfile();", "");
+  swap("</style>", "#account-open{display:none}\n</style>");
+  swap("'/game-artwork.json'", "'game-artwork.json'");
+  swap('"/controller-icon.png"', '"controller-icon.png"');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "index.html"), page);
+  for (const file of ["game-artwork.json", "controller-icon.png"]) copyFileSync(join(server, file), join(out, file));
+  console.log("Dashboard published.");
+}
+
+function publishRelease() {
+  const built = join(root, "builds", "win64", "upload");
+  if (!existsSync(join(built, "latest.json"))) fail("Build the app first: npm run tauri build");
+  const releases = join(WEBSITE, "src", "kmd_cdn", "KimDog_Controller", "releases");
+  const manifest = JSON.parse(readFileSync(join(built, "latest.json"), "utf8"));
+  const { version } = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+  if (manifest.version !== version) fail(`The build is ${manifest.version} but the project is ${version}: build again.`);
+  const before = join(releases, "latest.json");
+  if (existsSync(before) && JSON.parse(readFileSync(before, "utf8")).version === version) {
+    console.warn(`Note: ${version} is already published, so installed copies will not see this as an update.`);
+  }
+  mkdirSync(releases, { recursive: true });
+  // latest.json last: nobody is offered a file that has not finished copying.
+  for (const file of readdirSync(built).sort((a, b) => Number(a === "latest.json") - Number(b === "latest.json"))) {
+    copyFileSync(join(built, file), join(releases, file));
+  }
+  console.log(`Version ${version} published.`);
+
+  // The download is already live, so a GitHub problem is only reported.
+  try {
+    const history = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
+    saveRelease(root, version, history.find((entry) => entry.version === version)?.notes ?? []);
+    console.log(`Saved to GitHub as v${version}.`);
+  } catch (error) {
+    console.warn(`Not saved to GitHub: ${error.message}`);
+  }
+}
+
+publishDashboard();
+if (process.argv[2] !== "dashboard") publishRelease();

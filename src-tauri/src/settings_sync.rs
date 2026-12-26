@@ -21,6 +21,11 @@ pub struct Preferences {
     pub privacy_mode: bool,
     pub developer_mode: bool,
     pub discord_rich_presence: bool,
+    pub automatic_telemetry_setup: bool,
+    pub compact_density: bool,
+    pub close_to_tray: bool,
+    pub minimize_to_tray: bool,
+    pub performance_mode: bool,
 }
 
 impl Default for Preferences {
@@ -31,6 +36,11 @@ impl Default for Preferences {
             privacy_mode: false,
             developer_mode: false,
             discord_rich_presence: true,
+            automatic_telemetry_setup: true,
+            compact_density: false,
+            close_to_tray: false,
+            minimize_to_tray: true,
+            performance_mode: false,
         }
     }
 }
@@ -100,13 +110,36 @@ pub fn preferences(root: &Path) -> Preferences {
         .unwrap_or_default()
 }
 
+/// When this PC's preferences were last changed, in milliseconds. 0 if never.
+pub fn saved_at(root: &Path) -> u64 {
+    fs::read_to_string(root.join("app-preferences.saved"))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(0)
+}
+
 pub fn save_preferences(root: &Path, preferences: Preferences) -> Result<(), String> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    save_preferences_at(root, preferences, now)
+}
+
+/// Saves preferences that were changed at a known time, such as the account's copy.
+pub fn save_preferences_at(
+    root: &Path,
+    preferences: Preferences,
+    saved: u64,
+) -> Result<(), String> {
     crate::migration::save_ini(
         &root.join("app-preferences.ini"),
         "Application",
         &preferences,
         None,
-    )
+    )?;
+    fs::write(root.join("app-preferences.saved"), saved.to_string())
+        .map_err(|error| error.to_string())
 }
 
 pub fn inventory(root: &Path) -> Inventory {
@@ -382,6 +415,8 @@ mod tests {
                 privacy_mode: true,
                 developer_mode: true,
                 discord_rich_presence: true,
+                automatic_telemetry_setup: true,
+                ..Default::default()
             },
         )
         .unwrap();

@@ -1,12 +1,19 @@
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use tauri::State;
 
 const ROOT: &str = "https://kimdog-logistics.com/api/controller/v1/account/";
+const SETUPS: &str = "https://kimdog-logistics.com/api/controller/v1/setups";
+const SHARED: &str = "https://kimdog-logistics.com/api/controller/v1/shared/";
+/// A little over the largest setup the website keeps.
+const MAX_SETUP: usize = 300 * 1024;
+const SETTINGS: &str = "https://kimdog-logistics.com/api/controller/v1/settings";
 const LINK: &str = "https://kimdog-logistics.com/controller/link";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -64,17 +71,20 @@ pub enum PollView {
 #[derive(Default)]
 struct Session {
     token: Option<String>,
-    challenge: Option<String>,
+    challenges: HashMap<String, String>,
 }
 
+#[derive(Clone)]
 pub struct Account {
     client: reqwest::Client,
     path: PathBuf,
-    state: tokio::sync::Mutex<Session>,
+    state: Arc<tokio::sync::Mutex<Session>>,
 }
 
 impl Account {
     pub fn new(path: PathBuf) -> Result<Self, reqwest::Error> {
+        // ring has no post-quantum suites; moving to aws-lc-rs would add C build tools.
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let token = read_token(&path);
         Ok(Self {
@@ -84,10 +94,10 @@ impl Account {
                 .user_agent(concat!("KimDogController/", env!("CARGO_PKG_VERSION")))
                 .build()?,
             path,
-            state: tokio::sync::Mutex::new(Session {
+            state: Arc::new(tokio::sync::Mutex::new(Session {
                 token,
-                challenge: None,
-            }),
+                challenges: HashMap::new(),
+            })),
         })
     }
 
@@ -127,6 +137,219 @@ impl Account {
         }
         Ok(Some(identity.profile))
     }
+
+    pub async fn profile(&self) -> Result<Option<Profile>, String> {
+        let mut state = self.state.lock().await;
+        let Some(token) = &state.token else {
+            return Ok(None);
+        };
+        let profile = self.fetch_profile(token).await?;
+        if profile.is_none() {
+            clear_token(&self.path)?;
+            state.token = None;
+        }
+        Ok(profile)
+    }
+
+    pub async fn start_sign_in(
+        &self,
+        channel: &str,
+        device_name: &str,
+    ) -> Result<ChallengeView, String> {
+        let mut state = self.state.lock().await;
+        if state.token.is_some() {
+            return Err("This KimDog Controller is already linked to an account.".into());
+        }
+        if let Some(code) = state.challenges.remove(channel) {
+            let _ = self
+                .request(
+                    self.post("cancel")
+                        .json(&serde_json::json!({"deviceCode":code})),
+                )
+                .await;
+        }
+        let challenge: Challenge = decode(
+            self.request(
+                self.post("start")
+                    .json(&serde_json::json!({"deviceName":device_name})),
+            )
+            .await?,
+        )
+        .await?;
+        if !challenge
+            .user_code
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || challenge.user_code.len() != 9
+        {
+            return Err("The website returned an invalid approval code.".into());
+        }
+        state
+            .challenges
+            .insert(channel.to_owned(), challenge.device_code);
+        Ok(ChallengeView {
+            verification_url: format!("{LINK}?code={}", challenge.user_code),
+            user_code: challenge.user_code,
+            expires_in: challenge.expires_in.clamp(1, 600),
+            interval: challenge.interval.clamp(3, 30),
+        })
+    }
+
+    pub async fn poll_sign_in(&self, channel: &str) -> Result<PollView, String> {
+        let mut state = self.state.lock().await;
+        let Some(code) = state.challenges.get(channel) else {
+            // Approved on an earlier poll whose profile request failed.
+            if let Some(token) = state.token.clone() {
+                if let Some(profile) = self.fetch_profile(&token).await? {
+                    return Ok(PollView::Approved { profile });
+                }
+            }
+            return Ok(PollView::Expired);
+        };
+        let poll: Poll = decode(
+            self.request(
+                self.post("poll")
+                    .json(&serde_json::json!({"deviceCode":code})),
+            )
+            .await?,
+        )
+        .await?;
+        Ok(match poll {
+            Poll::Pending => PollView::Pending,
+            Poll::SlowDown { interval } => PollView::SlowDown {
+                interval: interval.clamp(3, 30),
+            },
+            Poll::Denied => {
+                state.challenges.remove(channel);
+                PollView::Denied
+            }
+            Poll::Expired => {
+                state.challenges.remove(channel);
+                PollView::Expired
+            }
+            Poll::Approved { token } => {
+                state.challenges.remove(channel);
+                if !token.starts_with("kdc_") || token.len() > 256 {
+                    return Err("The website returned an invalid account session.".into());
+                }
+                save_token(&self.path, &token)?;
+                state.token = Some(token.clone());
+                let profile = self
+                    .fetch_profile(&token)
+                    .await?
+                    .ok_or("The approved session expired. Sign out and try again.")?;
+                PollView::Approved { profile }
+            }
+        })
+    }
+
+    pub async fn sign_out(&self) -> Result<(), String> {
+        let mut state = self.state.lock().await;
+        clear_token(&self.path)?;
+        let token = state.token.take();
+        let challenges = std::mem::take(&mut state.challenges);
+        let mut requests = Vec::new();
+        if let Some(token) = token {
+            requests.push(self.client.delete(format!("{ROOT}me")).bearer_auth(token));
+        }
+        requests.extend(challenges.into_values().map(|code| {
+            self.post("cancel")
+                .json(&serde_json::json!({"deviceCode":code}))
+        }));
+        for request in requests {
+            match self.request(request).await {
+                Ok(response)
+                    if response.status().is_success()
+                        || response.status() == reqwest::StatusCode::UNAUTHORIZED => {}
+                _ => {
+                    return Err(
+                        "Cleared on this PC. Manage the website session under Controller devices."
+                            .into(),
+                    )
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Saves a setup to the signed-in account. Returns the share link, if asked for.
+    pub async fn save_setup(
+        &self,
+        name: &str,
+        setup: serde_json::Value,
+        share: bool,
+    ) -> Result<Option<String>, String> {
+        let token = self
+            .state
+            .lock()
+            .await
+            .token
+            .clone()
+            .ok_or("Sign in to your KimDog account first.")?;
+        let request = self
+            .client
+            .post(SETUPS)
+            .bearer_auth(token)
+            .json(&serde_json::json!({"name": name, "setup": setup, "share": share}));
+        let reply = setup_reply(self.request(request).await?).await?;
+        Ok(reply["link"].as_str().map(str::to_owned))
+    }
+
+    /// The setup behind a share link. No sign-in needed.
+    pub async fn shared_setup(&self, code: &str) -> Result<serde_json::Value, String> {
+        setup_reply(
+            self.request(self.client.get(format!("{SHARED}{code}")))
+                .await?,
+        )
+        .await
+    }
+
+    async fn token(&self) -> Option<String> {
+        self.state.lock().await.token.clone()
+    }
+
+    /// The preferences kept with the account, and when they were saved.
+    /// `None` when signed out.
+    pub async fn cloud_settings(&self) -> Result<Option<serde_json::Value>, String> {
+        let Some(token) = self.token().await else {
+            return Ok(None);
+        };
+        let request = self.client.get(SETTINGS).bearer_auth(token);
+        setup_reply(self.request(request).await?).await.map(Some)
+    }
+
+    pub async fn save_cloud_settings(
+        &self,
+        settings: serde_json::Value,
+        saved: u64,
+    ) -> Result<(), String> {
+        let Some(token) = self.token().await else {
+            return Ok(());
+        };
+        let request = self
+            .client
+            .put(SETTINGS)
+            .bearer_auth(token)
+            .json(&serde_json::json!({"settings": settings, "savedAt": saved}));
+        setup_reply(self.request(request).await?).await.map(|_| ())
+    }
+
+    pub async fn cancel_sign_in(&self, channel: &str) -> Result<(), String> {
+        let mut state = self.state.lock().await;
+        let Some(code) = state.challenges.remove(channel) else {
+            return Ok(());
+        };
+        match self
+            .request(
+                self.post("cancel")
+                    .json(&serde_json::json!({"deviceCode":code})),
+            )
+            .await
+        {
+            Ok(response) if response.status().is_success() || response.status() == 401 => Ok(()),
+            _ => Err("The sign-in request could not be cancelled on the website.".into()),
+        }
+    }
 }
 
 async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
@@ -144,6 +367,20 @@ async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<V
     Ok(bytes)
 }
 
+/// A setup reply, or the website's own explanation of why not.
+async fn setup_reply(response: reqwest::Response) -> Result<serde_json::Value, String> {
+    let status = response.status();
+    let body: serde_json::Value =
+        serde_json::from_slice(&bounded_body(response, MAX_SETUP).await?).unwrap_or_default();
+    if status.is_success() {
+        return Ok(body);
+    }
+    Err(body["error"].as_str().map_or_else(
+        || format!("The website could not do that (HTTP {}).", status.as_u16()),
+        str::to_owned,
+    ))
+}
+
 async fn decode<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T, String> {
     if !response.status().is_success() {
         return Err(format!(
@@ -157,121 +394,27 @@ async fn decode<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> 
 
 #[tauri::command]
 pub async fn account_profile(account: State<'_, Account>) -> Result<Option<Profile>, String> {
-    let mut state = account.state.lock().await;
-    let Some(token) = &state.token else {
-        return Ok(None);
-    };
-    let profile = account.fetch_profile(token).await?;
-    if profile.is_none() {
-        clear_token(&account.path)?;
-        state.token = None;
-    }
-    Ok(profile)
+    account.profile().await
 }
 
 #[tauri::command]
 pub async fn start_account_sign_in(account: State<'_, Account>) -> Result<ChallengeView, String> {
-    let mut state = account.state.lock().await;
-    if state.token.is_some() {
-        return Err("Sign out before linking a different account.".into());
-    }
-    if let Some(code) = state.challenge.take() {
-        let _ = account
-            .request(
-                account
-                    .post("cancel")
-                    .json(&serde_json::json!({"deviceCode":code})),
-            )
-            .await;
-    }
-    let request = account.post("start").json(&serde_json::json!({"deviceName":format!("KimDog Controller for {}", std::env::consts::OS)}));
-    let challenge: Challenge = decode(account.request(request).await?).await?;
-    if !challenge
-        .user_code
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        || challenge.user_code.len() != 9
-    {
-        return Err("The website returned an invalid approval code.".into());
-    }
-    state.challenge = Some(challenge.device_code);
-    Ok(ChallengeView {
-        verification_url: format!("{LINK}?code={}", challenge.user_code),
-        user_code: challenge.user_code,
-        expires_in: challenge.expires_in.clamp(1, 600),
-        interval: challenge.interval.clamp(3, 30),
-    })
+    account
+        .start_sign_in(
+            "desktop",
+            &format!("KimDog Controller for {}", std::env::consts::OS),
+        )
+        .await
 }
 
 #[tauri::command]
 pub async fn poll_account_sign_in(account: State<'_, Account>) -> Result<PollView, String> {
-    let mut state = account.state.lock().await;
-    let Some(code) = &state.challenge else {
-        return Ok(PollView::Expired);
-    };
-    let request = account
-        .post("poll")
-        .json(&serde_json::json!({"deviceCode":code}));
-    let poll: Poll = decode(account.request(request).await?).await?;
-    Ok(match poll {
-        Poll::Pending => PollView::Pending,
-        Poll::SlowDown { interval } => PollView::SlowDown {
-            interval: interval.clamp(3, 30),
-        },
-        Poll::Denied => {
-            state.challenge = None;
-            PollView::Denied
-        }
-        Poll::Expired => {
-            state.challenge = None;
-            PollView::Expired
-        }
-        Poll::Approved { token } => {
-            state.challenge = None;
-            if !token.starts_with("kdc_") || token.len() > 256 {
-                return Err("The website returned an invalid account session.".into());
-            }
-            save_token(&account.path, &token)?;
-            state.token = Some(token.clone());
-            let profile = account
-                .fetch_profile(&token)
-                .await?
-                .ok_or("The approved session expired. Sign out and try again.")?;
-            PollView::Approved { profile }
-        }
-    })
+    account.poll_sign_in("desktop").await
 }
 
 #[tauri::command]
 pub async fn sign_out_account(account: State<'_, Account>) -> Result<(), String> {
-    let mut state = account.state.lock().await;
-    clear_token(&account.path)?;
-    let revoke = if let Some(token) = state.token.take() {
-        Some(
-            account
-                .client
-                .delete(format!("{ROOT}me"))
-                .bearer_auth(token),
-        )
-    } else {
-        state.challenge.take().map(|code| {
-            account
-                .post("cancel")
-                .json(&serde_json::json!({"deviceCode":code}))
-        })
-    };
-    if let Some(request) = revoke {
-        match account.request(request).await {
-            Ok(response) if response.status().is_success() || response.status() == 401 => {}
-            _ => {
-                return Err(
-                    "Cleared on this PC. Manage the website session under Controller devices."
-                        .into(),
-                )
-            }
-        }
-    }
-    Ok(())
+    account.sign_out().await
 }
 
 fn clear_token(path: &Path) -> Result<(), String> {

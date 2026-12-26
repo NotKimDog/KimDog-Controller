@@ -14,8 +14,6 @@ pub struct MozaReply {
 pub enum ProtocolError {
     #[error("payload length must be 1..=64, got {0}")]
     InvalidPayloadLength(usize),
-    #[error("invalid frame")]
-    InvalidFrame,
 }
 
 fn push_escaped(wire: &mut Vec<u8>, value: u8) {

@@ -6,21 +6,26 @@ mod discord_presence;
 mod game_config;
 mod game_detection;
 mod game_installations;
+mod haptics;
 mod input;
 mod lighting;
 mod migration;
 mod moza_presets;
 mod onboarding;
+mod pithouse;
 mod preset_compatibility;
 mod preset_import;
 mod presets;
+mod requirements;
 mod rgb;
 mod settings_sync;
+mod share;
 mod stalks;
 mod state;
 mod support;
 mod telemetry;
 mod updates;
+mod web_server;
 mod wheelbase;
 mod wheelbase_apply;
 
@@ -28,6 +33,39 @@ use state::AppState;
 use std::sync::{atomic::Ordering, Arc};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+
+/// A thread with a name, so that one using the processor can be told from the rest.
+pub(crate) fn spawn_named<T: Send + 'static>(
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> std::thread::JoinHandle<T> {
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(work)
+        .expect("Windows could not start a thread")
+}
+
+/// Set when the app should open again once it has shut down.
+static RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Closes cleanly, handing the hardware back, then opens again.
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    RESTART.store(true, Ordering::Release);
+    request_shutdown(&app, 0);
+}
+
+/// What has been let go of so far, for the shutting down screen.
+#[derive(Clone, Default, PartialEq, serde::Serialize)]
+struct ShutdownProgress {
+    settings: bool,
+    lighting: bool,
+    ambient: bool,
+    input: bool,
+    base: bool,
+    /// The waiting is over, whether or not everything answered.
+    finished: bool,
+}
 
 fn request_shutdown(app: &tauri::AppHandle, code: i32) {
     let _ = request_shutdown_with_update(app, code, None);
@@ -44,11 +82,7 @@ fn request_shutdown_with_update(
     }
 
     let app = app.clone();
-    let _ = app.emit_to(
-        "main",
-        "shutdown-progress",
-        "Stopping lighting and releasing hardware…",
-    );
+    let _ = app.emit_to("main", "shutdown-progress", ShutdownProgress::default());
     std::thread::spawn(move || {
         if state.runtime_started.load(Ordering::Acquire) {
             let devices = state.devices.read().clone();
@@ -72,14 +106,33 @@ fn request_shutdown_with_update(
         let boot = state.boot_gate.try_lock_for(Duration::from_secs(1));
         let workers_started = boot.is_none() || state.runtime_started.load(Ordering::Acquire);
         drop(boot);
-        let released = || {
-            !workers_started
-                || (state.rgb_restored.load(Ordering::Acquire)
-                    && state.ambient_stopped.load(Ordering::Acquire)
-                    && state.input_stopped.load(Ordering::Acquire)
-                    && state.wheelbase_stopped.load(Ordering::Acquire))
+        let progress = |finished| {
+            let done = |flag: &std::sync::atomic::AtomicBool| {
+                !workers_started || flag.load(Ordering::Acquire)
+            };
+            ShutdownProgress {
+                settings: true,
+                lighting: done(&state.rgb_restored),
+                ambient: done(&state.ambient_stopped),
+                input: done(&state.input_stopped),
+                base: done(&state.wheelbase_stopped),
+                finished,
+            }
         };
-        while !released() && started.elapsed() < Duration::from_secs(4) {
+        let released = || {
+            let now = progress(false);
+            now.lighting && now.ambient && now.input && now.base
+        };
+        let mut shown = ShutdownProgress::default();
+        loop {
+            let now = progress(false);
+            if now != shown {
+                let _ = app.emit_to("main", "shutdown-progress", now.clone());
+                shown = now;
+            }
+            if released() || started.elapsed() >= Duration::from_secs(4) {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(25));
         }
         if let Some(update) = update {
@@ -97,24 +150,37 @@ fn request_shutdown_with_update(
                     .blocking_show();
             }
         }
-        let message = if released() {
-            "Hardware connections released. Closing KimDog Controller…"
-        } else {
+        if !released() {
             tracing::warn!("Timed out waiting for hardware shutdown");
-            "Hardware cleanup timed out. Closing KimDog Controller…"
-        };
-        let _ = app.emit_to("main", "shutdown-progress", message);
-        std::thread::sleep(Duration::from_millis(350));
+        }
+        let _ = app.emit_to("main", "shutdown-progress", progress(true));
+        // Long enough to read, unless there is no window on screen to read it from.
+        let visible = app
+            .get_webview_window("main")
+            .is_some_and(|window| window.is_visible().unwrap_or(false));
+        std::thread::sleep(Duration::from_millis(if visible { 800 } else { 50 }));
         state.shutdown_complete.store(true, Ordering::Release);
-        app.exit(code);
+        if RESTART.load(Ordering::Acquire) {
+            app.request_restart();
+        } else {
+            app.exit(code);
+        }
     });
     Ok(())
 }
 
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
+        // Coming back from the tray starts on Home; a window that was only
+        // behind others or minimised stays where it was.
+        if matches!(window.is_visible(), Ok(false)) {
+            let _ = app.emit_to("main", "open-home", ());
+        }
+        let _ = app.emit_to("main", "window-hidden", false);
+        // Restore before showing: a shown, still minimised window would go
+        // straight back to the tray.
         let _ = window.unminimize();
+        let _ = window.show();
         let _ = window.set_focus();
     }
 }
@@ -143,6 +209,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "tray-hide" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.hide();
+                    let _ = app.emit_to("main", "window-hidden", true);
                 }
             }
             "tray-quit" => app.exit(0),
@@ -196,6 +263,20 @@ pub fn run() {
             account::start_account_sign_in,
             account::poll_account_sign_in,
             account::sign_out_account,
+            preset_import::restore_presets,
+            haptics::get_haptics,
+            devices::wheels::get_wheel_controls,
+            devices::wheels::set_wheel_control,
+            devices::wheels::test_rev_lights,
+            haptics::set_haptics,
+            haptics::test_haptic,
+            share::get_share_info,
+            share::list_shareable_presets,
+            share::export_setup,
+            share::open_setup,
+            share::save_setup_online,
+            share::open_shared_setup,
+            share::apply_setup,
             commands::get_lights_paused,
             commands::set_lights_paused,
             commands::get_windows_autostart,
@@ -203,6 +284,8 @@ pub fn run() {
             support::export_diagnostics,
             commands::get_navigation,
             commands::list_devices,
+            commands::get_device_details,
+            commands::get_device_inputs,
             commands::scan_devices,
             commands::get_lighting_status,
             commands::list_lighting_profiles,
@@ -225,6 +308,7 @@ pub fn run() {
             commands::get_application_settings,
             commands::save_application_settings,
             commands::list_settings_backups,
+            commands::sync_settings,
             commands::create_settings_backup,
             commands::queue_settings_restore,
             commands::import_settings_backup,
@@ -234,6 +318,7 @@ pub fn run() {
             commands::save_input,
             commands::mirror_controller_buttons,
             commands::get_pedals,
+            commands::get_input_alerts,
             commands::get_handbrake,
             commands::save_handbrake,
             commands::get_shifter,
@@ -250,17 +335,43 @@ pub fn run() {
             commands::begin_runtime,
             commands::decline_warning,
             commands::get_rgb,
+            commands::get_wheel_buttons,
+            commands::save_wheel_buttons,
             commands::get_diagnostics,
             commands::list_rgb_profiles,
             commands::save_rgb_profile,
             commands::save_rgb,
             commands::preview_rgb,
+            commands::preview_buttons,
+            commands::test_button_rpm,
+            commands::get_device_pictures,
+            commands::get_device_art,
+            commands::get_wheel_settings,
+            commands::set_wheel_setting,
+            commands::get_rgb_options,
             commands::get_presets,
             commands::get_wheelbase_settings,
             commands::get_wheelbase_apply_status,
             commands::save_wheelbase_settings,
+            commands::rename_preset,
+            wheelbase_apply::center_wheelbase,
+            wheelbase_apply::set_wheelbase_live,
+            commands::get_base_health,
+            commands::pit_house_open,
+            requirements::check_requirements,
+            requirements::install_vjoy,
+            requirements::remove_old_vjoy,
+            requirements::restart_windows,
+            restart_app,
+            devices::settings::read_device_settings,
+            devices::settings::write_device_setting,
+            devices::settings::calibrate_device,
             commands::save_ambient_preset,
             commands::set_follow_game,
+            commands::get_telemetry_forwards,
+            commands::set_telemetry_forwards,
+            commands::set_favourite_presets,
+            commands::set_preset_games,
             commands::save_preset,
             commands::delete_preset,
             commands::list_moza_bases,
@@ -303,9 +414,14 @@ pub fn run() {
                 format!("{} · {} · v{}", info.name, info.platform, info.version)
             };
             app.manage(state);
-            app.manage(account::Account::new(
-                app.path().app_local_data_dir()?.join("account.dpapi"),
-            )?);
+            let account =
+                account::Account::new(app.path().app_local_data_dir()?.join("account.dpapi"))?;
+            app.manage(account.clone());
+            if let Err(error) =
+                web_server::start(app.state::<Arc<AppState>>().inner().clone(), account)
+            {
+                tracing::warn!("Telemetry web server unavailable: {error}");
+            }
             if let Err(error) = setup_tray(app.handle()) {
                 tracing::warn!("System tray unavailable: {error}");
             }
@@ -332,11 +448,43 @@ pub fn run() {
                 return;
             }
             match event {
+                // Windows reports minimising as a resize.
+                RunEvent::WindowEvent {
+                    label,
+                    event: WindowEvent::Resized(_),
+                    ..
+                } if label == "main" => {
+                    if let Some(window) = app.get_webview_window("main") {
+                        if matches!(window.is_minimized(), Ok(true))
+                            && matches!(window.is_visible(), Ok(true))
+                            && app.tray_by_id("kimdog-controller").is_some()
+                            && settings_sync::preferences(
+                                &state.documents.join("KimDog Controller"),
+                            )
+                            .minimize_to_tray
+                        {
+                            let _ = window.hide();
+                            let _ = app.emit_to("main", "window-hidden", true);
+                        }
+                    }
+                }
                 RunEvent::WindowEvent {
                     label,
                     event: WindowEvent::CloseRequested { api, .. },
                     ..
                 } if label == "main" => {
+                    // Only hide when the tray exists, or the window could not come back.
+                    if app.tray_by_id("kimdog-controller").is_some()
+                        && settings_sync::preferences(&state.documents.join("KimDog Controller"))
+                            .close_to_tray
+                    {
+                        if let Some(window) = app.get_webview_window("main") {
+                            api.prevent_close();
+                            let _ = window.hide();
+                            let _ = app.emit_to("main", "window-hidden", true);
+                            return;
+                        }
+                    }
                     let _boot = state.boot_gate.try_lock();
                     if state.runtime_started.load(Ordering::Acquire) || _boot.is_none() {
                         api.prevent_close();

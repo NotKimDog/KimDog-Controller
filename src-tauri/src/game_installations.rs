@@ -18,9 +18,9 @@ struct CatalogueEntry {
 
 #[derive(Serialize)]
 pub struct Installed {
-    name: String,
-    executable: PathBuf,
-    folder: PathBuf,
+    pub(crate) name: String,
+    pub(crate) executable: PathBuf,
+    pub(crate) folder: PathBuf,
     can_launch: bool,
     custom_path: bool,
     #[serde(skip)]
@@ -265,7 +265,7 @@ pub async fn clear_game_path(state: State<'_, Arc<AppState>>, game: String) -> R
         .map_err(|error| error.to_string())?
 }
 
-fn discover(documents: &Path, only: Option<&str>) -> Result<Vec<Installed>, String> {
+pub(crate) fn discover(documents: &Path, only: Option<&str>) -> Result<Vec<Installed>, String> {
     let config = game_config::read(documents)?;
     let metadata: BTreeMap<String, CatalogueEntry> =
         serde_json::from_str(include_str!("../../src/lib/game-artwork.json"))
@@ -345,9 +345,35 @@ pub async fn scan_installed_games(
     state: State<'_, Arc<AppState>>,
 ) -> Result<Vec<Installed>, String> {
     let documents = state.documents.clone();
-    tauri::async_runtime::spawn_blocking(move || discover(&documents, None))
+    tauri::async_runtime::spawn_blocking(move || discover(&documents, None).map(as_one_game))
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// Content Manager is a way into Assetto Corsa, not a second game.
+fn as_one_game(mut installed: Vec<Installed>) -> Vec<Installed> {
+    let has_game = installed
+        .iter()
+        .any(|entry| entry.name == game_config::ASSETTO_CORSA);
+    installed.retain_mut(|entry| {
+        if entry.name != game_config::CONTENT_MANAGER_NAME {
+            return true;
+        }
+        entry.name = game_config::ASSETTO_CORSA.into();
+        !has_game
+    });
+    installed
+}
+
+/// Assetto Corsa starts through Content Manager when that is installed, unless
+/// you picked the game's file yourself.
+fn launch_target(documents: &Path, game: &str) -> Result<Option<Installed>, String> {
+    let own = discover(documents, Some(game))?.into_iter().next();
+    if game != game_config::ASSETTO_CORSA || own.as_ref().is_some_and(|entry| entry.custom_path) {
+        return Ok(own);
+    }
+    let manager = discover(documents, Some(game_config::CONTENT_MANAGER_NAME))?;
+    Ok(manager.into_iter().next().or(own))
 }
 
 #[tauri::command]
@@ -355,14 +381,18 @@ pub async fn launch_installed_game(
     state: State<'_, Arc<AppState>>,
     game: String,
 ) -> Result<(), String> {
-    if state.presets.read().running_games.contains(&game) {
+    if state
+        .presets
+        .read()
+        .running_games
+        .iter()
+        .any(|running| running == game.trim())
+    {
         return Err("This game is already running.".into());
     }
     let documents = state.documents.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let target = discover(&documents, Some(&game))?
-            .into_iter()
-            .next()
+        let target = launch_target(&documents, &game)?
             .ok_or("The game executable could not be found. Scan installed games again.")?;
         if !target.can_launch {
             return Err(
@@ -394,6 +424,37 @@ pub async fn launch_installed_game(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_custom_executable_is_discovered_detected_and_cleared() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let config_dir = root.join("KimDog Controller");
+        fs::create_dir_all(&config_dir).unwrap();
+        let name = "KimDog executable fixture";
+        fs::write(
+            config_dir.join("GameConfigInfo.xml"),
+            format!("<Game_Config><Game><name>{name}</name><rank>0</rank><program>kimdog-test-missing.exe</program></Game></Game_Config>"),
+        )
+        .unwrap();
+        let executable = std::env::current_exe().unwrap();
+        change_custom_path(&root, name, Some(executable.clone())).unwrap();
+        let entry = discover(&root, Some(name)).unwrap().remove(0);
+        assert_eq!(entry.executable, executable.canonicalize().unwrap());
+        assert!(entry.can_launch && entry.custom_path);
+        let running = |system: &mut System| {
+            crate::game_detection::running_games(
+                system,
+                game_config::read(&root).unwrap().games,
+                Some(&root),
+            )
+        };
+        let mut system = System::new();
+        assert_eq!(running(&mut system), [name]);
+        change_custom_path(&root, name, None).unwrap();
+        assert!(discover(&root, Some(name)).unwrap().is_empty());
+        assert!(running(&mut system).is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn finds_a_nested_executable_in_steam_library_without_accepting_path_escape() {

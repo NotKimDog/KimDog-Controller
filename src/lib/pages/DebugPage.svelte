@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { every } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -55,7 +56,7 @@
       ["Mapping", snapshot.mapping_status],
       ["vJoy", snapshot.virtual_status],
       ["Slow DirectInput read", snapshot.input_timing.direct_input_ms
-        ? `${snapshot.input_timing.direct_input_device} · ${snapshot.input_timing.direct_input_ms} ms` : ""],
+        ? `${snapshot.input_timing.direct_input_device} Â· ${snapshot.input_timing.direct_input_ms} ms` : ""],
       ["Slow vJoy update", snapshot.input_timing.vjoy_ms ? `${snapshot.input_timing.vjoy_ms} ms` : ""],
       ["Keyboard output", snapshot.mapped_keyboard ? "Enabled" : "Disabled"],
       ["Indicator stalks", snapshot.stalks],
@@ -150,8 +151,8 @@
 
   onMount(() => {
     void refresh();
-    const timer = window.setInterval(refresh, 100);
-    return () => window.clearInterval(timer);
+    const timer = every(100, refresh);
+    return () => timer();
   });
 </script>
 
@@ -199,7 +200,7 @@
           <dt>Input mapping</dt><dd>{snapshot.mapping_status} Â· keyboard {snapshot.mapped_keyboard ? "enabled" : "disabled"}</dd>
           <dt>vJoy</dt><dd>{snapshot.virtual_status}</dd>
           {#if snapshot.input_timing.direct_input_ms}
-            <dt>Last slow DirectInput read</dt><dd>{snapshot.input_timing.direct_input_device} · {snapshot.input_timing.direct_input_ms} ms</dd>
+            <dt>Last slow DirectInput read</dt><dd>{snapshot.input_timing.direct_input_device} Â· {snapshot.input_timing.direct_input_ms} ms</dd>
           {/if}
           {#if snapshot.input_timing.vjoy_ms}
             <dt>Last slow vJoy update</dt><dd>{snapshot.input_timing.vjoy_ms} ms</dd>
@@ -265,25 +266,21 @@
 </div>
 
 <style>
-  .page { padding: 28px 32px 48px; max-width: 1200px; display: grid; gap: 14px; }
-  header,.actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-  h1 { font-size: 24px; }
-  h2 { font-size: 17px; margin-bottom: 8px; }
-  p,dt,time { color: var(--kmd-muted); }
+  .page { display: grid; gap: 14px; }
+  .page > header { margin-bottom: 0; }
+  header, .actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  h2 { margin-bottom: 8px; }
+  p, dt, time { color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(320px,100%),1fr)); gap: 14px; }
-  section { background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); padding: 16px; }
-  dl { display: grid; grid-template-columns: minmax(95px,auto) 1fr; gap: 5px 12px; margin: 10px 0; }
-  dd { margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+  section { background: var(--panel); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); padding: 18px 20px; }
+  dl { display: grid; grid-template-columns: minmax(95px, auto) 1fr; gap: 5px 12px; margin: 10px 0; }
   meter { width: 100%; height: 15px; display: block; }
-  ol { max-height: 280px; overflow: auto; list-style: none; padding: 0; margin: 0; }
-  li,.axis { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 4px 0; }
+  ol { max-height: 280px; overflow: auto; list-style: none; }
+  li, .axis { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 4px 0; }
   .axis meter { grid-column: 1 / -1; }
   .axis span:nth-child(2) { justify-self: end; }
-  button { background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 8px; padding: 8px 12px; }
-  button:disabled { opacity: .5; }
   .calibration { border-top: 1px solid var(--kmd-stroke); margin-top: 14px; padding-top: 14px; display: grid; gap: 8px; }
   .calibration label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .calibration .actions { justify-content: flex-start; }
-  .calibration select { max-width: 100%; }
 </style>

@@ -4,15 +4,26 @@ use std::net::{Ipv4Addr, UdpSocket};
 use std::time::{Duration, Instant};
 
 pub(in crate::telemetry) const NAME: &str = "DiRT Rally 2.0";
+/// These Codemasters games send the same `extradata="3"` packet. Each one's
+/// name is also its folder under Documents/My Games.
+pub(in crate::telemetry) const GAMES: &[(&str, &str)] = &[
+    (NAME, "dirt-rally-2"),
+    ("DiRT Rally", "dirt-rally"),
+    ("DiRT 4", "dirt-4"),
+];
 const BIND_ERROR: &str =
     "Cannot listen on 127.0.0.1:20777. Close other telemetry listeners using that port.";
 
-pub(in crate::telemetry) fn setup() -> SetupGuide {
+pub(in crate::telemetry) fn supports(name: &str) -> bool {
+    GAMES.iter().any(|(game, _)| *game == name)
+}
+
+pub(in crate::telemetry) fn setup(name: &str) -> SetupGuide {
     SetupGuide {
-        game: NAME.into(),
+        game: name.into(),
         steps: vec![
-            "Close DiRT Rally 2.0 after launching it at least once.".into(),
-            "Open Documents/My Games/DiRT Rally 2.0/hardwaresettings/hardware_settings_config.xml. For VR, use hardware_settings_config_vr.xml.".into(),
+            format!("Close {name} after launching it at least once."),
+            format!("Open Documents/My Games/{name}/hardwaresettings/hardware_settings_config.xml. For VR, use hardware_settings_config_vr.xml."),
             r#"In motion_platform, set the udp entry to <udp enabled="true" extradata="3" ip="127.0.0.1" port="20777" delay="1" />."#.into(),
             "Save the file, reopen the game and start a stage.".into(),
         ],
@@ -83,6 +94,30 @@ fn decode(data: &[u8]) -> Option<Sample> {
             ("Last stage time (s)", 248),
             ("Idle speed (RPM)", 256),
             ("Forward gears", 260),
+            ("Total distance (m)", 12),
+            ("Right direction X", 44),
+            ("Right direction Y", 48),
+            ("Right direction Z", 52),
+            ("Forward direction X", 56),
+            ("Forward direction Y", 60),
+            ("Forward direction Z", 64),
+            ("Current lap", 144),
+            ("SLI light support", 152),
+            ("Race position", 156),
+            ("KERS level", 160),
+            ("KERS capacity", 164),
+            ("DRS enabled", 168),
+            ("Traction control setting", 172),
+            ("ABS level", 176),
+            ("Fuel level", 180),
+            ("Fuel capacity", 184),
+            ("In pits", 188),
+            ("Rear left tyre pressure (psi)", 220),
+            ("Rear right tyre pressure (psi)", 224),
+            ("Front left tyre pressure (psi)", 228),
+            ("Front right tyre pressure (psi)", 232),
+            ("Laps completed", 236),
+            ("Total laps", 240),
         ]
         .into_iter()
         .filter_map(|(label, offset)| {
@@ -126,6 +161,7 @@ impl Receiver {
         for _ in 0..256 {
             match socket.recv_from(&mut buffer) {
                 Ok((length, _)) => {
+                    crate::telemetry::forward::send(&buffer[..length]);
                     if let Some(sample) = decode(&buffer[..length]) {
                         latest = Some(sample);
                     }
@@ -154,6 +190,8 @@ mod tests {
             (120, -0.25),
             (132, 10.0),
             (148, 675.0),
+            (156, 3.0),
+            (232, 24.5),
             (252, 800.0),
         ] {
             packet[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
@@ -165,6 +203,8 @@ mod tests {
         );
         assert_eq!(sample.inputs.throttle, Some(0.75));
         assert_eq!(sample.inputs.steering, Some(-0.25));
+        assert_eq!(sample.extra["Race position"], 3.0);
+        assert_eq!(sample.extra["Front right tyre pressure (psi)"], 24.5);
         assert!(decode(&packet[..263]).is_none());
         assert!(decode(&[0; 264]).is_none());
     }

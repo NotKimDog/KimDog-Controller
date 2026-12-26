@@ -2,11 +2,14 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
+  import { publishedReleases } from "../updates";
+  import changelog from "../changelog.json";
+
+  const history = changelog as { version: string; date: string; notes: string[] }[];
 
   type Channel = "early_access" | "stable";
   type Release = { tag_name: string; name: string | null; body: string | null };
-  const repository = "https://github.com/NotKimDog/KimDog-Controller/releases";
-  const releaseApi = "https://api.github.com/repos/NotKimDog/KimDog-Controller/releases?per_page=30";
+  const downloads = "https://kimdog-logistics.com/controller";
   let channel = $state<Channel | null>(null);
   let update = $state<Release | null>(null);
   let busy = $state(false);
@@ -39,12 +42,7 @@
         channel = next;
         downloadedTag = "";
       }
-      const response = await fetch(releaseApi, {
-        headers: { Accept: "application/vnd.github+json" },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}.`);
-      const releases = await response.json();
+      const releases = await publishedReleases();
       update = await invoke<Release | null>("select_update", { channel, releases });
       if (!update) status = releases.length ? "No newer release on this channel." : "No releases have been published yet.";
     } catch (reason) {
@@ -77,7 +75,7 @@
   }
 
   async function viewRelease() {
-    const url = update ? repository + "/tag/" + encodeURIComponent(update.tag_name) : repository;
+    const url = downloads;
     try { await open(url); }
     catch (reason) { error = String(reason); }
   }
@@ -111,22 +109,29 @@
           <button disabled={action !== null} onclick={() => prepareUpdate(update!)}>Download update</button>
         {/if}
       {/if}
-      <button onclick={viewRelease}>Open release on GitHub</button>
+      <button onclick={viewRelease}>Open download page</button>
     </div>
-    {#if action === "download"}<p role="status">Downloading and verifying the update…</p>
-    {:else if action === "install"}<p role="status">Preparing to close and install…</p>
+    {#if action === "download"}<p role="status">Downloading and verifying the updateâ€¦</p>
+    {:else if action === "install"}<p role="status">Preparing to close and installâ€¦</p>
     {:else if downloadedTag === update.tag_name}<p role="status">Verified and ready to install after you close your game.</p>{/if}
   {:else if status}<p role="status">{status}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if history.length}
+    <h3>What has changed</h3>
+    {#each history as entry, index (entry.version)}
+      <details open={index === 0}>
+        <summary>Version {entry.version} Â· {new Date(entry.date).toLocaleDateString("en-GB")}</summary>
+        <ul>{#each entry.notes as note (note)}<li>{note}</li>{/each}</ul>
+      </details>
+    {/each}
+  {/if}
 </section>
 
 <style>
-  section { display: grid; gap: 10px; justify-items: start; padding: 16px; margin-top: 14px; border: 1px solid var(--kmd-stroke); border-radius: var(--radius); background: var(--kmd-surface); }
-  h2 { font-size: 17px; }
-  h3 { font-size: 14px; }
+  section { display: grid; gap: 10px; justify-items: start; padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: var(--radius); background: var(--panel); }
   .actions, label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  button,select { color: inherit; background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 6px; padding: 6px 10px; }
-  button:disabled { opacity: .6; }
   pre { max-height: 14rem; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); }
+  summary { cursor: pointer; }
+  ul { margin: 6px 0; padding-left: 18px; line-height: 1.7; color: var(--kmd-muted); }
 </style>

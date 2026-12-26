@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { ordered } from "../favourites.svelte";
+  import Spinner from "../components/Spinner.svelte";
+  import { every } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -6,7 +9,9 @@
   type Axis = { id: string; device: string; name: string; min: number; max: number; raw: number };
   type Settings = { enabled: boolean; source: string; invert: boolean; mode: "axis" | "button"; virtual_axis: number; virtual_button: number; threshold: number };
   type View = { settings: Settings; axes: Axis[]; pressed: boolean; status: string };
+  import HardwarePanel from "../components/HardwarePanel.svelte";
   let { platform }: { platform: string | undefined } = $props();
+  let tab = $state("device");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
   const output = $derived(linux ? "Virtual controller" : "vJoy");
@@ -18,6 +23,8 @@
   let axes = $derived(view?.axes.filter((axis) => axis.max > axis.min) ?? []);
   let selected = $derived(axes.find((axis) => axis.id === draft?.source));
   let position = $derived(selected ? (draft?.invert ? 1 - fraction(selected) : fraction(selected)) * 100 : null);
+  // The lever as the hardware reports it, before any mapping here.
+  let lever = $derived(selected ?? axes.find((axis) => /handbrake|\bHBP\b/i.test(`${axis.device} ${axis.name}`)));
   let capture = $state(false);
   let baseline = new Map<string, number>();
   let saving = $state(false);
@@ -82,14 +89,22 @@
   onMount(() => {
     if (!supported) return;
     void refresh();
-    const timer = window.setInterval(refresh, 33);
-    return () => window.clearInterval(timer);
+    const timer = every(33, refresh);
+    return () => timer();
   });
 </script>
 
-<div class="page">
+{#if saving}<Spinner floating label="Saving…" />{/if}
+
+<div class="page wide">
   <header><h1>Handbrake</h1><p>Monitor handbrake travel and set its {linux ? "virtual controller" : "vJoy"} output.</p></header>
-  {#if !supported}
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
+    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
+  </div>
+  {#if tab === "device"}
+    <HardwarePanel kind="handbrake" live={[lever ? fraction(lever) * 100 : null]} />
+  {:else if !supported}
     <p>Live handbrake input and vJoy output are available on Windows and Linux.</p>
   {:else if draft}
     <form onsubmit={save}>
@@ -104,7 +119,7 @@
             <select bind:value={draft.source} onchange={() => capture = false}>
               <option value="">Choose an axis</option>
               {#if draft.source && !selected}<option value={draft.source}>Saved axis unavailable</option>{/if}
-              {#each axes as axis (axis.id)}<option value={axis.id}>{axis.device} · {axis.name}</option>{/each}
+              {#each ordered("devices", axes, (axis) => `${axis.device} · ${axis.name}`) as axis (axis.id)}<option value={axis.id}>{axis.device} · {axis.name}</option>{/each}
             </select>
           </label>
           <label><input type="checkbox" bind:checked={draft.invert} /> Invert</label>
@@ -150,30 +165,23 @@
       <button class="primary" disabled={saving}>Save handbrake settings</button>
     </form>
   {:else if !error}
-    <p>Looking for handbrake input…</p>
+    <Spinner label="Looking for handbrake input…" />
   {/if}
   {#if message}<p role="status">{privacy.text(message)}</p>{/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </div>
 
 <style>
-  .page { padding: clamp(20px, 3vw, 44px); max-width: 960px; margin-inline: auto; }
-  header { margin-bottom: 18px; }
-  h1 { font-size: 28px; }
-  h2 { font-size: 17px; }
   p { color: var(--kmd-muted); margin-top: 4px; }
   .error { color: var(--kmd-warning); }
   form, .card { display: grid; gap: 12px; }
   form { justify-items: start; }
-  .card { width: 100%; background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); padding: 16px; }
+  .card { width: 100%; }
   .row, .reading, label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .reading { justify-content: space-between; }
-  output { font-variant-numeric: tabular-nums; font-size: 20px; }
+  output { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 650; }
   .track { position: relative; }
-  meter { display: block; width: 100%; height: 14px; accent-color: var(--kmd-accent); }
+  meter { display: block; width: 100%; height: 14px; }
   .threshold { position: absolute; inset-block: 0; border-left: 2px solid var(--kmd-warning); pointer-events: none; }
-  input[type="number"] { width: 4.5rem; }
-  input[type="number"], select, button { color: inherit; padding: 6px 9px; background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 6px; }
-  button:disabled { opacity: .55; }
-  .primary { background: var(--kmd-accent); color: var(--kmd-canvas); }
+  input[type="number"] { width: 5.5rem; }
 </style>

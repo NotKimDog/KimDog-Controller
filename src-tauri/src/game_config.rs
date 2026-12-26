@@ -3,7 +3,9 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const CONTENT_MANAGER_NAME: &str = "Assetto Corsa(CM)";
+pub(crate) const CONTENT_MANAGER_NAME: &str = "Assetto Corsa(CM)";
+/// Content Manager launches this game, so both go by its name.
+pub(crate) const ASSETTO_CORSA: &str = "Assetto Corsa";
 const FILE_NAME: &str = "GameConfigInfo.xml";
 const DEFAULT_CONFIG: &str = include_str!("../resources/GameConfigInfo.xml");
 

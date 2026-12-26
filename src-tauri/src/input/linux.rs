@@ -152,6 +152,8 @@ pub(super) fn run(weak: Weak<AppState>) {
     let mut previous_handbrake = None;
     let mut handbrake_pressed = false;
     let mut last_axis_sample = Instant::now();
+    let mut filters: [AxisFilter; 3] = Default::default();
+    let mut monitor = super::health::Monitor::default();
     let mut sequence = 0;
     let mut next_scan = Instant::now();
     let mut next_retry = Instant::now();
@@ -249,6 +251,8 @@ pub(super) fn run(weak: Weak<AppState>) {
         });
 
         let mut wanted = Report::NEUTRAL;
+        let mut pedal_trace = [None; 3];
+        let mut alerts = Vec::new();
         let (enabled, gear, conflict, keyboard_status) = {
             let store = state.input.read();
             let settings = &store.view.settings;
@@ -313,15 +317,15 @@ pub(super) fn run(weak: Weak<AppState>) {
             }
 
             let pedals = &settings.virtual_pedals;
-            if pedals.enabled {
-                for (index, binding) in pedals.axes.iter().enumerate() {
-                    let travel = axes
-                        .iter()
-                        .find(|axis| axis.id == binding.source)
-                        .and_then(|axis| binding.output_fraction(axis));
-                    wanted.axes[index] = output_axis(travel);
+            let seconds = now.duration_since(last_axis_sample).as_secs_f64().min(0.1);
+            for (index, binding) in pedals.axes.iter().enumerate() {
+                pedal_trace[index] = filters[index].step(binding, &axes, seconds);
+                if pedals.enabled {
+                    wanted.axes[index] =
+                        output_axis(pedal_trace[index].map(|sample| sample.output));
                 }
             }
+            alerts = super::check_health(&mut monitor, settings, &axes, now);
 
             let handbrake = &settings.handbrake;
             if previous_handbrake.as_ref() != Some(handbrake) {
@@ -411,6 +415,8 @@ pub(super) fn run(weak: Weak<AppState>) {
                 store.view.axis_sample_gap_ms = Some(gap.min(u32::MAX as u128) as u32);
             }
             store.view.axes = axes;
+            store.view.pedal_trace = pedal_trace;
+            store.view.alerts = alerts;
             store.view.shifter_gear = gear;
             store.view.shifter_conflict = conflict;
             store.view.handbrake_pressed = handbrake_pressed;

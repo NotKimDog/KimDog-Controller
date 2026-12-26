@@ -1,6 +1,9 @@
+#[cfg(windows)]
+mod carx_setup;
 mod f1;
 #[cfg(windows)]
 mod farming;
+pub mod forward;
 mod games;
 #[cfg(test)]
 use games::decode_scs;
@@ -191,7 +194,7 @@ pub fn supported_games() -> Vec<SupportedGame> {
         (
             "ac",
             "Assetto Corsa",
-            "Built-in shared memory during a driving session",
+            "Built-in shared memory with an optional KimDog app for additional CSP channels",
             true,
         ),
         (
@@ -221,7 +224,7 @@ pub fn supported_games() -> Vec<SupportedGame> {
         (
             "raceroom",
             "RaceRoom Racing Experience",
-            "Built-in shared memory API 3.5",
+            "Built-in shared memory API 3.5 and 3.6",
             true,
         ),
         (
@@ -231,22 +234,45 @@ pub fn supported_games() -> Vec<SupportedGame> {
             true,
         ),
         (
+            "le-mans-ultimate",
+            games::le_mans_ultimate::NAME,
+            "Built-in LMU_Data shared memory",
+            true,
+        ),
+        (
             "fs25",
             "Farming Simulator 25",
             "Requires the KimDog Telemetry mod",
             true,
         ),
+        (
+            "fs19",
+            "Farming Simulator 19",
+            "Requires the KimDog Telemetry mod",
+            true,
+        ),
+        (
+            "ams2",
+            games::ams2::NAME,
+            "Built-in Project CARS 2 shared memory",
+            true,
+        ),
     ]
     .into_iter()
     .map(|(id, name, notes, ready)| SupportedGame {
-        setup_mode: if matches!(id, "ats" | "ets2" | "fs22" | "fs25") {
+        setup_mode: if matches!(id, "ac" | "ats" | "ets2" | "fs19" | "fs22" | "fs25") {
             SetupMode::Automatic
+        } else if id == "le-mans-ultimate" && cfg!(windows) {
+            SetupMode::Guided
         } else {
             SetupMode::BuiltIn
         },
         setup_steps: match id {
+            "ac" => vec!["With CSP installed, use Configure to add the optional KimDog Telemetry Lua app. Open it from the in-game app sidebar if it is not active.".into()],
             "ats" | "ets2" => vec!["Install the telemetry plug-in, then reopen the game and enter a driving session.".into()],
-            "fs22" | "fs25" => vec!["Install KimDog Telemetry, then enable it for your save before loading the game.".into()],
+            "fs19" | "fs22" | "fs25" => vec!["Install KimDog Telemetry, then enable it for your save before loading the game.".into()],
+            "ams2" => games::ams2::setup().steps,
+            "le-mans-ultimate" if cfg!(windows) => games::le_mans_ultimate::setup().steps,
             _ => vec!["Start a driving session. The app reads the game's built-in shared memory automatically.".into()],
         },
         id: id.into(),
@@ -260,13 +286,102 @@ pub fn supported_games() -> Vec<SupportedGame> {
         notes: notes.into(),
     })
     .chain([SupportedGame {
+        setup_mode: SetupMode::Guided,
+        setup_steps: games::live_for_speed::setup().steps,
+        id: "lfs".into(),
+        name: games::live_for_speed::NAME.into(),
+        status: "available".into(),
+        notes: "Built-in OutGauge UDP on 127.0.0.1:29998".into(),
+    }])
+    .chain([SupportedGame {
         setup_mode: if cfg!(windows) { SetupMode::Automatic } else { SetupMode::Guided },
-        setup_steps: games::dirt_rally_2::setup().steps,
-        id: "dirt-rally-2".into(),
-        name: games::dirt_rally_2::NAME.into(),
+        setup_steps: games::carx_drift_racing_online::setup().steps,
+        id: "carx-drift-racing-online".into(),
+        name: games::carx_drift_racing_online::NAME.into(),
+        status: "available".into(),
+        notes: "Requires the KSL ErinsMod OutGauge API".into(),
+    }])
+    .chain([SupportedGame {
+        setup_mode: if cfg!(windows) {
+            SetupMode::Automatic
+        } else {
+            SetupMode::Guided
+        },
+        setup_steps: games::beamng_drive::setup().steps,
+        id: "beamng-drive".into(),
+        name: games::beamng_drive::NAME.into(),
+        status: "available".into(),
+        notes: "OutGauge, MotionSim and optional KimDog engine and wheel telemetry".into(),
+    }])
+    .chain(games::dirt_rally_2::GAMES.iter().map(|&(name, id)| SupportedGame {
+        setup_mode: if cfg!(windows) {
+            SetupMode::Automatic
+        } else {
+            SetupMode::Guided
+        },
+        setup_steps: games::dirt_rally_2::setup(name).steps,
+        id: id.into(),
+        name: name.into(),
         status: "available".into(),
         notes: "Built-in UDP telemetry requires a game configuration change".into(),
+    }))
+    .chain([SupportedGame {
+        setup_mode: if cfg!(windows) {
+            SetupMode::Automatic
+        } else {
+            SetupMode::Guided
+        },
+        setup_steps: games::rfactor1::setup(games::rfactor1::AUTOMOBILISTA).steps,
+        id: "automobilista".into(),
+        name: games::rfactor1::AUTOMOBILISTA.into(),
+        status: "available".into(),
+        notes: "Shared memory via the rFactor Shared Memory Map plugin".into(),
     }])
+    .chain([SupportedGame {
+        setup_mode: if cfg!(windows) { SetupMode::Automatic } else { SetupMode::Guided },
+        setup_steps: games::ea_sports_wrc::setup().steps,
+        id: games::ea_sports_wrc::ID.into(),
+        name: games::ea_sports_wrc::NAME.into(),
+        status: "available".into(),
+        notes: "Built-in session telemetry on 127.0.0.1:20778".into(),
+    }])
+    .chain([
+        SupportedGame {
+            setup_mode: if cfg!(windows) {
+                SetupMode::Automatic
+            } else {
+                SetupMode::Guided
+            },
+            setup_steps: games::rfactor1::setup(games::rfactor1::NAME).steps,
+            id: "rfactor1".into(),
+            name: games::rfactor1::NAME.into(),
+            status: "available".into(),
+            notes: "Shared memory via the rFactor Shared Memory Map plugin ($rFactorShared$)".into(),
+        },
+        SupportedGame {
+            setup_mode: if cfg!(windows) {
+                SetupMode::Automatic
+            } else {
+                SetupMode::Guided
+            },
+            setup_steps: games::rfactor2::setup().steps,
+            id: "rfactor2".into(),
+            name: games::rfactor2::NAME.into(),
+            status: "available".into(),
+            notes: "Shared memory via the rFactor 2 Shared Memory Map plugin ($rFactor2SMMP_$)".into(),
+        },
+    ])
+    .chain(games::forza::GAMES.iter().map(|&(name, id)| SupportedGame {
+        setup_mode: SetupMode::Guided,
+        setup_steps: games::forza::setup(name).steps,
+        id: id.into(),
+        name: name.into(),
+        status: "available".into(),
+        notes: format!(
+            "Built-in Forza Data Out UDP on port {}",
+            games::forza::port(name)
+        ),
+    }))
     .chain(
         games::F1
             .iter()
@@ -366,7 +481,7 @@ fn gear(value: i32) -> Option<i8> {
 
 pub fn start(app: &Arc<crate::state::AppState>, handle: tauri::AppHandle) {
     let weak = Arc::downgrade(app);
-    std::thread::spawn(move || monitor(weak, handle));
+    crate::spawn_named("telemetry", move || monitor(weak, handle));
     #[cfg(windows)]
     {
         let weak = Arc::downgrade(app);
@@ -375,7 +490,12 @@ pub fn start(app: &Arc<crate::state::AppState>, handle: tauri::AppHandle) {
 }
 
 pub fn supports_game(name: &str) -> bool {
-    name == games::dirt_rally_2::NAME
+    name == games::carx_drift_racing_online::NAME
+        || name == games::beamng_drive::NAME
+        || games::dirt_rally_2::supports(name)
+        || name == games::live_for_speed::NAME
+        || games::forza::supports(name)
+        || name == games::ea_sports_wrc::NAME
         || f1::format(name).is_some()
         || (cfg!(windows)
             && matches!(
@@ -387,9 +507,15 @@ pub fn supports_game(name: &str) -> bool {
                     | "Assetto Corsa Evo"
                     | "Assetto Corsa Competizione"
                     | "iRacing"
+                    | "Automobilista 2"
+                    | games::le_mans_ultimate::NAME
                     | "RaceRoom Racing Experience"
+                    | "Farming Simulator 19"
                     | "Farming Simulator 22"
                     | "Farming Simulator 25"
+                    | games::rfactor1::NAME
+                    | games::rfactor1::AUTOMOBILISTA
+                    | games::rfactor2::NAME
             ))
 }
 
@@ -431,14 +557,19 @@ fn feed_status(
         live_window,
         lost_window,
     );
+    if let Some((_, sample)) = last {
+        update(&mut status, sample);
+    }
     match status.feed_state {
-        FeedState::Connected => {
-            if let Some((_, sample)) = last {
-                update(&mut status, sample);
-            }
+        FeedState::Connected => {}
+        FeedState::Weak => {
+            status.connected = false;
+            status.note = "Telemetry interrupted · showing last received values".into();
         }
-        FeedState::Weak => status.note = "Telemetry interrupted · waiting for fresh frames".into(),
-        FeedState::Lost => status.note = "Telemetry feed lost · still listening".into(),
+        FeedState::Lost => {
+            status.connected = false;
+            status.note = "Telemetry feed lost · showing last received values".into();
+        }
         _ => status.note = waiting_note.into(),
     }
     status
@@ -466,11 +597,18 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
         .and_then(|file| serde_json::from_slice(&file).ok())
         .unwrap_or_default();
     let mut dirt_configured = false;
+    let mut wrc_configured = false;
     let mut previous = None;
     let mut sequence = None;
     let mut last = None;
+    let mut retained_status: Option<TelemetryStatus> = None;
     let mut f1_receiver = None;
     let mut dirt_receiver = None;
+    let mut beam_receiver = None;
+    let mut carx_receiver = None;
+    let mut lfs_receiver = None;
+    let mut forza_receiver = None;
+    let mut wrc_receiver = None;
     let mut changed_at = Instant::now();
     let mut running_notified = std::collections::HashSet::new();
     while let Some(state) = app.upgrade() {
@@ -481,15 +619,39 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
         running_notified.retain(|name| games.contains(name));
         let source = games.iter().find(|name| supports_game(name));
         if source != previous.as_ref() {
-            dirt_configured = source.is_some_and(|name| name == games::dirt_rally_2::NAME)
-                && install::dirt_udp_configured(&state.documents);
+            if source.is_none() && games.is_empty() {
+                let mut retained = state.telemetry.read().clone();
+                if retained.active_game.is_some()
+                    && (retained.connected
+                        || retained.source_sequence.is_some()
+                        || !retained.native_channels.is_empty()
+                        || !retained.extra.is_empty())
+                {
+                    retained.connected = false;
+                    retained.feed_state = FeedState::Lost;
+                    retained.note = "Game closed · showing the last telemetry received".into();
+                    retained_status = Some(retained);
+                }
+            }
+            dirt_configured = source.is_some_and(|name| {
+                games::dirt_rally_2::supports(name)
+                    && install::dirt_udp_configured(&state.documents, name)
+            });
+            wrc_configured = source.is_some_and(|name| name == games::ea_sports_wrc::NAME)
+                && games::ea_sports_wrc::configured(&state.documents);
             previous = source.cloned();
             sequence = None;
             last = None;
             f1_receiver = None;
             dirt_receiver = None;
+            beam_receiver = None;
+            carx_receiver = None;
+            lfs_receiver = None;
+            forza_receiver = None;
+            wrc_receiver = None;
             changed_at = Instant::now();
             games::reset_iracing();
+            forward::activate(&state.documents, source.map(String::as_str));
         }
         let f1_format = source.and_then(|name| f1::format(name));
         match (source, f1_format) {
@@ -534,13 +696,75 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                 }
                 *state.telemetry.write() = status;
             }
-            (Some(name), None) if name == games::dirt_rally_2::NAME => {
+            (Some(name), None)
+                if matches!(
+                    name.as_str(),
+                    games::beamng_drive::NAME
+                        | games::carx_drift_racing_online::NAME
+                        | games::live_for_speed::NAME
+                ) || games::forza::supports(name) =>
+            {
+                let now = Instant::now();
+                let (result, waiting, setup) = if games::forza::supports(name) {
+                    (
+                        forza_receiver
+                            .get_or_insert_with(|| games::forza::Receiver::new(name))
+                            .read(now),
+                        "Waiting for Forza Data Out UDP on port 5301",
+                        games::forza::setup as fn(&str) -> SetupGuide,
+                    )
+                } else if name == games::beamng_drive::NAME {
+                    (
+                        beam_receiver
+                            .get_or_insert_with(games::beamng_drive::Receiver::new)
+                            .read(now),
+                        "Waiting for BeamNG OutGauge, MotionSim, or the KimDog add-on",
+                        (|_| games::beamng_drive::setup()) as fn(&str) -> SetupGuide,
+                    )
+                } else if name == games::live_for_speed::NAME {
+                    (
+                        lfs_receiver
+                            .get_or_insert_with(games::live_for_speed::Receiver::new)
+                            .read(now),
+                        "Waiting for Live for Speed OutGauge UDP on 127.0.0.1:29998",
+                        (|_| games::live_for_speed::setup()) as fn(&str) -> SetupGuide,
+                    )
+                } else {
+                    (
+                        carx_receiver
+                            .get_or_insert_with(games::carx_drift_racing_online::Receiver::new)
+                            .read(now),
+                        "Waiting for CarX ErinsMod OutGauge UDP",
+                        (|_| games::carx_drift_racing_online::setup()) as fn(&str) -> SetupGuide,
+                    )
+                };
+                let mut status = match result {
+                    Ok(sample) => {
+                        if let Some(sample) = sample {
+                            last = Some((now, sample));
+                        }
+                        feed_status(name, waiting, last.as_ref(), now)
+                    }
+                    Err(error) => {
+                        let mut status = feed_status(name, error, None, now);
+                        status.feed_state = FeedState::Unavailable;
+                        status
+                    }
+                };
+                if status.feed_state == FeedState::Waiting
+                    && changed_at.elapsed() >= Duration::from_secs(3)
+                {
+                    status.setup = Some(setup(name));
+                }
+                *state.telemetry.write() = status;
+            }
+            (Some(name), None) if games::dirt_rally_2::supports(name) => {
                 let now = Instant::now();
                 let receiver = dirt_receiver.get_or_insert_with(games::dirt_rally_2::Receiver::new);
                 let waiting = if dirt_configured {
                     "UDP is enabled. Start a stage to receive telemetry."
                 } else {
-                    "Waiting for DiRT Rally 2.0 UDP telemetry."
+                    "Waiting for DiRT UDP telemetry."
                 };
                 let mut status = match receiver.read(now) {
                     Ok(sample) => {
@@ -559,11 +783,41 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                     && !dirt_configured
                     && changed_at.elapsed() >= Duration::from_secs(3)
                 {
-                    let guide = games::dirt_rally_2::setup();
+                    let guide = games::dirt_rally_2::setup(name);
                     if running_notified.insert(name.clone()) {
                         request_setup_notification(&handle, &guide);
                     }
                     status.setup = Some(guide);
+                }
+                *state.telemetry.write() = status;
+            }
+            (Some(name), None) if name == games::ea_sports_wrc::NAME => {
+                let now = Instant::now();
+                let receiver = wrc_receiver
+                    .get_or_insert_with(|| games::ea_sports_wrc::Receiver::new(&state.documents));
+                let mut status = match receiver.read(now) {
+                    Ok(sample) => {
+                        if let Some(sample) = sample {
+                            last = Some((now, sample));
+                        }
+                        feed_status(
+                            name,
+                            "Waiting for an EA SPORTS WRC rally stage on UDP 20778.",
+                            last.as_ref(),
+                            now,
+                        )
+                    }
+                    Err(error) => {
+                        let mut status = feed_status(name, error, None, now);
+                        status.feed_state = FeedState::Unavailable;
+                        status
+                    }
+                };
+                if last.is_none()
+                    && !wrc_configured
+                    && changed_at.elapsed() >= Duration::from_secs(3)
+                {
+                    status.setup = Some(games::ea_sports_wrc::setup());
                 }
                 *state.telemetry.write() = status;
             }
@@ -588,7 +842,7 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                         last = Some((now, sample));
                     }
                 }
-                *state.telemetry.write() = feed_status(
+                let mut status = feed_status(
                     name,
                     if ambiguous {
                         "Close the other Assetto Corsa game using the same shared memory."
@@ -598,11 +852,52 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                     last.as_ref(),
                     now,
                 );
+                if name == games::le_mans_ultimate::NAME
+                    && sequence.is_none()
+                    && changed_at.elapsed() >= Duration::from_secs(3)
+                {
+                    status.setup = Some(games::le_mans_ultimate::setup());
+                }
+                *state.telemetry.write() = status;
             }
             _ => {
-                *state.telemetry.write() = TelemetryStatus::without_feed(games.first());
+                *state.telemetry.write() =
+                    retained_status.clone().map_or_else(
+                        || TelemetryStatus::without_feed(games.first()),
+                        |mut retained| {
+                            retained.connected = false;
+                            retained.feed_state = FeedState::Lost;
+                            retained.note =
+                                if games.is_empty() {
+                                    "Game closed · showing the last telemetry received".into()
+                                } else {
+                                    format!(
+                                "{} has no telemetry feed · showing the last sample from {}",
+                                games.first().map(String::as_str).unwrap_or("Current game"),
+                                retained.active_game.as_deref().unwrap_or("the previous game")
+                            )
+                                };
+                            retained
+                        },
+                    );
             }
         }
+        let current = state.telemetry.read();
+        let has_sample = current.connected
+            || current.source_sequence.is_some()
+            || current.rpm.is_some()
+            || current.speed_kmh.is_some()
+            || current.gear.is_some()
+            || current.inputs.throttle.is_some()
+            || current.inputs.brake.is_some()
+            || current.inputs.clutch.is_some()
+            || current.inputs.steering.is_some()
+            || !current.extra.is_empty()
+            || !current.native_channels.is_empty();
+        if has_sample {
+            retained_status = Some(current.clone());
+        }
+        drop(current);
         let interval = if source.is_some() { 16 } else { 100 };
         drop(state);
         std::thread::sleep(Duration::from_millis(interval));
@@ -652,7 +947,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stale_feed_clears_values_before_becoming_lost() {
+    fn stale_feed_retains_last_values_while_marking_feed_stale() {
         let start = Instant::now();
         let sample = (
             start,
@@ -676,8 +971,8 @@ mod tests {
         let weak = read(1000);
         assert_eq!(weak.feed_state, FeedState::Weak);
         assert!(!weak.connected);
-        assert!(!weak.left);
-        assert_eq!(weak.rpm, None);
+        assert!(weak.left);
+        assert_eq!(weak.rpm, Some(1800));
         assert_eq!(read(4000).feed_state, FeedState::Lost);
     }
 

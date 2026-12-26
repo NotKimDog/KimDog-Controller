@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { every } from "../ui.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -31,8 +32,8 @@
 
   onMount(() => {
     void refresh();
-    const timer = window.setInterval(refresh, 1200);
-    return () => { mounted = false; window.clearInterval(timer); };
+    const timer = every(1200, refresh);
+    return () => { mounted = false; timer(); };
   });
 </script>
 
@@ -50,15 +51,8 @@
 {/if}
 
 <style>
-  .notice {
-    position: fixed; z-index: 30; inset: auto 1.25rem 1.25rem auto;
-    width: min(27rem, calc(100vw - 2.5rem)); padding: 1rem;
-    background: var(--kmd-surface); border: 1px solid var(--kmd-stroke);
-    color: var(--kmd-text); border-radius: 10px; box-shadow: 0 .4rem 1.2rem #0007;
-  }
-  h2 { font-size: 1rem; }
+  .notice { position: fixed; z-index: 30; inset: auto 1.25rem 3rem auto; width: min(27rem, calc(100vw - 2.5rem)); padding: 1rem; background: var(--kmd-surface); border: 1px solid var(--kmd-accent); border-radius: var(--radius); box-shadow: 0 .6rem 2rem #000a; }
   ol { padding-inline-start: 1.35rem; margin: .65rem 0; }
   li + li { margin-top: .3rem; }
   .actions { display: flex; justify-content: flex-end; gap: .45rem; }
-  button { padding: .4rem .7rem; border: 1px solid var(--kmd-stroke); border-radius: 6px; background: var(--kmd-raised); color: inherit; }
 </style>

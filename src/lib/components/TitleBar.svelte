@@ -4,7 +4,9 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-shell";
 
-  let { info, onSettings }: { info: { platform: string; version: string } | null; onSettings?: () => void } = $props();
+  let { info, onSettings, onSearch }: {
+    info: { platform: string; version: string } | null; onSettings?: () => void; onSearch?: () => void;
+  } = $props();
 
   const window = getCurrentWindow();
   const repo = "https://github.com/NotKimDog/KimDog-Controller";
@@ -46,10 +48,11 @@
   <div class="drag-space" data-tauri-drag-region></div>
   <div class="tools">
     {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
-    <select aria-label="App mode">
-      <option value="rig">Rig Mode</option>
-      <option value="controller" disabled>Controller Mode · unavailable</option>
-    </select>
+    {#if onSearch}
+      <button class="repository" title="Search pages and presets (Ctrl+K)" onclick={onSearch}>
+        <span>Search</span><kbd>Ctrl K</kbd>
+      </button>
+    {/if}
     <AccountMenu {onSettings} />
     <button class="repository" aria-label="Open the project on GitHub" title="Open the project on GitHub" onclick={() => run(() => open(repo))}>
       <img src="/github-mark.png" alt="" />
@@ -74,15 +77,15 @@
   .title-bar {
     display: flex;
     align-items: stretch;
-    min-height: 2.75rem;
+    min-height: 2.5rem;
     flex-shrink: 0;
-    background: linear-gradient(90deg, var(--kmd-navigation), var(--kmd-canvas));
+    background: var(--kmd-navigation);
     border-bottom: 1px solid var(--kmd-stroke);
     user-select: none;
   }
   .identity, .tools, .caption { display: flex; align-items: center; }
-  .identity { gap: .6rem; padding-inline: .8rem; font-size: .875rem; font-weight: 650; white-space: nowrap; }
-  .identity img { width: 1.45rem; height: 1.45rem; object-fit: contain; }
+  .identity { gap: .6rem; padding-inline: .9rem; font-size: .85rem; font-weight: 700; letter-spacing: 0.3px; white-space: nowrap; }
+  .identity img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
   .build-info {
     display: inline-flex;
     align-items: center;
@@ -96,7 +99,7 @@
   .windows-icon {
     width: .8rem;
     height: .8rem;
-    color: #63b8ff;
+    color: #00a4ef;
     background:
       linear-gradient(currentColor, currentColor) top left,
       linear-gradient(currentColor, currentColor) top right,
@@ -108,31 +111,36 @@
   .linux-icon { font-size: .9rem; line-height: 1; }
   .drag-space { flex: 1; min-width: 0; }
   .tools { gap: .45rem; margin-inline-end: .65rem; font-size: .8rem; }
-  select, .repository {
+  .repository {
     color: inherit;
     background: var(--kmd-raised);
     border: 1px solid var(--kmd-stroke);
-    border-radius: 5px;
-    min-height: 1.85rem;
+    border-radius: var(--radius-sm);
+    min-height: 1.8rem;
     padding-inline: .6rem;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
+
   .repository { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
   .repository img { width: .95rem; height: .95rem; object-fit: contain; }
+  kbd { font: inherit; font-size: .68rem; color: var(--kmd-muted); border: 1px solid var(--kmd-stroke); border-radius: 4px; padding: 0 .3rem; }
   .caption { border-inline-start: 1px solid var(--kmd-stroke); }
   .repository:hover { border-color: var(--kmd-accent); }
   .caption button {
     border: 0;
     border-radius: 0;
+    padding: 0;
     color: inherit;
     align-self: stretch;
     width: 2.75rem;
     display: grid;
     place-items: center;
     background: transparent;
+    transition: background 0.1s ease, color 0.1s ease;
   }
   .caption button:hover { background: var(--kmd-raised); }
-  .caption .close-button:hover { background: #c42b1c; color: white; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--kmd-accent); outline-offset: -2px; }
+  .caption .close-button:hover { background: #e81123; color: white; }
+  button:focus-visible { outline: 2px solid var(--kmd-accent); outline-offset: -2px; }
   .minimize { width: .65rem; border-bottom: 1px solid currentColor; }
   .maximize, .restore { width: .65rem; height: .65rem; border: 1px solid currentColor; }
   .restore { position: relative; width: .55rem; height: .55rem; }

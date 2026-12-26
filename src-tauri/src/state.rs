@@ -41,6 +41,24 @@ pub struct AppState {
     pub runtime_started: std::sync::atomic::AtomicBool,
     pub rgb: RwLock<crate::rgb::Store>,
     pub wheel_serial_open: std::sync::atomic::AtomicBool,
+    /// Set while a one-off wheel job needs the RGB worker to close its port.
+    pub serial_yield: std::sync::atomic::AtomicBool,
+    /// Stored button colours of the attached wheel, once something has read them.
+    pub wheel_buttons: RwLock<Option<Vec<[u8; 3]>>>,
+    /// The steering wheel's own name, asked through the base.
+    pub wheel_rim: RwLock<Option<String>>,
+    /// Each wheel's lighting mode and standby effect from before KimDog took over.
+    pub wheel_lighting_originals: parking_lot::Mutex<std::collections::HashMap<String, (u8, u8)>>,
+    /// Names reported by gear plugged into the base.
+    pub base_accessories: RwLock<Vec<String>>,
+    pub base_health: RwLock<crate::rgb::watch::BaseHealth>,
+    pub haptics: RwLock<crate::haptics::Store>,
+    /// Settings last sent to Logitech and Thrustmaster wheels.
+    pub wheels: RwLock<crate::devices::wheels::Store>,
+    /// Firmware codes by base address ("17") or, for gear with its own port, port name.
+    pub firmware: RwLock<std::collections::HashMap<String, String>>,
+    /// When the last button rev test was started.
+    pub button_test: RwLock<Option<std::time::Instant>>,
     pub wheel_colour_preview: RwLock<Option<([u8; 3], std::time::Instant)>>,
     pub serial_gate: parking_lot::Mutex<()>,
     pub lights_paused: std::sync::atomic::AtomicBool,
@@ -88,7 +106,15 @@ impl AppState {
         );
         let rgb = crate::rgb::Store::open(&preset_folder, &sources);
 
+        let haptics = crate::haptics::Store::open(documents.join("KimDog Controller/haptics.json"));
+
+        let wheels = crate::devices::wheels::Store::open(
+            documents.join("KimDog Controller/wheel-controls.json"),
+        );
+
         Arc::new(Self {
+            wheels: RwLock::new(wheels),
+            haptics: RwLock::new(haptics),
             info: AppInfo {
                 name: "KimDog Controller".into(),
                 version: env!("CARGO_PKG_VERSION").into(),
@@ -110,6 +136,9 @@ impl AppState {
             onboarding: RwLock::new(crate::onboarding::Store::open(
                 documents.join("KimDog Controller/first-launch.ini"),
             )),
+            wheel_lighting_originals: parking_lot::Mutex::new(crate::rgb::wheel_settings::recall(
+                &documents,
+            )),
             documents,
             wheelbase_status: RwLock::new(crate::wheelbase_apply::Status::default()),
             telemetry: RwLock::new(TelemetryStatus::default_status()),
@@ -121,6 +150,13 @@ impl AppState {
             runtime_started: std::sync::atomic::AtomicBool::new(false),
             rgb: RwLock::new(rgb),
             wheel_serial_open: std::sync::atomic::AtomicBool::new(false),
+            serial_yield: std::sync::atomic::AtomicBool::new(false),
+            wheel_buttons: RwLock::new(None),
+            wheel_rim: RwLock::new(None),
+            base_accessories: RwLock::new(Vec::new()),
+            base_health: RwLock::new(Default::default()),
+            firmware: RwLock::new(Default::default()),
+            button_test: RwLock::new(None),
             wheel_colour_preview: RwLock::new(None),
             serial_gate: parking_lot::Mutex::new(()),
             lights_paused: std::sync::atomic::AtomicBool::new(false),

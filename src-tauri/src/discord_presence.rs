@@ -30,7 +30,7 @@ impl Session {
 
 pub(crate) fn start(state: &Arc<AppState>) {
     let state = Arc::downgrade(state);
-    std::thread::spawn(move || run(state));
+    crate::spawn_named("discord", move || run(state));
 }
 
 fn run(state: Weak<AppState>) {
@@ -140,6 +140,7 @@ pub(crate) fn page_activity(page: &str) -> &'static str {
         "stalks" => "Tweaking indicator stalks",
         "mapping" => "Mapping controller buttons",
         "profiles" => "Managing presets",
+        "steering-wheel" => "Setting up the steering wheel",
         "led-studio" => "Customising wheel lighting",
         "ambient" => "Customising ambient lighting",
         "games" => "Browsing supported games",

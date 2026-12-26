@@ -35,7 +35,7 @@ fn inventory(folder: &Path, depth: usize, files: &mut Vec<Archive>) -> std::io::
 
 pub fn start(state: &Arc<AppState>) {
     let state = Arc::downgrade(state);
-    std::thread::spawn(move || watch(state));
+    crate::spawn_named("preset-import", move || watch(state));
 }
 
 fn watch(state: Weak<AppState>) {
@@ -62,6 +62,21 @@ fn watch(state: Weak<AppState>) {
         drop(app);
         std::thread::sleep(Duration::from_secs(3));
     }
+}
+
+/// Brings back imported presets that were deleted.
+#[tauri::command]
+pub async fn restore_presets(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.presets.write().change(|preferences| {
+            preferences.hidden_imports.clear();
+            Ok(())
+        })?;
+        populate(&app, &app.documents.join("MOZA Pit House").join("Presets"))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn populate(app: &AppState, pit_house: &Path) -> Result<(), String> {

@@ -9,6 +9,16 @@ const OFFICIAL: &str = include_str!("../resources/moza-official-presets.json");
 const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PRESET_BYTES: u64 = 1024 * 1024;
 
+/// A game name without the marks and launcher suffixes that differ between lists.
+pub fn game_key(name: &str) -> String {
+    name.trim()
+        .trim_end_matches("(CM)")
+        .chars()
+        .filter(|letter| letter.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MozaPreset {
@@ -33,6 +43,42 @@ impl MozaPreset {
             return Err("The MOZA preset is missing its ID, name or device parameters.".into());
         }
         Ok(())
+    }
+
+    /// Pit House marks presets people made themselves.
+    pub fn unofficial(&self) -> bool {
+        self.extra.get("isOfficial").and_then(Value::as_bool) == Some(false)
+    }
+
+    /// Pit House tags a preset with the games it was tuned for.
+    pub fn made_for(&self, game: &str) -> bool {
+        let wanted = game_key(game);
+        self.extra
+            .get("tags")
+            .and_then(Value::as_array)
+            .is_some_and(|tags| {
+                tags.iter()
+                    .filter_map(Value::as_str)
+                    .any(|tag| game_key(tag) == wanted)
+            })
+    }
+
+    pub fn last_modified(&self) -> &str {
+        self.extra
+            .get("lastModified")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    }
+
+    pub fn tags(&self) -> Vec<String> {
+        self.extra
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
     }
 
     pub fn into_profile(self) -> LightingProfile {

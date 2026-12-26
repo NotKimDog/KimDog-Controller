@@ -1,107 +1,141 @@
+<div align="center">
+
+<img src="src-tauri/src/web_server/controller-icon.png" alt="KimDog Controller logo" width="110">
+
 # KimDog Controller
 
-Rust/Tauri desktop port of the **KimDog Controller Master** application. Built with the original KimDog Controller branding across the window chrome, sidebar, startup screen, and desktop icons, it manages MOZA serial hardware, wheel/ambient RGB lighting, simulator telemetry, and button-to-keyboard bindings.
+**One app for your whole sim rig.** Wheel base, rim lights, pedals, shifter, handbrake and live game telemetry.
+
+![Platform](https://img.shields.io/badge/platform-Windows%2011-7c3aed?style=for-the-badge)
+![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-9333ea?style=for-the-badge)
+![Interface](https://img.shields.io/badge/interface-Svelte%205-a855f7?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-Early%20Access-c084fc?style=for-the-badge)
+
+[**Download**](https://kimdog-logistics.com/controller) · [Supported games](https://kimdog-logistics.com/controller/supported-games) · [Live dashboard](https://kimdog-logistics.com/controller/dashboard) · [My setups](https://kimdog-logistics.com/controller/setups) · [What's changed](CHANGELOG.md)
+
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/screenshots/home.png" alt="The KimDog Controller home page showing live wheel input" width="900">
+
+</div>
 
 ---
 
-## First launch
+## What is it?
 
-Accept the hardware warning, then complete Rig Mode setup. KimDog holds wheelbase writes, RGB output, input emulation, and background hardware sessions until setup is complete. Setup can scan connected devices after acceptance. Open **Settings → Advanced → Run setup again** to revisit it. The update channel choice is saved locally.
+KimDog Controller is a desktop app for sim racing and truck sim rigs, written in Rust with a Svelte interface. It talks to your hardware directly, reads telemetry from your games and keeps your settings, presets and button maps in one place. It grew out of the original KimDog Controller and takes its cues from MOZA Pit House.
 
-## Core Features
+Everything on screen comes from the real device or the real game. If something isn't plugged in or a game isn't sending data, the app says so.
 
-### Overview & Hardware Detection
-* **Live System Dashboard:** Displays detected MOZA serial hardware, the currently active lighting profile, and live simulator status.
-* **Persistent State:** Lighting profile selections are automatically saved and restored between launches.
+## Highlights
 
-### Game Integrations & Telemetry
-* **Supported Simulators:** Live telemetry support for **SCS (Revision 12)** (ATS/ETS2), **Assetto Corsa**, **RaceRoom (API 3.5)**, and **Farming Simulator** (MOZA feed), with built-in installers for the Master SCS and Farming Simulator packages.
-* **Automatic Config Setup (`GameConfigInfo.xml`):** On startup, creates `Documents/KimDog Controller/GameConfigInfo.xml` if missing—copying from the neighboring `MOZA Pit House` directory when available, or falling back to the bundled Pit House catalog.
-* **Smart Executable Detection:** Automatically populates blank truck simulator executable fields with `amtrucks.exe` and `eurotrucks2.exe`, and adds a dedicated **Assetto Corsa (CM)** entry for `Content Manager.exe`. Any manual edits made via the **Game Integrations** page are preserved across launches.
-
-### Profiles, Presets & Follow Game
-* **Auto-Switching (`Follow Game`):** Bind multiple games to a lighting preset with **Set as game default preset**, then enable **Follow game** on the **Profiles** page. KimDog polls executables from `GameConfigInfo.xml` every 2 seconds—if multiple assigned games are open, rank order in `GameConfigInfo.xml` determines priority, reverting to your manual preset when no assigned games are running.
-* **Built-In & `.mzpreset` Library:** Generates categorized `.ini` files at startup for all **421 bundled official presets**, plus any `.mzpreset` archives dropped into the Pit House or KimDog Presets folders (hot-reloaded while the app is running).
-* **Hardware-Aware Filtering & Preservation:** Automatically filters presets to connected hardware models, skips game assignments for undetected devices, preserves stable MOZA preset IDs and hardware parameters for future device support, and remembers presets deleted through the UI.
-
-### Lighting Studio, Wheel LEDs & Ambient RGB
-* **Standby & Startup Animations:** Shared editor for standby states and startup animations that play automatically on device connection.
-* **Telemetry-Driven Wheel LEDs:** Sends batched MOZA telemetry frames during gameplay (outputting black when no feed is active or engine RPM is below the configured minimum) and automatically reverts to standby when the game exits. Includes a configurable redline flash (defaults to **90%** of live max RPM, with a configurable fallback maximum).
-* **Bluetooth Ambient RGB:** Discovers compatible **Lotus Lantern**, **BLEDOM**, and **LEDBLE** controllers, verifies their GATT services, and supports manual MAC/address entry.
-
-### Button Mapping & Indicator Stalks (Windows)
-* **Input Remapping:** Supports buffered DirectInput buttons, live button numbers, search, **Hold / Pulse / Toggle** keyboard output modes, focus gating (restricting keyboard output to configured simulators), and SCS selector synchronization.
-* **Indicator Stalks:** Dedicated sidebar page for ATS and ETS2 featuring button-to-key assignments, configurable lane-change duration, and a configurable quick-return threshold.
-
-### Migration, Backup & Sync
-* **Automatic Master Import:** On first run, imports existing settings from KimDog Controller Master into `input-mapping.ini`, `Presets/Steering Wheel/wheel-rgb.ini`, and `Presets/Lighting/ambient-rgb.ini` (preserving raw JSON for settings awaiting Rust equivalents), along with named wheel presets from the `LED Profiles` folder.
-* **Local Backup & Restore:** The **Settings → Backups** page exports ZIP backups, imports older JSON backups, and restores settings on restart.
-
----
-
-## Preset & Configuration Storage
-
-All user configurations and preset libraries are stored under `Documents/KimDog Controller/`:
-
-| Path | Purpose |
+| | |
 | :--- | :--- |
-| `GameConfigInfo.xml` | Game titles, executables, install paths, and priority rank order |
-| `input-mapping.ini` | DirectInput button bindings and Master migration data |
-| `Presets/settings.ini` | `Follow game` toggle state, manual preset selection, and game defaults |
-| `Presets/Wheel Base/` | Wheelbase hardware presets (`preset-<UUID>.ini`) |
-| `Presets/Steering Wheel/` | Steering wheel LED presets (`preset-<UUID>.ini` & `wheel-rgb.ini`) |
-| `Presets/Lighting/` | Ambient RGB presets (`preset-<UUID>.ini` & `ambient-rgb.ini`) |
+| **Wheel base** | Force feedback settings and curves, vibrations, centring, temperatures and presets filtered to your base |
+| **Rim and lights** | Button colours and RPM lights with live animated previews, for rims that have them (CS V2, TSW truck wheel and others) |
+| **Pedals, shifter, handbrake** | Live input, deadzones, curves and smoothing, with warnings when a sensor stops behaving |
+| **Indicator stalks** | Key bindings and lane-change behaviour for ATS and ETS2 |
+| **Presets and Follow game** | Favourite, rename and bind presets to games; the right one loads when the game starts |
+| **Device manager** | Real device names and pictures, firmware versions and temperatures, updating as you plug things in |
+| **Sharing** | Send your base settings, presets, button maps, lights and stalk keys to a mate as one link |
+| **Telemetry** | Guided setup per game, plus forwarding to other apps on their own ports |
+| **Looks after itself** | Installs or updates the vJoy driver it needs, updates itself and shows what changed |
 
-> **Note:** Legacy `.ini` files placed directly in the root `Presets/` folder and manual selections saved by earlier Rust builds are also recognized.
+<div align="center">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/screenshots/wheel-base.png" alt="Wheel base settings page" width="900">
+<br><br>
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/screenshots/pedals.png" alt="Pedal tuning page" width="445">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/screenshots/handbrake.png" alt="Handbrake page" width="445">
+</div>
+
+## Built around real hardware
+
+<div align="center">
+
+| <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/r12-base.png" width="150" alt="MOZA R12"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/r5-base.png" width="150" alt="MOZA R5"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/large/tsw-wheel.png" width="150" alt="MOZA TSW"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/large/cs-v2-wheel.png" width="150" alt="MOZA CS V2"> |
+| :---: | :---: | :---: | :---: |
+| R12 base | R5 base | TSW truck wheel | CS V2 wheel |
+| <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/crp-pedal.png" width="150" alt="MOZA CRP"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/hgp-shifter.png" width="150" alt="MOZA HGP"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/hbp-handbrake.png" width="150" alt="MOZA HBP"> | <img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/Moza/multi-function-stalk.png" width="150" alt="MOZA stalks"> |
+| CRP pedals | HGP shifter | HBP handbrake | Multi-function stalks |
+
+</div>
+
+> Thrustmaster and Logitech devices are recognised too, but haven't been tested on as much real hardware as the MOZA gear above.
+
+## Games
+
+35 games with live telemetry. The [full list](https://kimdog-logistics.com/controller/supported-games) shows what each one needs.
+
+| | Games |
+| :--- | :--- |
+| **Trucking and farming** | American Truck Simulator, Euro Truck Simulator 2, Farming Simulator 19, 22 and 25 |
+| **Circuit racing** | Assetto Corsa, Competizione and EVO, iRacing, Le Mans Ultimate, Automobilista 1 and 2, RaceRoom, rFactor 1 and 2, Live for Speed |
+| **Formula 1** | F1 2018 through F1 25 |
+| **Rally** | Assetto Corsa Rally, DiRT 4, DiRT Rally, DiRT Rally 2.0, EA SPORTS WRC |
+| **Open road and drifting** | BeamNG.drive, CarX Drift Racing Online, Forza Horizon 4, 5 and 6, Forza Motorsport |
+
+<div align="center">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-227300.jpg" width="220" alt="Euro Truck Simulator 2">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-244210.jpg" width="220" alt="Assetto Corsa">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-690790.jpg" width="220" alt="DiRT Rally 2.0">
+<img src="https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1551360.jpg" width="220" alt="Forza Horizon 5">
+</div>
+
+## Getting started
+
+1. Download the Windows installer from [kimdog-logistics.com/controller](https://kimdog-logistics.com/controller) and run it.
+2. Accept the hardware warning and complete **Rig Mode** setup. Nothing is written to your wheel base until you do.
+3. If the vJoy driver is missing or out of date, the app sorts it out. Windows will ask you to approve it.
+4. Start your game. Use **Telemetry Guide** if it needs setting up.
+
+Your settings live in `Documents/KimDog Controller/`:
+
+| Path | What's in it |
+| :--- | :--- |
+| `GameConfigInfo.xml` | Games, executables, install paths and priority |
+| `input-mapping.ini` | Button bindings |
+| `Presets/settings.ini` | Follow game and default presets |
+| `Presets/Wheel Base/` | Wheel base presets |
+| `Presets/Steering Wheel/` | Rim light presets |
+| `Presets/Lighting/` | Ambient RGB presets |
+
+**Safe mode:** close the app and start it with `--safe-mode` to open it with device scanning, hardware output and telemetry switched off.
 
 ---
 
-## Run Locally
+## For developers
 
-### Prerequisites
-* **Windows:** Rust toolchain, Node.js, Visual C++ Build Tools, and Microsoft Edge WebView2.
-* **Linux:** Standard Tauri build dependencies plus an AppIndicator library for packaging. On CachyOS, the package is `libayatana-appindicator`.
-
-### Development Setup
-From the project root directory:
+**Windows:** Rust, Node.js, Visual C++ Build Tools and WebView2.
+**Linux:** the standard Tauri dependencies plus an AppIndicator library (`libayatana-appindicator` on CachyOS).
 
 ```sh
 npm install
-npm run tauri dev
+npm run tauri dev      # run it with hot reload
+npm run tauri build    # release build, into builds/win64/ or builds/linux/
+npm run publish        # send the release to the CDN and save it to GitHub
 ```
 
-### Desktop builds
+```
+src/              Svelte 5 interface (pages in src/lib/pages)
+src-tauri/src/    Rust backend: devices, telemetry, presets, lighting
+android_app/      Android companion for viewing telemetry on a phone
+scripts/          Build, changelog and publishing
+```
 
-Run `npm run tauri build` from the project root. Windows x64 builds go in `builds/win64/` and Linux x64 builds go in `builds/linux/`. Look under `release/bundle/` inside that folder for the packages and installers. Other architectures get their own folders. With an explicit `--target`, Cargo also inserts the Rust target triple before `release/`.
+### Releases
 
-Set `CARGO_TARGET_DIR` to use another base directory for these platform folders. On Linux, use an executable filesystem for the checkout and build output so Vite and Cargo can load and run their native tools.
+Write what changed under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). A signed build (one where `%USERPROFILE%\.tauri\kimdog.key` exists) picks the version number, moves those notes under it and shows them in the app after the update. `npm run publish` then uploads it.
 
-### Safe Mode
+Keep `kimdog.key` backed up and private. Without it installed copies can't be updated, and anyone who has it can sign updates.
 
-Close any running KimDog Controller instance, then start the executable with `--safe-mode`. The app opens directly into its UI with device scanning, hardware output, and telemetry disabled. Launch it normally to use your rig again.
+### Linux notes
 
-### Signed desktop updates
+Button mapping, shifter, pedals and handbrake feed a virtual device called **KimDog Virtual Controller**. It needs read access to your controller's event device and write access to `/dev/uinput`. Enable it before opening a game that only lists devices at launch.
 
-In **Settings → Updates**, select a release channel. With a signing key configured in the build, a newer release can be downloaded and verified while KimDog stays open. **Quit and install** asks for confirmation and checks the configured game executables before closing.
+---
 
-To package a signed release, pass a Tauri config override to the normal build command. Set `bundle.createUpdaterArtifacts` to `true` and `plugins.updater.pubkey` to the project's updater public key. Provide the matching private key through `TAURI_SIGNING_PRIVATE_KEY` in the release environment. The release page for each version must include the platform installers or AppImage files, their signatures, and a `latest.json` manifest for that same version. See the [Tauri updater guide](https://v2.tauri.app/plugin/updater/) for the manifest format and signing commands.
+<div align="center">
 
-### Assetto Corsa telemetry
+Made by [NotKimDog](https://github.com/NotKimDog) · [KimDog Studios](https://kimdog-logistics.com)
 
-On Windows, Assetto Corsa, Assetto Corsa Competizione, Assetto Corsa EVO and Assetto Corsa Rally use game-provided shared memory. Begin a live session or rally stage to see RPM, speed and gear. Close other Assetto Corsa games that share the same mapping names before testing a feed.
+<sub>MOZA, Thrustmaster, Logitech and all game names belong to their owners, as do the device pictures and cover art. KimDog Controller is not affiliated with or endorsed by any of them.</sub>
 
-### F1 telemetry
-
-In F1 2018 through F1 25, open Settings → Telemetry Settings. Enable UDP Telemetry, leave broadcast off, set the address to `127.0.0.1` and port to `20777`, and select the matching UDP format year. KimDog shows setup instructions if the game is running and the feed is missing. Start a driving session, then check RPM, speed and gear on the Games page. The feed also drives telemetry lighting when enabled.
-
-### iRacing telemetry
-
-On Windows, start a driving session to use the built-in iRacing SDK shared memory. No plug-in or telemetry recording hotkey is required for the live feed.
-
-### Linux button mapping
-
-Open **Button mapping**, press a physical button, and choose **Add mapping** followed by **Use last input**. Choose a keyboard key, a virtual controller button, or both. Enable the corresponding outputs and save. Linux virtual buttons 1 to 56 are available on **KimDog Virtual Controller** regardless of app focus. Keyboard mappings can be limited to a configured foreground game where focus detection is available. If focus cannot be verified, the app keeps keyboard output off while the foreground restriction is enabled.
-
-The **Shifter**, **Pedals**, and **Handbrake** pages use the same Linux virtual controller. Assign the H-pattern gears to buttons, pedals to X/Y/Z, and the handbrake to an auxiliary axis or a button. After importing Windows settings, use the live captures to confirm the shifter buttons and select Linux pedal and handbrake axes.
-
-Linux needs read access to the controller's joystick event device and write access to `/dev/uinput`. If the game lists devices only at launch, enable the virtual controller before opening it.
+</div>

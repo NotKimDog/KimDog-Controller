@@ -13,6 +13,9 @@ pub struct Binding {
     pub milliseconds: u64,
     #[serde(default)]
     pub virtual_button: Option<u8>,
+    /// The driver's own name for the button, such as "Horn".
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -21,6 +24,11 @@ pub struct VirtualAxis {
     pub source: String,
     pub invert: bool,
     pub deadzone_percent: u8,
+    /// -100..=100. Positive is gentler at the start of travel, 0 is linear.
+    pub curve: i8,
+    pub smoothing_ms: u16,
+    /// Largest output change in percent per second. 0 is unlimited.
+    pub rate_limit: u16,
 }
 
 #[cfg(any(windows, target_os = "linux", test))]
@@ -34,13 +42,115 @@ impl VirtualAxis {
         .clamp(0.0, 1.0);
         let travel = if self.invert { 1.0 - ratio } else { ratio };
         let deadzone = f64::from(self.deadzone_percent) / 100.0;
-        Some(if travel <= deadzone {
+        let live = if travel <= deadzone {
             0.0
         } else {
             (travel - deadzone) / (1.0 - deadzone)
+        };
+        Some(if self.curve == 0 {
+            live
+        } else {
+            live.powf(2_f64.powf(f64::from(self.curve) / 50.0))
         })
     }
 }
+
+/// What one pedal reads and what is actually sent after filtering.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct PedalSample {
+    /// Physical travel after inversion only.
+    pub travel: f64,
+    /// Value sent to the virtual controller.
+    pub output: f64,
+}
+
+/// Smoothing and rate limiting need the previous output.
+#[cfg(any(windows, target_os = "linux", test))]
+#[derive(Default)]
+pub struct AxisFilter {
+    previous: Option<(String, f64)>,
+}
+
+#[cfg(any(windows, target_os = "linux", test))]
+impl AxisFilter {
+    pub fn step(
+        &mut self,
+        binding: &VirtualAxis,
+        axes: &[Axis],
+        seconds: f64,
+    ) -> Option<PedalSample> {
+        let reading = axes
+            .iter()
+            .find(|axis| axis.id == binding.source)
+            .and_then(|axis| Some((axis, binding.output_fraction(axis)?)));
+        let Some((axis, target)) = reading else {
+            self.previous = None;
+            return None;
+        };
+        let mut output = target;
+        if let Some((source, previous)) = &self.previous {
+            if source == &binding.source {
+                if binding.smoothing_ms > 0 {
+                    let tau = f64::from(binding.smoothing_ms) / 1000.0;
+                    output = previous + (target - previous) * (1.0 - (-seconds / tau).exp());
+                    // Let the pedal reach exactly 0% and 100%.
+                    if (target - output).abs() < 0.002 {
+                        output = target;
+                    }
+                }
+                if binding.rate_limit > 0 {
+                    let step = f64::from(binding.rate_limit) / 100.0 * seconds;
+                    output = output.clamp(previous - step, previous + step);
+                }
+            }
+        }
+        self.previous = Some((binding.source.clone(), output));
+        let ratio = ((f64::from(axis.raw) - f64::from(axis.min))
+            / (f64::from(axis.max) - f64::from(axis.min)))
+        .clamp(0.0, 1.0);
+        Some(PedalSample {
+            travel: if binding.invert { 1.0 - ratio } else { ratio },
+            output,
+        })
+    }
+}
+
+/// Feeds every assigned pedal and handbrake axis to the fault monitor.
+#[cfg(any(windows, target_os = "linux"))]
+pub fn check_health(
+    monitor: &mut health::Monitor,
+    settings: &Settings,
+    axes: &[Axis],
+    now: std::time::Instant,
+) -> Vec<health::Alert> {
+    let pedals = ["Throttle", "Brake", "Clutch"]
+        .into_iter()
+        .zip(settings.virtual_pedals.axes.iter())
+        .map(|(name, binding)| (name, binding.source.as_str(), binding.invert));
+    let assigned: Vec<_> = pedals
+        .chain([(
+            "Handbrake",
+            settings.handbrake.source.as_str(),
+            settings.handbrake.invert,
+        )])
+        .filter(|(_, source, _)| !source.is_empty())
+        .map(|(name, source, invert)| {
+            let reading = axes
+                .iter()
+                .find(|axis| axis.id == source && axis.max > axis.min)
+                .map(|axis| {
+                    let ratio = ((f64::from(axis.raw) - f64::from(axis.min))
+                        / (f64::from(axis.max) - f64::from(axis.min)))
+                    .clamp(0.0, 1.0);
+                    (if invert { 1.0 - ratio } else { ratio }, axis.raw)
+                });
+            (name, source, reading)
+        })
+        .collect();
+    monitor.observe(&assigned, now)
+}
+
+pub mod health;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -226,6 +336,7 @@ impl Settings {
                     mode: "Hold".into(),
                     milliseconds: 90,
                     virtual_button: Some(target),
+                    name: String::new(),
                 });
             }
         }
@@ -289,11 +400,19 @@ pub struct View {
     pub shifter_gear: Option<usize>,
     pub shifter_conflict: bool,
     pub handbrake_pressed: bool,
+    pub pedal_trace: [Option<PedalSample>; 3],
+    pub alerts: Vec<health::Alert>,
     pub note: String,
 }
 
 pub struct Store {
     path: PathBuf,
+    /// Thrustmaster and Logitech gear among the game controllers.
+    pub racing: Vec<crate::devices::DeviceSummary>,
+    /// USB vendor and product of each game controller in iew.devices.
+    pub usb: std::collections::HashMap<String, (u16, u16)>,
+    /// Buttons held down right now, as (controller, button number).
+    pub held: Vec<(String, usize)>,
     pub view: View,
     error: Option<String>,
 }
@@ -314,6 +433,8 @@ impl Store {
             shifter_gear: None,
             shifter_conflict: false,
             handbrake_pressed: false,
+            pedal_trace: [None; 3],
+            alerts: Vec::new(),
             note: "Waiting for controller input".into(),
         };
         let mut error = None;
@@ -334,13 +455,34 @@ impl Store {
         if let Some(reason) = &error {
             view.note = format!("Input settings are unavailable: {reason}");
         }
-        Self { path, view, error }
+        Self {
+            path,
+            racing: Vec::new(),
+            usb: Default::default(),
+            held: Vec::new(),
+            view,
+            error,
+        }
     }
 
     pub fn save_mapping(&mut self, mut settings: Settings) -> Result<(), String> {
         settings.virtual_pedals = self.view.settings.virtual_pedals.clone();
         settings.shifter = self.view.settings.shifter.clone();
         settings.handbrake = self.view.settings.handbrake.clone();
+        self.save(settings)
+    }
+
+    /// Replaces the output options and the maps of every controller in `replaced`.
+    pub fn import_mapping(&mut self, shared: Settings, replaced: &[String]) -> Result<(), String> {
+        let mut settings = self.view.settings.clone();
+        settings.enabled = shared.enabled;
+        settings.game_only = shared.game_only;
+        settings.games = shared.games;
+        settings.virtual_buttons_enabled = shared.virtual_buttons_enabled;
+        settings
+            .bindings
+            .retain(|binding| !replaced.contains(&binding.device));
+        settings.bindings.extend(shared.bindings);
         self.save(settings)
     }
 
@@ -365,6 +507,11 @@ impl Store {
     pub fn save_virtual_pedals(&mut self, pedals: VirtualPedals) -> Result<(), String> {
         if pedals.axes.iter().any(|axis| axis.deadzone_percent > 100) {
             return Err("Pedal deadzones must be between 0% and 100%.".into());
+        }
+        if pedals.axes.iter().any(|axis| {
+            !(-100..=100).contains(&axis.curve) || axis.smoothing_ms > 500 || axis.rate_limit > 2000
+        }) {
+            return Err("Check the pedal curve, smoothing and rate limit values.".into());
         }
         if pedals.enabled && pedals.axes.iter().all(|axis| axis.source.is_empty()) {
             return Err("Select at least one physical pedal axis to enable vJoy.".into());
@@ -461,6 +608,7 @@ fn migrate(data: &serde_json::Value) -> Settings {
                     .into(),
                 key: item["Key"].as_str()?.into(),
                 virtual_button: None,
+                name: String::new(),
                 mode: item["Mode"].as_str().unwrap_or("Hold").into(),
                 milliseconds: item["PulseMilliseconds"]
                     .as_u64()
@@ -558,7 +706,7 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
     #[cfg(windows)]
     {
         let state = Arc::downgrade(app);
-        std::thread::spawn(move || {
+        crate::spawn_named("input", move || {
             windows_input::run(state.clone(), window);
             if let Some(app) = state.upgrade() {
                 app.input_stopped
@@ -570,7 +718,7 @@ pub fn start(app: &Arc<crate::state::AppState>, window: isize) {
     {
         let _ = window;
         let state = Arc::downgrade(app);
-        std::thread::spawn(move || {
+        crate::spawn_named("input", move || {
             linux::run(state.clone());
             if let Some(app) = state.upgrade() {
                 app.input_stopped
@@ -684,6 +832,23 @@ mod windows_input {
             )?;
         }
         Ok(attached)
+    }
+
+    /// Thrustmaster and Logitech entries for the device list.
+    fn racing_gear(attached: &[di::DIDEVICEINSTANCEW]) -> Vec<crate::devices::DeviceSummary> {
+        attached
+            .iter()
+            .flat_map(|entry| {
+                let name = String::from_utf16_lossy(&entry.tszProductName);
+                crate::devices::racing::describe(
+                    &format!("{:?}", entry.guidInstance),
+                    // The product GUID starts with the USB product and vendor numbers.
+                    (entry.guidProduct.data1 & 0xffff) as u16,
+                    entry.dwDevType,
+                    name.trim_end_matches('\0'),
+                )
+            })
+            .collect()
     }
 
     fn apply_inventory(
@@ -829,25 +994,62 @@ mod windows_input {
             mpsc::{sync_channel, TrySendError},
         };
         let (sender, receiver) = sync_channel(1);
-        std::thread::spawn(move || {
+        /// The controllers Windows has right now. Cheap, unlike asking DirectInput.
+        fn plugged() -> Vec<usize> {
+            use windows_sys::Win32::UI::Input::{
+                GetRawInputDeviceList, RAWINPUTDEVICELIST, RIM_TYPEHID,
+            };
+            let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+            let mut count = 0;
+            // SAFETY: a null list only asks for the count, and the second call is
+            // given exactly that much room.
+            unsafe {
+                GetRawInputDeviceList(std::ptr::null_mut(), &mut count, size);
+                let mut list: Vec<RAWINPUTDEVICELIST> = vec![std::mem::zeroed(); count as usize];
+                let found = GetRawInputDeviceList(list.as_mut_ptr(), &mut count, size);
+                if found == u32::MAX {
+                    return Vec::new();
+                }
+                let mut ids: Vec<usize> = list
+                    .iter()
+                    .take(found as usize)
+                    .filter(|device| device.dwType == RIM_TYPEHID)
+                    .map(|device| device.hDevice as usize)
+                    .collect();
+                ids.sort_unstable();
+                ids
+            }
+        }
+        crate::spawn_named("input-joystick", move || {
             let Ok(api) = joystick_api() else {
                 return;
             };
+            // Listing controllers is slow, so it is only done when one comes or goes,
+            // once more while it settles, and now and then in case that was missed.
+            let mut seen = Vec::new();
+            let mut scanned: Option<Instant> = None;
+            let mut again = false;
             while let Some(app) = weak.upgrade() {
                 if app.rgb_stop.load(Ordering::Acquire) {
                     break;
                 }
                 drop(app);
-                match discover(&api) {
-                    Ok(attached) => {
-                        if matches!(
-                            sender.try_send(attached),
-                            Err(TrySendError::Disconnected(_))
-                        ) {
-                            break;
-                        }
+                let now = plugged();
+                let changed = now != seen;
+                if changed || again || scanned.is_none_or(|at| at.elapsed().as_secs() >= 30) {
+                    match discover(&api) {
+                        Ok(attached) => match sender.try_send(attached) {
+                            Ok(()) => {
+                                again = changed;
+                                seen = now;
+                                scanned = Some(Instant::now());
+                            }
+                            // Not taken yet: offer it again on the next look.
+                            Err(TrySendError::Full(_)) => {}
+                            Err(TrySendError::Disconnected(_)) => break,
+                        },
+                        Err(error) => tracing::warn!("DirectInput inventory scan: {error}"),
                     }
-                    Err(error) => tracing::warn!("DirectInput inventory scan: {error}"),
                 }
                 std::thread::sleep(Duration::from_secs(2));
             }
@@ -963,6 +1165,10 @@ mod windows_input {
         let mut device_data = Vec::<i32>::new();
         let virtual_output = super::vjoy::Worker::start(weak.clone());
         let mut virtual_was_enabled = false;
+        let mut filters: [AxisFilter; 3] = Default::default();
+        let mut pedal_trace = [None; 3];
+        let mut last_filtered = Instant::now();
+        let mut monitor = health::Monitor::default();
         let mut held_handbrake = false;
         let mut previous_handbrake: Option<(String, bool, u8, u8)> = None;
         let mut last_axes = Instant::now() - Duration::from_millis(16);
@@ -971,8 +1177,21 @@ mod windows_input {
                 break;
             }
             if let Ok(attached) = inventory.try_recv() {
+                let racing = racing_gear(&attached);
+                let usb = attached
+                    .iter()
+                    .map(|entry| {
+                        let id = format!("{:?}", entry.guidInstance)
+                            .trim_matches(['{', '}'])
+                            .to_ascii_lowercase();
+                        let product = entry.guidProduct.data1;
+                        (id, ((product & 0xffff) as u16, (product >> 16) as u16))
+                    })
+                    .collect();
                 apply_inventory(&api, HWND(window as *mut c_void), &mut devices, attached);
                 let mut store = state.input.write();
+                store.racing = racing;
+                store.usb = usb;
                 store.view.devices = devices.values().map(|stick| stick.info.clone()).collect();
                 store.view.devices.sort_by(|a, b| a.name.cmp(&b.name));
                 store.view.note = format!("{} DirectInput devices connected", devices.len());
@@ -1216,11 +1435,24 @@ mod windows_input {
                 && handbrake.mode == HandbrakeMode::Axis
                 && handbrake.virtual_axis < 5)
                 .then_some((handbrake.virtual_axis, handbrake_travel));
+            let filtered_at = Instant::now();
+            let seconds = filtered_at
+                .duration_since(last_filtered)
+                .as_secs_f64()
+                .min(0.1);
+            // Axes are only collected on publish ticks unless output is live.
+            if publish_axes || virtual_pedals.enabled || handbrake.enabled {
+                for ((filter, sample), binding) in filters
+                    .iter_mut()
+                    .zip(pedal_trace.iter_mut())
+                    .zip(&virtual_pedals.axes)
+                {
+                    *sample = filter.step(binding, &axes, seconds);
+                }
+                last_filtered = filtered_at;
+            }
             if virtual_enabled || virtual_was_enabled {
-                let inputs = virtual_pedals.axes.each_ref().map(|binding| {
-                    let axis = axes.iter().find(|axis| axis.id == binding.source)?;
-                    binding.output_fraction(axis)
-                });
+                let inputs = pedal_trace.map(|sample| sample.map(|sample| sample.output));
                 virtual_output.submit(super::vjoy::Sample {
                     pedals_enabled: virtual_pedals.enabled,
                     inputs,
@@ -1232,6 +1464,7 @@ mod windows_input {
                 virtual_was_enabled = virtual_enabled;
             }
             if publish_axes {
+                let alerts = check_health(&mut monitor, &settings, &axes, Instant::now());
                 axes.sort_by(|a, b| (&a.device, &a.name).cmp(&(&b.device, &b.name)));
                 let mut store = state.input.write();
                 let now = Instant::now();
@@ -1241,6 +1474,9 @@ mod windows_input {
                         Some(gap.as_millis().min(u32::MAX as u128) as u32);
                 }
                 store.view.axes = axes;
+                store.held = pressed.iter().cloned().collect();
+                store.view.pedal_trace = pedal_trace;
+                store.view.alerts = alerts;
                 store.view.shifter_gear = gear.filter(|_| !conflict);
                 store.view.shifter_conflict = conflict;
                 store.view.handbrake_pressed = held_handbrake;
@@ -1533,6 +1769,7 @@ mod tests {
             mode: "Pulse".into(),
             milliseconds: 90,
             virtual_button: None,
+            name: String::new(),
         });
         assert!(settings.mirror_buttons(&device, 2).is_err());
         assert_eq!(settings.bindings[0].virtual_button, None);
@@ -1570,6 +1807,48 @@ mod tests {
         settings.output_buttons[1] = 1;
         settings.source_buttons[1] = 4;
         assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn curve_smoothing_and_rate_limit_shape_the_output() {
+        let mut binding = VirtualAxis {
+            source: "a".into(),
+            curve: 50,
+            ..Default::default()
+        };
+        let mut axes = vec![Axis {
+            id: "a".into(),
+            device_id: String::new(),
+            standard_axis: None,
+            device: String::new(),
+            name: String::new(),
+            raw: 50,
+            min: 0,
+            max: 100,
+        }];
+        assert_eq!(binding.output_fraction(&axes[0]), Some(0.25));
+        binding.curve = -50;
+        assert!((binding.output_fraction(&axes[0]).unwrap() - 0.5_f64.sqrt()).abs() < 1e-10);
+
+        binding.curve = 0;
+        binding.rate_limit = 100;
+        let mut filter = AxisFilter::default();
+        axes[0].raw = 0;
+        assert_eq!(filter.step(&binding, &axes, 0.1).unwrap().output, 0.0);
+        axes[0].raw = 100;
+        let limited = filter.step(&binding, &axes, 0.1).unwrap();
+        assert!((limited.output - 0.1).abs() < 1e-10);
+        assert_eq!(limited.travel, 1.0);
+
+        binding.rate_limit = 0;
+        binding.smoothing_ms = 100;
+        let smoothed = filter.step(&binding, &axes, 0.1).unwrap().output;
+        assert!(smoothed > 0.6 && smoothed < 0.7);
+        for _ in 0..100 {
+            filter.step(&binding, &axes, 0.016);
+        }
+        assert_eq!(filter.step(&binding, &axes, 0.016).unwrap().output, 1.0);
+        assert!(filter.step(&binding, &[], 0.016).is_none());
     }
 
     #[test]
@@ -1618,6 +1897,7 @@ mod tests {
             source: "pedals:1".into(),
             invert: true,
             deadzone_percent: 5,
+            ..Default::default()
         };
         store.save_virtual_pedals(pedals).unwrap();
         store.save_mapping(stale_mapping_settings).unwrap();

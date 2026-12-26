@@ -1,0 +1,39 @@
+{
+  "model": "sonnet",
+  "effortLevel": "medium",
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit",
+      "Glob",
+      "Grep",
+      "Bash(cargo check --manifest-path src-tauri/Cargo.toml *)",
+      "Bash(cargo test --manifest-path src-tauri/Cargo.toml *)",
+      "Bash(cargo clippy --manifest-path src-tauri/Cargo.toml *)",
+      "Bash(cargo fmt --manifest-path src-tauri/Cargo.toml -- --check)",
+      "Bash(npm run build)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff *)"
+    ],
+    "deny": [
+      "Read(./src-tauri/target/**)",
+      "Read(./target/**)",
+      "Read(./node_modules/**)",
+      "Read(./dist/**)",
+      "Read(./**/Cargo.lock)",
+      "Read(./**/package-lock.json)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./src-tauri/target/**)",
+      "Edit(./target/**)",
+      "Edit(./node_modules/**)",
+      "Edit(./dist/**)",
+      "Edit(./builds/**)",
+      "Edit(./**/Cargo.lock)",
+      "Edit(./**/package-lock.json)",
+      "Bash(npm run tauri build *)",
+      "Bash(cargo build --release *)"
+    ]
+  }
+}

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,6 +52,24 @@ pub struct Preferences {
     pub assignments_by_category: BTreeMap<Category, BTreeMap<String, String>>,
     pub custom_profiles: Vec<LightingProfile>,
     pub hidden_imports: std::collections::BTreeSet<String>,
+    /// Starred preset names, so Follow game can prefer them.
+    pub favourites: std::collections::BTreeSet<String>,
+}
+
+/// Why Follow game chose a preset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    Binding,
+    Favourite,
+    Moza,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Followed {
+    pub id: String,
+    pub game: String,
+    pub reason: Reason,
 }
 
 impl Default for Preferences {
@@ -63,11 +82,57 @@ impl Default for Preferences {
             assignments_by_category: BTreeMap::new(),
             custom_profiles: Vec::new(),
             hidden_imports: Default::default(),
+            favourites: Default::default(),
         }
     }
 }
 
+/// How long a game must be gone before Follow game treats it as closed.
+const CLOSED_AFTER: Duration = Duration::from_secs(10);
+
+/// What Follow game last switched the wheel base for.
+#[derive(Default)]
+pub struct Follow {
+    last: Option<(String, String)>,
+    missing_since: Option<Instant>,
+}
+
 impl Preferences {
+    /// The preset to move the wheel base to, or nothing to leave it alone. It
+    /// answers once when a game starts (or when what you bound or starred for
+    /// it changes), so a preset you pick by hand stays, closing a game changes
+    /// nothing, and a game that drops out for a moment is ignored.
+    pub fn follow_step(
+        &self,
+        follow: &mut Follow,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+        now: Instant,
+    ) -> Option<String> {
+        if !self.follow_game {
+            *follow = Follow::default();
+            return None;
+        }
+        if let Some((game, _)) = &follow.last {
+            if running_games.contains(game) {
+                follow.missing_since = None;
+            } else if now.duration_since(*follow.missing_since.get_or_insert(now)) < CLOSED_AFTER {
+                return None;
+            } else {
+                *follow = Follow::default();
+            }
+        }
+        // Compared without the preset in use, so a manual pick is not a change.
+        let wanted = self.followed_with(Category::Wheelbase, running_games, devices, None)?;
+        let seen = (wanted.game, wanted.id);
+        if follow.last.as_ref() == Some(&seen) {
+            return None;
+        }
+        follow.last = Some(seen);
+        self.followed(Category::Wheelbase, running_games, devices)
+            .map(|followed| followed.id)
+    }
+
     pub fn profiles(&self) -> impl Iterator<Item = LightingProfile> + '_ {
         lighting::default_profiles()
             .into_iter()
@@ -164,13 +229,11 @@ impl Preferences {
     ) -> Option<String> {
         let compatible =
             |id: &str| self.category_of(id) == Some(category) && self.is_available(id, devices);
-        if self.follow_game {
-            if let Some(id) = running_games
-                .iter()
-                .filter_map(|game| self.game_default(category, game))
-                .find(|id| compatible(id))
-            {
-                return Some(id.clone());
+        // The wheel base is switched once by `follow_step` instead, which
+        // records the choice here.
+        if category != Category::Wheelbase {
+            if let Some(followed) = self.followed(category, running_games, devices) {
+                return Some(followed.id);
             }
         }
         self.manual_by_category
@@ -178,6 +241,102 @@ impl Preferences {
             .filter(|id| compatible(id))
             .cloned()
             .or_else(|| compatible(&self.manual_profile).then(|| self.manual_profile.clone()))
+    }
+
+    /// The preset Follow game picks for a running game: your binding first. A
+    /// wheel base also falls back to a favourite made for that game, then to
+    /// Moza Racing's.
+    pub fn followed(
+        &self,
+        category: Category,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+    ) -> Option<Followed> {
+        let current = self.manual_by_category.get(&category);
+        self.followed_with(category, running_games, devices, current)
+    }
+
+    fn followed_with(
+        &self,
+        category: Category,
+        running_games: &[String],
+        devices: &[crate::devices::DeviceSummary],
+        current: Option<&String>,
+    ) -> Option<Followed> {
+        if !self.follow_game {
+            return None;
+        }
+        let found = |id: &str, game: &str, reason| {
+            Some(Followed {
+                id: id.to_owned(),
+                game: game.to_owned(),
+                reason,
+            })
+        };
+        for game in running_games {
+            if let Some(id) = self.game_default(category, game).filter(|id| {
+                self.category_of(id) == Some(category) && self.is_available(id, devices)
+            }) {
+                return found(id, game, Reason::Binding);
+            }
+        }
+        if category != Category::Wheelbase {
+            return None;
+        }
+        for game in running_games {
+            let made: Vec<&LightingProfile> = self
+                .custom_profiles
+                .iter()
+                .filter(|profile| {
+                    profile.category == category
+                        && profile
+                            .moza
+                            .as_ref()
+                            .is_some_and(|preset| preset.made_for(game))
+                        && crate::preset_compatibility::matches(profile, devices)
+                })
+                .collect();
+            let official = |profile: &LightingProfile| {
+                profile.automatic_import
+                    && profile
+                        .moza
+                        .as_ref()
+                        .is_some_and(|preset| !preset.unofficial())
+            };
+            // The one already in use wins, then your own, then by name.
+            if let Some(profile) = made
+                .iter()
+                .filter(|profile| self.favourites.contains(profile.name.trim()))
+                .min_by_key(|profile| {
+                    (
+                        current != Some(&profile.id),
+                        official(profile),
+                        profile.name.to_lowercase(),
+                    )
+                })
+            {
+                return found(&profile.id, game, Reason::Favourite);
+            }
+            // Several exist for popular games: prefer the one Moza calls
+            // official, then the newest.
+            if let Some(profile) =
+                made.iter()
+                    .filter(|profile| official(profile))
+                    .max_by_key(|profile| {
+                        (
+                            profile.name.to_lowercase().contains("official"),
+                            profile
+                                .moza
+                                .as_ref()
+                                .map(|preset| preset.last_modified().to_owned()),
+                            std::cmp::Reverse(profile.name.to_lowercase()),
+                        )
+                    })
+            {
+                return found(&profile.id, game, Reason::Moza);
+            }
+        }
+        None
     }
 
     pub fn remember_active(
@@ -276,6 +435,9 @@ fn decode(bytes: &[u8]) -> Result<Preferences, String> {
             prefs.hidden_imports =
                 serde_json::from_str(hidden).map_err(|error| error.to_string())?;
         }
+        if let Some(names) = general.get("favourites") {
+            prefs.favourites = serde_json::from_str(names).map_err(|error| error.to_string())?;
+        }
         if let Some(categories) = general.get("game_defaults_by_category") {
             prefs.assignments_by_category =
                 serde_json::from_str(categories).map_err(|error| error.to_string())?;
@@ -300,8 +462,21 @@ fn decode(bytes: &[u8]) -> Result<Preferences, String> {
                 .push(serde_json::from_value(values.into()).map_err(|error| error.to_string())?);
         }
     }
+    merge_content_manager(&mut prefs.assignments);
+    prefs
+        .assignments_by_category
+        .values_mut()
+        .for_each(merge_content_manager);
     prefs.validate()?;
     Ok(prefs)
+}
+
+fn merge_content_manager(assignments: &mut BTreeMap<String, String>) {
+    if let Some(id) = assignments.remove(crate::game_config::CONTENT_MANAGER_NAME) {
+        assignments
+            .entry(crate::game_config::ASSETTO_CORSA.into())
+            .or_insert(id);
+    }
 }
 
 fn ini_bytes(ini: &ini::Ini) -> Result<Vec<u8>, String> {
@@ -323,6 +498,10 @@ fn encode_settings(prefs: &Preferences) -> Result<Vec<u8>, String> {
         .set(
             "hidden_imports",
             serde_json::to_string(&prefs.hidden_imports).map_err(|error| error.to_string())?,
+        )
+        .set(
+            "favourites",
+            serde_json::to_string(&prefs.favourites).map_err(|error| error.to_string())?,
         )
         .set(
             "game_defaults_by_category",
@@ -743,9 +922,11 @@ mod tests {
         let mut base = wheel();
         base.kind = crate::devices::DeviceKind::Wheelbase;
         let devices = [wheel(), base];
+        saved.follow_game = true;
         assert_eq!(
             saved
-                .effective_for(Category::Wheelbase, &games, &devices)
+                .followed(Category::Wheelbase, &games, &devices)
+                .map(|found| found.id)
                 .as_deref(),
             Some("truck-base")
         );
@@ -796,5 +977,77 @@ mod tests {
         let reopened = Store::open(settings, &legacy);
         assert_eq!(reopened.preferences.custom_profiles.len(), 2);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn follow_game_picks_binding_then_favourite_then_moza() {
+        let preset = |name: &str, official: bool, game: &str| {
+            let moza: crate::moza_presets::MozaPreset = serde_json::from_value(serde_json::json!({
+                "id": name, "name": name, "deviceType": "Motor", "devices": ["R12"],
+                "deviceParams": {}, "isOfficial": official, "tags": ["R12", game],
+            }))
+            .unwrap();
+            moza.into_profile()
+        };
+        let profiles = vec![
+            preset("R12-ACC-SebOne", true, "Assetto Corsa Competizione"),
+            preset("R12-ACC-Official2", true, "Assetto Corsa Competizione"),
+            preset("Mine", false, "Assetto Corsa Competizione"),
+        ];
+        let (seb, official, mine) = (
+            profiles[0].id.clone(),
+            profiles[1].id.clone(),
+            profiles[2].id.clone(),
+        );
+        let mut prefs = Preferences {
+            follow_game: true,
+            custom_profiles: profiles,
+            ..Default::default()
+        };
+        let mut base = wheel();
+        base.kind = crate::devices::DeviceKind::Wheelbase;
+        base.model = "R12".into();
+        let games = vec!["Assetto Corsa Competizione".to_string()];
+        let pick = |prefs: &Preferences| {
+            prefs
+                .followed(Category::Wheelbase, &games, std::slice::from_ref(&base))
+                .map(|found| (found.id, found.reason))
+        };
+        assert_eq!(pick(&prefs), Some((official.clone(), Reason::Moza)));
+        prefs.favourites.insert("R12-ACC-SebOne".into());
+        assert_eq!(pick(&prefs), Some((seb, Reason::Favourite)));
+        prefs.set_game_default(Category::Wheelbase, games[0].clone(), mine.clone());
+        assert_eq!(pick(&prefs), Some((mine, Reason::Binding)));
+        // Switching happens once, and only for a reason.
+        let mut follow = Follow::default();
+        let start = Instant::now();
+        let step = |prefs: &Preferences, follow: &mut Follow, games: &[String], seconds| {
+            prefs.follow_step(
+                follow,
+                games,
+                std::slice::from_ref(&base),
+                start + Duration::from_secs(seconds),
+            )
+        };
+        let wanted = prefs.game_default(Category::Wheelbase, &games[0]).cloned();
+        assert_eq!(step(&prefs, &mut follow, &games, 0), wanted);
+        assert_eq!(step(&prefs, &mut follow, &games, 2), None);
+        // A pick by hand stays.
+        prefs
+            .manual_by_category
+            .insert(Category::Wheelbase, "something else".into());
+        assert_eq!(step(&prefs, &mut follow, &games, 4), None);
+        // A short drop-out is not a restart; closing for longer is.
+        assert_eq!(step(&prefs, &mut follow, &[], 6), None);
+        assert_eq!(step(&prefs, &mut follow, &games, 8), None);
+        assert_eq!(step(&prefs, &mut follow, &[], 10), None);
+        assert_eq!(step(&prefs, &mut follow, &[], 30), None);
+        assert_eq!(step(&prefs, &mut follow, &games, 32), wanted);
+        // Binding something else to the running game applies straight away.
+        prefs.set_game_default(Category::Wheelbase, games[0].clone(), official.clone());
+        assert_eq!(step(&prefs, &mut follow, &games, 34), Some(official));
+        prefs.follow_game = false;
+        assert_eq!(pick(&prefs), None);
+        assert_eq!(step(&prefs, &mut follow, &games, 36), None);
     }
 }

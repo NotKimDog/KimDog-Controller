@@ -106,6 +106,16 @@ fn register_values(
             10,
             1,
         ),
+        // The base accepts Soft (56) to Hard (100); anything outside is reported as skipped.
+        (
+            "Soft stop strength",
+            "softLimitStrength",
+            0x1b,
+            56,
+            100,
+            1,
+            1,
+        ),
         ("Natural inertia", "naturalInertiaV2", 0x04, 100, 500, 10, 1),
         (
             "Wheel spring",
@@ -169,6 +179,63 @@ fn register_values(
             skipped.push("Force feedback smoothing");
         }
     }
+    for (label, field, key) in [
+        ("Equaliser 10 Hz", "equalizerGain1", 0x0e),
+        ("Equaliser 15 Hz", "equalizerGain2", 0x0f),
+        ("Equaliser 25 Hz", "equalizerGain3", 0x10),
+        ("Equaliser 40 Hz", "equalizerGain4", 0x11),
+        ("Equaliser 60 Hz", "equalizerGain5", 0x14),
+        ("Equaliser 100 Hz", "equalizerGain6", 0x2c),
+    ] {
+        if let Some(value) = value_of(field) {
+            if (0..=400).contains(&value) {
+                registers.push(Register {
+                    label,
+                    address: 0x13,
+                    read: 0x28,
+                    write: 0x29,
+                    key,
+                    write_key: key,
+                    subkey: None,
+                    bytes: (value as u16).to_be_bytes().to_vec(),
+                });
+            } else {
+                skipped.push(label);
+            }
+        }
+    }
+    // The force curve: inputs are points 1 to 4 of setting 34, outputs 5 to 9.
+    for (field, index) in [
+        "ffbCurveX1",
+        "ffbCurveX2",
+        "ffbCurveX3",
+        "ffbCurveX4",
+        "ffbCurveY1",
+        "ffbCurveY2",
+        "ffbCurveY3",
+        "ffbCurveY4",
+        "ffbCurveY5",
+    ]
+    .into_iter()
+    .zip(1u8..)
+    {
+        if let Some(value) = value_of(field) {
+            if (0..=100).contains(&value) {
+                registers.push(Register {
+                    label: "Force curve",
+                    address: 0x13,
+                    read: 0x28,
+                    write: 0x29,
+                    key: 0x22,
+                    write_key: 0x22,
+                    subkey: Some(index),
+                    bytes: vec![value as u8],
+                });
+            } else {
+                skipped.push("Force curve");
+            }
+        }
+    }
     for (label, field, index) in [
         ("Game spring", "setGameSpringValue", 8),
         ("Game damping", "setGameDampingValue", 9),
@@ -191,9 +258,6 @@ fn register_values(
                 skipped.push(label);
             }
         }
-    }
-    if value_of("softLimitStrength").is_some() {
-        skipped.push("Soft stop strength");
     }
     (registers, skipped)
 }
@@ -245,7 +309,68 @@ pub(crate) struct Session<T> {
     decoder: Decoder,
 }
 
+impl Session<Box<dyn serialport::SerialPort>> {
+    /// Asks for a name without waiting; the answer turns up in `pending`.
+    /// Short form only: repeating the longer one restarts the HGP shifter.
+    pub(crate) fn ask_identity(&mut self, address: u8) -> io::Result<()> {
+        self.send(7, address, &[1], &[])
+    }
+
+    /// Asks for the firmware code; the answer turns up in `pending`.
+    pub(crate) fn ask_firmware(&mut self, address: u8) -> io::Result<()> {
+        self.send(15, address, &[1], &[])
+    }
+
+    /// Asks for the hardware code, answered the same way.
+    pub(crate) fn ask_hardware(&mut self, address: u8) -> io::Result<()> {
+        self.send(8, address, &[1], &[])
+    }
+
+    /// Replies that have already arrived.
+    pub(crate) fn pending(&mut self) -> io::Result<Vec<protocol::MozaReply>> {
+        let mut replies = Vec::new();
+        let mut buffer = [0; 256];
+        // Bounded so a chattering device cannot hold the caller here.
+        for _ in 0..16 {
+            let waiting = self.port.bytes_to_read()? as usize;
+            if waiting == 0 {
+                break;
+            }
+            let size = waiting.min(buffer.len());
+            let count = self.port.read(&mut buffer[..size])?;
+            replies.extend(self.decoder.feed(&buffer[..count]));
+        }
+        Ok(replies)
+    }
+}
+
 impl<T: Read + Write> Session<T> {
+    /// One wait for incoming bytes; nothing when none turned up in time.
+    pub(crate) fn receive(&mut self) -> io::Result<Option<Vec<protocol::MozaReply>>> {
+        let mut buffer = [0; 256];
+        match self.port.read(&mut buffer) {
+            Ok(count) => Ok(Some(self.decoder.feed(&buffer[..count]))),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                        | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn new(port: T) -> Self {
+        Self {
+            port,
+            decoder: Decoder::new(),
+        }
+    }
+
     pub(crate) fn send(
         &mut self,
         group: u8,
@@ -300,10 +425,21 @@ impl<T: Read + Write> Session<T> {
         ))
     }
 
+    /// Makes the wheel's present position straight ahead. The base remembers it.
+    /// The command is the one Boxflat sends: setting 1 of group 42, value 1.
+    fn center(&mut self) -> io::Result<()> {
+        self.query(42, 0x13, &[1], &[0, 1], &[1]).map(drop)
+    }
+
     fn identity(&mut self) -> io::Result<String> {
-        let data = match self.query(7, 0x13, &[1], &[], &[]) {
+        self.identity_of(0x13)
+    }
+
+    /// Model name reported by the device at `address` (0x13 base, 0x17 wheel).
+    pub(crate) fn identity_of(&mut self, address: u8) -> io::Result<String> {
+        let data = match self.query(7, address, &[1], &[], &[]) {
             Err(error) if error.kind() == io::ErrorKind::TimedOut => {
-                self.query(7, 0x13, &[1], &[0], &[])?
+                self.query(7, address, &[1], &[0], &[])?
             }
             result => result?,
         };
@@ -316,7 +452,7 @@ impl<T: Read + Write> Session<T> {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "Unrecognised wheelbase identity.",
+                "Unrecognised device identity.",
             ));
         }
         Ok(String::from_utf8_lossy(data)
@@ -410,13 +546,17 @@ impl<T: Read + Write> Session<T> {
                 thread::sleep(Duration::from_millis(45));
                 readback = self.read_register(reg);
             }
+            // A setting the base will not take is named, and the rest still go.
             match readback {
                 Ok(value) if value == reg.bytes => confirmed += 1,
-                Ok(value) => {
-                    return Err(io::Error::other(format!(
-                        "{} did not match on readback. Expected {:02x?}, received {:02x?}.",
-                        reg.label, reg.bytes, value
-                    )))
+                Ok(_) => skipped.push(reg.label),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::TimedOut | io::ErrorKind::InvalidData
+                    ) =>
+                {
+                    skipped.push(reg.label)
                 }
                 Err(error) => return Err(error),
             }
@@ -447,10 +587,7 @@ pub(crate) fn open_device(
         })?;
     port.write_request_to_send(false)
         .map_err(|error| error.to_string())?;
-    let mut session = Session {
-        port,
-        decoder: Decoder::new(),
-    };
+    let mut session = Session::new(port);
     let identity = session.identity().map_err(|error| error.to_string())?;
     if crate::preset_compatibility::model_key(&identity)
         != crate::preset_compatibility::model_key(model)
@@ -478,9 +615,144 @@ pub(crate) fn pit_house_running(processes: &mut sysinfo::System) -> bool {
     })
 }
 
+/// Runs a short job on a MOZA serial port, asking the lighting worker to let go of it.
+pub(crate) fn with_port<R>(
+    app: &AppState,
+    port_name: &str,
+    job: impl FnOnce(&mut Session<Box<dyn serialport::SerialPort>>) -> Result<R, String>,
+) -> Result<R, String> {
+    if pit_house_running(&mut sysinfo::System::new()) {
+        return Err("Close MOZA Pit House, including its tray icon, then try again.".into());
+    }
+    app.serial_yield.store(true, Ordering::Release);
+    let deadline = Instant::now() + Duration::from_millis(900);
+    let result = {
+        let _guard = loop {
+            let guard = app.serial_gate.lock();
+            if !app.wheel_serial_open.load(Ordering::Acquire) || Instant::now() >= deadline {
+                break guard;
+            }
+            drop(guard);
+            thread::sleep(Duration::from_millis(5));
+        };
+        serialport::new(port_name, 115_200)
+            .timeout(Duration::from_millis(45))
+            .dtr_on_open(false)
+            .open()
+            .and_then(|mut port| {
+                port.write_request_to_send(false)?;
+                Ok(Session::new(port))
+            })
+            .map_err(|error| format!("Could not open {port_name}: {error}"))
+            .and_then(|mut session| job(&mut session))
+    };
+    app.serial_yield.store(false, Ordering::Release);
+    result
+}
+
+/// The writes for a few changed values, without touching anything else.
+fn live_job(
+    device: &crate::devices::DeviceSummary,
+    values: crate::wheelbase::Values,
+) -> Result<Job, String> {
+    let mut profile = crate::lighting::default_profiles().remove(0);
+    profile.wheelbase = Some(values);
+    profile.moza = None;
+    let (registers, skipped) = register_values(&profile);
+    Ok(Job {
+        id: profile.id,
+        name: profile.name,
+        model: device.model.clone(),
+        port: device.port.clone().ok_or("Connect the wheelbase by USB.")?,
+        registers,
+        skipped,
+    })
+}
+
+/// Sends settings to the base as they are moved, before anything is saved.
+/// Returns the names of any the base would not take.
+#[tauri::command]
+pub async fn set_wheelbase_live(
+    state: tauri::State<'_, Arc<AppState>>,
+    device_id: String,
+    values: crate::wheelbase::Values,
+) -> Result<Vec<&'static str>, String> {
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let device = state
+            .devices
+            .read()
+            .iter()
+            .find(|device| {
+                device.id == device_id
+                    && device.connected
+                    && device.kind == crate::devices::DeviceKind::Wheelbase
+                    && device.manufacturer.eq_ignore_ascii_case("MOZA")
+            })
+            .cloned()
+            .ok_or("That wheelbase is no longer connected.")?;
+        let job = live_job(&device, values)?;
+        with_port(&state, &job.port, |session| {
+            session
+                .apply(&job, || true)
+                .map(|(_, skipped)| skipped)
+                .map_err(|error| error.to_string())
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn center_base(app: &AppState) -> Result<(), String> {
+    let (port, model) = app
+        .devices
+        .read()
+        .iter()
+        .find(|device| {
+            device.connected
+                && device.kind == crate::devices::DeviceKind::Wheelbase
+                && device.manufacturer.eq_ignore_ascii_case("MOZA")
+        })
+        .and_then(|device| Some((device.port.clone()?, device.model.clone())))
+        .ok_or("Connect a MOZA wheelbase by USB first.")?;
+    if pit_house_running(&mut sysinfo::System::new()) {
+        return Err("Close MOZA Pit House, including its tray icon, then try again.".into());
+    }
+    // Ask the lighting worker to let go of the port for a moment.
+    app.serial_yield.store(true, Ordering::Release);
+    let deadline = Instant::now() + Duration::from_millis(900);
+    let result = {
+        let _guard = loop {
+            let guard = app.serial_gate.lock();
+            if !app.wheel_serial_open.load(Ordering::Acquire) || Instant::now() >= deadline {
+                break guard;
+            }
+            drop(guard);
+            thread::sleep(Duration::from_millis(5));
+        };
+        open_device(&port, &model).and_then(|mut session| {
+            session
+                .center()
+                .map_err(|error| format!("The base did not confirm the new centre: {error}"))
+        })
+    };
+    app.serial_yield.store(false, Ordering::Release);
+    result
+}
+
+#[tauri::command]
+pub async fn center_wheelbase(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || center_base(&state))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 pub fn start(state: &Arc<AppState>) {
     let state = Arc::downgrade(state);
-    thread::spawn(move || {
+    crate::spawn_named("base-apply", move || {
         run(state.clone());
         if let Some(app) = state.upgrade() {
             app.wheelbase_stopped.store(true, Ordering::Release);
@@ -654,6 +926,85 @@ mod tests {
             2700
         );
         assert_eq!(register_values(&profile).0[0].bytes, 1350u16.to_be_bytes());
+    }
+
+    #[test]
+    fn a_live_change_writes_only_what_moved() {
+        let device = crate::devices::DeviceSummary {
+            id: "base".into(),
+            name: "MOZA R12 Base".into(),
+            model: "MOZA R12 Base".into(),
+            kind: crate::devices::DeviceKind::Wheelbase,
+            manufacturer: "MOZA".into(),
+            connected: true,
+            firmware: None,
+            port: Some("COM6".into()),
+        };
+        let job = live_job(&device, [("maximumTorque".into(), 70)].into()).unwrap();
+        assert_eq!(job.registers.len(), 1);
+        assert_eq!(job.registers[0].bytes, 70u16.to_be_bytes());
+    }
+
+    #[test]
+    fn centring_sends_one_calibration_write() {
+        let mut wire = Wire::default();
+        wire.responses
+            .push_back(protocol::encode(0xaa, 0x31, &[1, 0, 1]).unwrap());
+        let mut session = Session::new(wire);
+        session.center().unwrap();
+        let frames: Vec<_> = session
+            .port
+            .sent
+            .iter()
+            .flat_map(|bytes| Decoder::new().feed(bytes))
+            .collect();
+        assert_eq!(frames.len(), 1);
+        assert_eq!((frames[0].group, frames[0].device), (42, 0x13));
+        assert_eq!(frames[0].payload, [1, 0, 1]);
+    }
+
+    #[test]
+    fn a_refused_setting_does_not_stop_the_rest() {
+        let mut profile = crate::lighting::default_profiles().remove(0);
+        profile.wheelbase = Some(
+            [
+                ("maximumSteeringAngle".into(), 900),
+                ("gameForceFeedbackStrength".into(), 80),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let (registers, skipped) = register_values(&profile);
+        let mut wire = Wire::default();
+        // The range stays at its old value however often it is read; the
+        // strength then takes its write.
+        for (key, value) in [
+            (0x01, 360u16),
+            (0x01, 360),
+            (0x01, 360),
+            (0x01, 360),
+            (0x02, 500),
+            (0x02, 800),
+        ] {
+            let bytes = value.to_be_bytes();
+            wire.responses
+                .push_back(protocol::encode(0xa8, 0x31, &[key, bytes[0], bytes[1]]).unwrap());
+        }
+        let mut session = Session {
+            port: wire,
+            decoder: Decoder::new(),
+        };
+        let job = Job {
+            id: "test".into(),
+            name: "Test".into(),
+            model: "R12".into(),
+            port: "test".into(),
+            registers,
+            skipped,
+        };
+        let (confirmed, skipped) = session.apply(&job, || true).unwrap();
+        assert_eq!(confirmed, 1);
+        assert_eq!(skipped, ["Steering range"]);
     }
 
     #[test]

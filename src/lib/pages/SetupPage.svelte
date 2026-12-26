@@ -1,5 +1,6 @@
 <script lang="ts">
   import { privacy } from "../privacy.svelte";
+  import AccountMenu from "../components/AccountMenu.svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   type Channel = "early_access" | "stable";
@@ -16,7 +17,7 @@
   let busy = $state(false);
   let error = $state("");
   let devices = $state<Device[] | null>(null);
-  const titles = ["Choose your mode", "Find connected devices", "Finish setup"];
+  const titles = ["Choose your mode", "Sign in (optional)", "Find connected devices", "Finish setup"];
 
   $effect(() => {
     accepted = setup.accepted;
@@ -52,10 +53,8 @@
   }
 
   async function next() {
-    if (step === 0) {
-      step = 1;
-      if (!devices) await scan();
-    } else { step = 2; }
+    step += 1;
+    if (step === 2 && !devices) await scan();
   }
 </script>
 
@@ -84,6 +83,9 @@
           </label>
         </div>
       {:else if step === 1}
+        <p>Link your KimDog website account, or continue offline. You can sign in later from the title bar.</p>
+        <div class="account"><AccountMenu /></div>
+      {:else if step === 2}
         {#if busy}<p role="status">Scanning for connected USB and serial devices…</p>
         {:else if devices?.length}
           <ul>{#each devices as device (device.id)}<li>{device.name}</li>{/each}</ul>
@@ -96,11 +98,8 @@
             <option value="stable">Stable</option>
           </select>
         </label>
-        <p>You can check for releases for this channel in Settings & Sync.</p>
-        <dl>
-          <div><dt>Account</dt><dd>Continue offline. Sign-in is unavailable in this build.</dd></div>
-          <div><dt>vJoy</dt><dd>Continue without virtual axes, or configure vJoy pedal output later on the Pedals page on Windows.</dd></div>
-        </dl>
+        <p>You can check for releases for this channel in Settings → Updates.</p>
+        <p>vJoy is optional. Set up and test pedal output on the Pedals page once KimDog is running.</p>
       {/if}
       <footer>
         {#if step > 0}
@@ -110,7 +109,7 @@
         {:else}
           <button disabled={busy} onclick={() => invoke("decline_warning")}>Exit setup</button>
         {/if}
-        {#if step < 2}
+        {#if step < titles.length - 1}
           <button class="primary" disabled={busy} onclick={next}>Continue</button>
         {:else}
           <button class="primary" disabled={busy} onclick={finish}>{busy ? "Starting…" : "Finish setup"}</button>
@@ -122,18 +121,23 @@
 </div>
 
 <style>
-  .setup{height:100%;overflow:auto;display:grid;place-items:center;padding:28px;background:var(--kmd-canvas)}
-  .card{background:var(--kmd-surface);border:1px solid var(--kmd-stroke);border-radius:14px;max-width:560px;width:100%;padding:28px;display:grid;gap:15px}
-  .brand{display:flex;align-items:center;gap:9px;color:var(--kmd-muted);font-weight:600}.brand img{width:32px;height:32px}
-  h1{font-size:27px;font-weight:650} p,small,dd{color:var(--kmd-muted);line-height:1.5}
-  input{accent-color:var(--kmd-accent)} .confirm,.mode,.channel{display:flex;align-items:center;gap:10px}
-  .confirm{border:1px solid var(--kmd-stroke);padding:12px;border-radius:8px}
-  .modes{display:grid;gap:8px}.mode{padding:12px;border-radius:8px;border:1px solid var(--kmd-stroke)}.selected{border-color:var(--kmd-accent)}
-  .mode small{display:block;margin-top:3px}.unavailable{opacity:.7}.step{font-size:12px;color:var(--kmd-accent);margin-bottom:-9px}
-  button,select{padding:8px 12px;border-radius:7px;border:1px solid var(--kmd-stroke);background:var(--kmd-raised);color:var(--kmd-text);font:inherit}
-  button:disabled{opacity:.58;cursor:default}.primary{color:var(--kmd-canvas);background:var(--kmd-accent);font-weight:650}
-  footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:3px}
-  ul{list-style:none;max-height:175px;overflow:auto;display:grid;gap:7px}li{padding:6px 0;border-bottom:1px solid var(--kmd-stroke)}
-  .scan{justify-self:start}.channel{justify-content:space-between}dl{display:grid;gap:9px}dd{margin-top:3px}
-  .error{color:var(--kmd-warning)}
+  .setup { height: 100%; overflow: auto; display: grid; place-items: center; padding: 28px; background: radial-gradient(70% 60% at 50% 0%, var(--kmd-accent-subtle), transparent), var(--kmd-canvas); }
+  .card { border-radius: var(--radius-lg); max-width: 580px; width: 100%; padding: 30px; display: grid; gap: 15px; }
+  .brand { display: flex; align-items: center; gap: 9px; color: var(--kmd-muted); font-weight: 600; }
+  .brand img { width: 32px; height: 32px; }
+  p, small { color: var(--kmd-muted); line-height: 1.5; }
+  .confirm, .mode, .channel { display: flex; align-items: center; gap: 10px; }
+  .confirm { border: 1px solid var(--kmd-stroke); padding: 12px; border-radius: var(--radius-sm); }
+  .modes { display: grid; gap: 8px; }
+  .mode { padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--kmd-stroke); }
+  .selected { border-color: var(--kmd-accent); background: var(--kmd-accent-subtle); }
+  .mode small { display: block; margin-top: 3px; }
+  .unavailable { opacity: .6; }
+  .step { font-size: 12px; font-weight: 700; color: var(--kmd-accent); margin-bottom: -9px; }
+  footer { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  ul { list-style: none; max-height: 175px; overflow: auto; display: grid; gap: 7px; }
+  li { padding: 6px 0; border-bottom: 1px solid var(--kmd-stroke); }
+  .scan, .account { justify-self: start; }
+  .channel { justify-content: space-between; }
+  .error { color: var(--kmd-warning); }
 </style>

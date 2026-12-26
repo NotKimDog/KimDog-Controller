@@ -1,0 +1,424 @@
+{
+  "American Truck Simulator": {
+    "file": "steam-270880.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-270880.jpg",
+    "steamAppId": 270880
+  },
+  "Assetto Corsa": {
+    "file": "steam-244210.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-244210.jpg",
+    "steamAppId": 244210
+  },
+  "Assetto Corsa Competizione": {
+    "file": "steam-805550.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-805550.jpg",
+    "steamAppId": 805550
+  },
+  "Assetto Corsa Evo": {
+    "file": "steam-3058630.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3058630.jpg",
+    "steamAppId": 3058630
+  },
+  "Assetto Corsa Rally": {
+    "file": "steam-3917090.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3917090.jpg",
+    "steamAppId": 3917090
+  },
+  "Assetto Corsa(CM)": {
+    "file": "steam-244210.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-244210.jpg"
+  },
+  "Automobilista": {
+    "file": "steam-431600.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-431600.jpg",
+    "steamAppId": 431600
+  },
+  "Automobilista 2": {
+    "file": "steam-1066890.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1066890.jpg",
+    "steamAppId": 1066890
+  },
+  "BeamNG.drive": {
+    "file": "steam-284160.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-284160.jpg",
+    "steamAppId": 284160
+  },
+  "Bus Bound": {
+    "file": "steam-2095420.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2095420.jpg",
+    "steamAppId": 2095420
+  },
+  "Bus Simulator 21": {
+    "file": "steam-1557540.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1557540.jpg",
+    "steamAppId": 1557540
+  },
+  "CarX Drift Racing Online": {
+    "file": "steam-635260.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-635260.jpg",
+    "steamAppId": 635260
+  },
+  "City Car Driving": {
+    "file": "steam-493490.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-493490.jpg",
+    "steamAppId": 493490
+  },
+  "City Transport Simulator": {
+    "file": "steam-2604480.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2604480.jpg",
+    "steamAppId": 2604480
+  },
+  "DRIFT CE": {
+    "file": "steam-520950.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-520950.jpg",
+    "steamAppId": 520950
+  },
+  "Dakar Desert Rally": {
+    "file": "steam-1839940.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1839940.jpg",
+    "steamAppId": 1839940
+  },
+  "DiRT 3": {
+    "file": "steam-321440.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-321440.jpg",
+    "steamAppId": 321440
+  },
+  "DiRT 4": {
+    "file": "steam-421020.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-421020.jpg",
+    "steamAppId": 421020
+  },
+  "DIRT 5": {
+    "file": "steam-1649240.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1649240.jpg",
+    "steamAppId": 1649240
+  },
+  "DiRT Rally": {
+    "file": "steam-310560.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-310560.jpg",
+    "steamAppId": 310560
+  },
+  "DiRT Rally 2.0": {
+    "file": "steam-690790.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-690790.jpg",
+    "steamAppId": 690790
+  },
+  "EA SPORTS™ WRC": {
+    "file": "steam-1849250.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1849250.jpg",
+    "steamAppId": 1849250
+  },
+  "Euro Truck Simulator 2": {
+    "file": "steam-227300.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-227300.jpg",
+    "steamAppId": 227300
+  },
+  "Expeditions: A MudRunner Game": {
+    "file": "steam-2477340.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2477340.jpg",
+    "steamAppId": 2477340
+  },
+  "F1 2018": {
+    "file": "steam-737800.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-737800.jpg",
+    "steamAppId": 737800
+  },
+  "F1 2019": {
+    "file": "steam-928600.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-928600.jpg",
+    "steamAppId": 928600
+  },
+  "F1 2020": {
+    "file": "steam-1080110.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1080110.jpg",
+    "steamAppId": 1080110
+  },
+  "F1 2021": {
+    "file": "steam-1134570.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1134570.jpg",
+    "steamAppId": 1134570
+  },
+  "F1® 22": {
+    "file": "steam-1692250.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1692250.jpg",
+    "steamAppId": 1692250
+  },
+  "F1® 23": {
+    "file": "steam-2108330.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2108330.jpg",
+    "steamAppId": 2108330
+  },
+  "F1® 24": {
+    "file": "steam-2488620.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2488620.jpg",
+    "steamAppId": 2488620
+  },
+  "F1® 25": {
+    "file": "steam-3059520.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3059520.jpg",
+    "steamAppId": 3059520
+  },
+  "Farming Simulator 15": {
+    "file": "steam-313160.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-313160.jpg",
+    "steamAppId": 313160
+  },
+  "Farming Simulator 17": {
+    "file": "steam-447020.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-447020.jpg",
+    "steamAppId": 447020
+  },
+  "Farming Simulator 19": {
+    "file": "steam-787860.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-787860.jpg",
+    "steamAppId": 787860
+  },
+  "Farming Simulator 22": {
+    "file": "steam-1248130.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1248130.jpg",
+    "steamAppId": 1248130
+  },
+  "Farming Simulator 25": {
+    "file": "steam-2300320.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2300320.jpg",
+    "steamAppId": 2300320
+  },
+  "Fernbus Simulator": {
+    "file": "steam-427100.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-427100.jpg",
+    "steamAppId": 427100
+  },
+  "Formula Legends": {
+    "file": "steam-3194360.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3194360.jpg",
+    "steamAppId": 3194360
+  },
+  "Forza Horizon 4": {
+    "file": "steam-1293830.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1293830.jpg",
+    "steamAppId": 1293830
+  },
+  "Forza Horizon 5": {
+    "file": "steam-1551360.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1551360.jpg",
+    "steamAppId": 1551360
+  },
+  "Forza Horizon 6": {
+    "file": "steam-2483190.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2483190.jpg",
+    "steamAppId": 2483190
+  },
+  "Forza Motorsport": {
+    "file": "steam-2440510.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2440510.jpg",
+    "steamAppId": 2440510
+  },
+  "GRID": {
+    "file": "steam-12110.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-12110.jpg",
+    "steamAppId": 12110
+  },
+  "GRID 2": {
+    "file": "steam-44350.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-44350.jpg",
+    "steamAppId": 44350
+  },
+  "GRID Legends": {
+    "file": "steam-1703340.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1703340.jpg",
+    "steamAppId": 1703340
+  },
+  "JDM: Japanese Drift Master": {
+    "file": "steam-1153410.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1153410.jpg",
+    "steamAppId": 1153410
+  },
+  "Kart Racing Pro": {
+    "file": "steam-415600.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-415600.jpg",
+    "steamAppId": 415600
+  },
+  "KartKraft": {
+    "file": "steam-406350.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-406350.jpg",
+    "steamAppId": 406350
+  },
+  "LFS": {
+    "file": "live-for-speed.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/live-for-speed.jpg"
+  },
+  "Le Mans Ultimate": {
+    "file": "steam-2399420.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2399420.jpg",
+    "steamAppId": 2399420
+  },
+  "MotoGP™26": {
+    "file": "steam-3875050.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3875050.jpg",
+    "steamAppId": 3875050
+  },
+  "MudRunner": {
+    "file": "steam-675010.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-675010.jpg",
+    "steamAppId": 675010
+  },
+  "MX Bikes": {
+    "file": "steam-655500.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-655500.jpg",
+    "steamAppId": 655500
+  },
+  "NASCAR 25": {
+    "file": "steam-3873970.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-3873970.jpg",
+    "steamAppId": 3873970
+  },
+  "NASCAR Heat 4": {
+    "file": "steam-1127980.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1127980.jpg",
+    "steamAppId": 1127980
+  },
+  "NASCAR Heat 5": {
+    "file": "steam-1265860.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1265860.jpg",
+    "steamAppId": 1265860
+  },
+  "OMSI 2": {
+    "file": "steam-252530.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-252530.jpg",
+    "steamAppId": 252530
+  },
+  "Project CARS": {
+    "file": "steam-234630.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-234630.jpg",
+    "steamAppId": 234630
+  },
+  "Project CARS 2": {
+    "file": "steam-378860.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-378860.jpg",
+    "steamAppId": 378860
+  },
+  "Project CARS 3": {
+    "file": "steam-958400.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-958400.jpg",
+    "steamAppId": 958400
+  },
+  "Project Motor Racing": {
+    "file": "steam-2999700.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2999700.jpg",
+    "steamAppId": 2999700
+  },
+  "RDS - The Official Drift Videogame": {
+    "file": "steam-934930.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-934930.jpg",
+    "steamAppId": 934930
+  },
+  "RENNSPORT": {
+    "file": "steam-2077450.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2077450.jpg",
+    "steamAppId": 2077450
+  },
+  "RaceRoom Racing Experience": {
+    "file": "steam-211500.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-211500.jpg",
+    "steamAppId": 211500
+  },
+  "rFactor": {
+    "file": "steam-11020.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-11020.jpg",
+    "steamAppId": 11020
+  },
+  "Richard Burns Rally": {
+    "file": "richard-burns-rally.png",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/richard-burns-rally.png"
+  },
+  "SnowRunner": {
+    "file": "steam-1465360.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1465360.jpg",
+    "steamAppId": 1465360
+  },
+  "Stock Car Extreme": {
+    "file": "steam-273840.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-273840.jpg",
+    "steamAppId": 273840
+  },
+  "Test Drive Unlimited Solar Crown": {
+    "file": "steam-1249970.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1249970.jpg",
+    "steamAppId": 1249970
+  },
+  "The Bus": {
+    "file": "steam-491540.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-491540.jpg",
+    "steamAppId": 491540
+  },
+  "The Crew": {
+    "file": "steam-352400.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-352400.jpg",
+    "steamAppId": 352400
+  },
+  "The Crew 2": {
+    "file": "steam-646350.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-646350.jpg",
+    "steamAppId": 646350
+  },
+  "The Crew Motorfest": {
+    "file": "steam-2698940.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2698940.jpg",
+    "steamAppId": 2698940
+  },
+  "Tokyo Xtreme Racer": {
+    "file": "steam-2634950.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2634950.jpg",
+    "steamAppId": 2634950
+  },
+  "Tourist Bus Simulator": {
+    "file": "steam-953580.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-953580.jpg",
+    "steamAppId": 953580
+  },
+  "Trackmania": {
+    "file": "steam-2225070.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-2225070.jpg",
+    "steamAppId": 2225070
+  },
+  "WRC 10 FIA World Rally Championship": {
+    "file": "steam-1462810.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1462810.jpg",
+    "steamAppId": 1462810
+  },
+  "WRC 7 FIA World Rally Championship": {
+    "file": "steam-621830.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-621830.jpg",
+    "steamAppId": 621830
+  },
+  "WRC 8 FIA World Rally Championship": {
+    "file": "steam-1004750.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1004750.jpg",
+    "steamAppId": 1004750
+  },
+  "WRC 9 FIA World Rally Championship": {
+    "file": "steam-1267540.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1267540.jpg",
+    "steamAppId": 1267540
+  },
+  "WRC Generations - The FIA WRC Official Game": {
+    "file": "steam-1953520.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-1953520.jpg",
+    "steamAppId": 1953520
+  },
+  "Wreckfest": {
+    "file": "steam-228380.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-228380.jpg",
+    "steamAppId": 228380
+  },
+  "iRacing": {
+    "file": "steam-266410.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-266410.jpg",
+    "steamAppId": 266410
+  },
+  "rFactor 2": {
+    "file": "steam-365960.jpg",
+    "source": "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/steam-365960.jpg",
+    "steamAppId": 365960
+  }
+}

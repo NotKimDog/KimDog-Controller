@@ -1,0 +1,124 @@
+<script lang="ts">
+  // Settings stored on the hardware itself. Read only when asked.
+  import { onMount } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { privacy } from "../privacy.svelte";
+  import Spinner from "./Spinner.svelte";
+
+  type Setting = {
+    key: string; group: string; label: string; min: number; max: number; step: number; unit: string;
+    choices: { label: string; value: number }[]; value: number | null; warning: string | null;
+  };
+  type Found = { settings: Setting[]; calibrations: [string, string][] };
+  // `auto` reads on opening; `skip` leaves out settings shown elsewhere.
+  let { id, auto = false, skip }: { id: string; auto?: boolean; skip?: RegExp } = $props();
+
+  let found = $state<Found | null>(null);
+  let busy = $state("");
+  let calibrating = $state("");
+  let error = $state("");
+  let saved = $state("");
+
+  const shown = $derived(found?.settings.filter((setting) => !skip?.test(setting.key)) ?? []);
+  const groups = $derived([...new Set(shown.map((setting) => setting.group))]);
+  onMount(() => { if (auto) void read(); });
+  const fill = (setting: Setting) => `${((setting.value ?? setting.min) - setting.min) / (setting.max - setting.min) * 100}%`;
+
+  async function read() {
+    busy = "read"; error = ""; saved = "";
+    try { found = await invoke<Found>("read_device_settings", { id }); }
+    catch (reason) { error = String(reason); }
+    finally { busy = ""; }
+  }
+
+  async function write(setting: Setting, value: number, input: HTMLInputElement | HTMLSelectElement) {
+    const before = setting.value;
+    if (setting.warning && !window.confirm(setting.warning)) {
+      input.value = String(before);
+      return;
+    }
+    busy = setting.key; error = ""; saved = "";
+    try {
+      setting.value = await invoke<number>("write_device_setting", { id, key: setting.key, value });
+      saved = `${setting.label} saved on the device.`;
+    } catch (reason) {
+      error = String(reason);
+      input.value = String(before);
+    } finally { busy = ""; }
+  }
+
+  async function calibrate(name: string, start: boolean, how = "") {
+    if (start && !window.confirm(`Calibrate the ${name.toLowerCase()}? ${how} This replaces its saved calibration.`)) return;
+    busy = name; error = ""; saved = "";
+    try {
+      await invoke("calibrate_device", { id, name, start });
+      calibrating = start ? name : "";
+      if (!start) { saved = `${name} calibration saved.`; await read(); }
+    } catch (reason) { error = String(reason); }
+    finally { busy = ""; }
+  }
+</script>
+
+<section class="panel">
+  <div class="head">
+    <h2>Settings on the device</h2>
+    <button onclick={read} disabled={!!busy || !!calibrating} aria-busy={busy === "read"}>{found ? "Read again" : "Read settings"}</button>
+  </div>
+  <p>These are stored on the hardware, so every game gets them. A change is written as soon as you make it.</p>
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
+  {#if saved}<p role="status">{saved}</p>{/if}
+  {#if busy === "read"}<Spinner label="Asking the device…" />{/if}
+
+  {#if found}
+    {#if found.calibrations.length}
+      <div class="calibrations">
+        {#each found.calibrations as [name, how] (name)}
+          {#if calibrating === name}
+            <div class="running"><span>{how}</span>
+              <button class="primary" onclick={() => calibrate(name, false)} disabled={!!busy}>Done</button></div>
+          {:else}
+            <button onclick={() => calibrate(name, true, how)} disabled={!!busy || !!calibrating}>Calibrate {name.toLowerCase()}</button>
+          {/if}
+        {/each}
+      </div>
+    {/if}
+    <div class="groups">
+      {#each groups as group (group)}
+        <fieldset disabled={!!busy || !!calibrating}>
+          <legend>{group}</legend>
+          {#each shown.filter((setting) => setting.group === group) as setting (setting.key)}
+            {#if setting.value === null}
+              <p class="unknown"><span>{setting.label}</span><span>Unrecognised value, left alone</span></p>
+            {:else if setting.choices.length}
+              <label class="choice"><span>{setting.label}</span>
+                <select value={String(setting.value)} onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)}>
+                  {#each setting.choices as choice (choice.value)}<option value={String(choice.value)}>{choice.label}</option>{/each}
+                </select></label>
+            {:else}
+              <label class="slider"><span>{setting.label}<output>{setting.value}{setting.unit}</output></span>
+                <input type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value}
+                  style="--fill:{fill(setting)}" onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)} /></label>
+            {/if}
+          {/each}
+        </fieldset>
+      {/each}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); margin-bottom: 14px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  h2 { font-size: 15px; }
+  p { color: var(--kmd-muted); margin: 8px 0; font-size: 13px; }
+  .error { color: var(--kmd-warning); }
+  .calibrations { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .running { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 1px solid var(--kmd-accent); border-radius: 8px; font-size: 13px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+  fieldset { display: grid; gap: 12px; align-content: start; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; }
+  legend { padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kmd-muted); }
+  label { display: grid; gap: 6px; font-size: 13px; }
+  .slider span, .unknown { display: flex; justify-content: space-between; gap: 10px; }
+  .unknown { margin: 0; }
+  output { font-family: var(--font-numeric); }
+</style>

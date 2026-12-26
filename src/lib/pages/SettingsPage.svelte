@@ -1,15 +1,30 @@
 <script lang="ts">
+  import Spinner from "../components/Spinner.svelte";
+  import Icon from "../components/Icon.svelte";
+  import { CREDIT } from "../pictures.svelte";
   import { privacy } from "../privacy.svelte";
   import UpdatesPanel from "../components/UpdatesPanel.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   type Info = {name:string;version:string;stage:string;platform:string};
-  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean};
+  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
   type Section = "General" | "Controller" | "Backups" | "Updates" | "Advanced";
-  const sections: Section[] = ["General", "Controller", "Backups", "Updates", "Advanced"];
+  const sections: { id: Section; hint: string; icon: string }[] = [
+    { id: "General", hint: "Startup, tray and appearance", icon: "settings" },
+    { id: "Controller", hint: "Presets and keyboard output", icon: "steering-wheel" },
+    { id: "Backups", hint: "Save, move and restore", icon: "backup" },
+    { id: "Updates", hint: "Versions and channel", icon: "refresh" },
+    { id: "Advanced", hint: "Diagnostics and setup", icon: "wrench" },
+  ];
+  let sync = $state<"" | "saving" | "synced" | "signed_out" | "offline">("");
+  const syncText = {
+    "": "", saving: "Saving…", synced: "Saved to your KimDog account",
+    signed_out: "Saved on this PC · sign in to keep them with your account",
+    offline: "Saved on this PC · the website could not be reached",
+  };
   let section = $state<Section>("General");
   let info = $state<Info | null>(null);
   let preferences = $state<Preferences | null>(null);
@@ -30,6 +45,7 @@
         invoke<Info>("get_app_info"), invoke<Preferences>("get_application_settings"), invoke<Inventory>("list_settings_backups"),
         invoke<{follow_game:boolean}>("get_presets"),invoke<{settings:{enabled:boolean}}>("get_input"),
       ]);
+      void syncNow();
       info = identity; preferences = settings; backups = inventory; followGame = presets.follow_game; keyboardOutput = input.settings.enabled;
       if (identity.platform === "Windows") autostart = await invoke<boolean>("get_windows_autostart");
     } catch (reason) { error = String(reason); }
@@ -57,82 +73,138 @@
     finally { autostartPending = false; }
   }
 
-  function savePreferences() {
+  // The account's copy may be newer, or this PC's may not have reached it yet.
+  async function syncNow() {
+    try {
+      const result = await invoke<{ preferences: Preferences; status: "synced" | "signed_out" | "offline" }>("sync_settings");
+      preferences = result.preferences;
+      sync = result.status;
+      privacy.enabled = result.preferences.privacy_mode;
+      onPreferences(result.preferences);
+    } catch (reason) { error = String(reason); }
+  }
+
+  // Each switch saves as it is flipped: on this PC first, then to the account.
+  async function set(key: keyof Preferences, value: boolean) {
     if (!preferences) return;
+    preferences[key] = value;
     const settings = $state.snapshot(preferences);
-    return run(async () => {
+    error = "";
+    sync = "saving";
+    try {
       await invoke("save_application_settings", { settings });
       privacy.enabled = settings.privacy_mode;
       onPreferences(settings);
-      return "Application preferences saved.";
-    });
+      await syncNow();
+    } catch (reason) { sync = ""; error = String(reason); }
   }
 </script>
 
+{#if busy}<Spinner floating label="Working…" />{/if}
+
+{#snippet heading(icon: string, title: string, hint: string)}
+  <div class="heading">
+    <span class="badge big"><Icon name={icon} size={20} /></span>
+    <div><h2>{title}</h2><small>{hint}</small></div>
+  </div>
+{/snippet}
+
+{#snippet row(icon: string, title: string, hint: string, checked: boolean, change: (value: boolean) => void, disabled = false)}
+  <label class="row-setting" class:on={checked} class:off={disabled}>
+    <span class="badge"><Icon name={icon} /></span>
+    <span class="words"><b>{title}</b>{#if hint}<small>{hint}</small>{/if}</span>
+    <input type="checkbox" {checked} {disabled} onchange={(event) => change(event.currentTarget.checked)} />
+  </label>
+{/snippet}
+
+{#snippet pref(key: keyof Preferences, icon: string, title: string, hint: string)}
+  {#if preferences}{@render row(icon, title, hint, preferences[key], (value) => void set(key, value))}{/if}
+{/snippet}
+
 <div class="page">
-  <header><h1>Settings</h1></header>
-  <nav class="sections" aria-label="Settings sections">
-    {#each sections as item (item)}
-      <button aria-current={section === item ? "page" : undefined} onclick={() => section = item}>{item}</button>
-    {/each}
-  </nav>
-  {#if message}<p class="success" role="status">{privacy.text(message)}</p>{/if}
-  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
-  {#if section === "General" && preferences}
-      <section class="card">
-        <h2>Startup and appearance</h2>
-        <label><input type="checkbox" bind:checked={preferences.compact_sidebar}/> Start with compact navigation</label>
-        {#if info?.platform === "Windows"}
-          <label><input type="checkbox" checked={autostart ?? false} disabled={autostart === null || autostartPending}
-            onchange={(event) => {
-              const enabled = event.currentTarget.checked;
-              event.currentTarget.checked = autostart ?? false;
-              void toggleAutostart(enabled);
-            }} /> Start with Windows</label>
-        {/if}
-        <label><input type="checkbox" bind:checked={preferences.start_minimized}/> Start minimized on next launch</label>
-        <label><input type="checkbox" bind:checked={preferences.privacy_mode}/> Privacy Mode</label>
-        {#if info && ["Windows", "Linux", "macos"].includes(info.platform)}
-          <label><input type="checkbox" bind:checked={preferences.discord_rich_presence}/> Discord Rich Presence</label>
-          <p>Share the game or the settings page you are using through the Discord desktop app. Privacy Mode pauses sharing.</p>
-        {/if}
-        <div class="row"><button onclick={savePreferences} disabled={busy}>Save preferences</button></div>
-      </section>
-  {:else if section === "Controller" && info}
-      <section class="card">
-        <h2>Controller preferences</h2>
-        <label><input type="checkbox" checked={followGame} disabled={busy} onchange={(event) => {
-          const enabled = event.currentTarget.checked;
-          void run(async () => { await invoke("set_follow_game",{enabled}); followGame=enabled; return "Follow game updated."; });
-        }} /> Follow game presets</label>
-        <label><input type="checkbox" checked={keyboardOutput} disabled={busy || info.platform !== "Windows"} onchange={(event) => {
-          const enabled = event.currentTarget.checked;
-          void run(async () => {
-            const view = await invoke<{settings:Record<string, unknown>}>("get_input");
-            await invoke("save_input",{settings:{...view.settings,enabled}});
-            keyboardOutput=enabled; return "Keyboard output updated.";
-          });
-        }} /> Send mapped keyboard input</label>
-        {#if info.platform !== "Windows"}<p>Mapped keyboard output is available on Windows.</p>{/if}
-        <p>{info.name} {info.version} · {info.platform}</p>
-      </section>
-  {:else if section === "Updates"}
-    <UpdatesPanel />
-  {:else if section === "Advanced" && preferences}
-    <section class="card">
-      <h2>Device troubleshooting</h2>
-      <label><input type="checkbox" bind:checked={preferences.developer_mode}/> Developer Mode</label>
-      <p>Show Debug Console in the sidebar for live telemetry, input timings and diagnostic exports.</p>
-      <div class="row"><button onclick={savePreferences} disabled={busy}>Save preferences</button><button onclick={onRunSetup}>Run setup again</button></div>
-    </section>
+  <header class="top">
+    <div><h1>Settings</h1><p>Changes save as you make them.</p></div>
+    {#if sync}
+      <button class="sync-state" class:ok={sync === "synced"} class:warn={sync === "offline"} title="Check again"
+        disabled={sync === "saving"} onclick={() => void syncNow()}>
+        <Icon name="cloud" size={16} /><span role="status">{syncText[sync]}</span><Icon name="refresh" size={14} />
+      </button>
+    {/if}
+  </header>
+  <div class="layout">
+    <nav aria-label="Settings sections">
+      {#each sections as item (item.id)}
+        <button aria-current={section === item.id ? "page" : undefined} onclick={() => section = item.id}>
+          <span class="badge"><Icon name={item.icon} /></span>
+          <span class="words"><b>{item.id}</b><small>{item.hint}</small></span>
+        </button>
+      {/each}
+    </nav>
+    <div class="content">
+      {#if message}<p class="success" role="status">{privacy.text(message)}</p>{/if}
+      {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
+      {#if section === "General" && preferences}
+        <section class="card">
+          {@render heading("power", "Startup and tray", "How KimDog opens, hides and closes.")}
+          {#if info?.platform === "Windows"}
+            {@render row("power", "Start with Windows", "Open KimDog when you sign in.", autostart ?? false, (value) => void toggleAutostart(value), autostart === null || autostartPending)}
+          {/if}
+          {@render pref("start_minimized", "minimise", "Start minimised", "Takes effect next time KimDog starts.")}
+          {@render pref("minimize_to_tray", "tray", "Minimise to the system tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
+          {@render pref("close_to_tray", "close", "Close button hides to the tray", "Use Quit in the tray menu to exit.")}
+        </section>
+        <div class="pair">
+        <section class="card">
+          {@render heading("density", "Appearance and performance", "How it looks and how hard it works.")}
+          {@render pref("compact_sidebar", "sidebar", "Compact navigation", "Start with the side menu narrowed.")}
+          {@render pref("compact_density", "density", "Compact density", "Fit more on small rig monitors.")}
+          {@render pref("performance_mode", "bolt", "Performance Mode", "Refresh readouts twice a second while KimDog is in the background. Game output is unaffected.")}
+        </section>
+        <section class="card">
+          {@render heading("games", "Privacy and games", "What is shown, shared and set up for you.")}
+          {@render pref("privacy_mode", "eye-off", "Privacy Mode", "Hide names and folders on screen.")}
+          {#if info?.platform === "Windows"}
+            {@render pref("automatic_telemetry_setup", "plug", "Set up game telemetry automatically", "Install and update the files for detected games. Games in use are updated after they close.")}
+          {/if}
+          {#if info && ["Windows", "Linux", "macos"].includes(info.platform)}
+            {@render pref("discord_rich_presence", "chat", "Discord Rich Presence", "Show the game or page you are on. Privacy Mode pauses it.")}
+          {/if}
+        </section>
+        </div>
+        <p class="hint">Shortcuts: Ctrl+1 to Ctrl+9 switch pages in sidebar order, Ctrl+, opens Settings.</p>
+      {:else if section === "Controller" && info}
+        <section class="card">
+          {@render heading("steering-wheel", "Controller", "These two stay on this PC.")}
+          {@render row("profiles", "Follow game presets", "Switch preset when a game you have tied to one is running.", followGame, (enabled) => void run(async () => {
+            await invoke("set_follow_game", { enabled }); followGame = enabled; return "Follow game updated.";
+          }), busy)}
+          {@render row("mapping", "Send mapped keyboard input", info.platform === "Windows" ? "Turn button maps into key presses." : "Available on Windows.", keyboardOutput, (enabled) => void run(async () => {
+            const view = await invoke<{ settings: Record<string, unknown> }>("get_input");
+            await invoke("save_input", { settings: { ...view.settings, enabled } });
+            keyboardOutput = enabled; return "Keyboard output updated.";
+          }), busy || info.platform !== "Windows")}
+        </section>
+        <section class="card">
+          {@render heading("info", "About", "This copy of KimDog Controller.")}
+          <p>{info.name} {info.version} · {info.platform}</p>
+          <p class="hint">{CREDIT}</p>
+        </section>
+      {:else if section === "Updates"}
+        <UpdatesPanel />
+      {:else if section === "Advanced" && preferences}
+        <section class="card">
+          {@render heading("wrench", "Troubleshooting", "For when something is not behaving.")}
+          {@render pref("developer_mode", "debug", "Developer Mode", "Show the Debug Console in the sidebar, with live telemetry, input timings and diagnostic exports.")}
+          <div class="row"><button class="with-icon" onclick={onRunSetup}><Icon name="refresh" size={16} /> Run setup again</button></div>
+        </section>
   {:else if section === "Backups" && backups}
     <section class="card sync">
-      <h2>Local backup and transfer</h2>
+      {@render heading("backup", "Local backup and transfer", "Keep a copy, or move your setup to another PC.")}
       <p>Backups include mappings, stalk settings, presets, RGB and the game list. Keep the ZIP backup to move settings to another PC. Older JSON backups can still be imported.</p>
       <p class="path">{privacy.path(backups.root + "\\Backups")}</p>
-      <button onclick={() => run(async () => {
+      <button class="primary with-icon" onclick={() => run(async () => {
         selected = await invoke<string>("create_settings_backup"); return "Created " + selected;
-      })} disabled={busy}>Create settings backup</button>
+      })} disabled={busy}><Icon name="backup" size={16} /> Create settings backup</button>
       <div class="row">
         <label>Backup file path <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={path} placeholder="C:\…\settings-backup.zip" /></label>
         <button disabled={busy || !path.trim()} onclick={() => run(async () => {
@@ -157,16 +229,41 @@
       {#if backups.restore_pending}<p class="success">A restore is queued for the next launch.</p>{/if}
     </section>
   {/if}
+    </div>
+  </div>
 </div>
 
 <style>
-  .page{padding:28px 32px 48px;max-width:1050px}header{margin-bottom:20px}h1{font-size:26px}h2{font-size:17px}
-  p{color:var(--kmd-muted);margin:4px 0}
-  .sections{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--kmd-stroke);padding-bottom:8px}
-  .sections button{background:transparent;border-color:transparent;padding:8px 13px}
-  .sections button[aria-current]{background:var(--kmd-raised);border-color:var(--kmd-stroke);color:var(--kmd-accent)}
-  .card{background:var(--kmd-surface);border:1px solid var(--kmd-stroke);border-radius:var(--radius);padding:16px;display:grid;justify-items:start;gap:10px}
-  .sync{margin-top:12px}.row,label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.path{overflow-wrap:anywhere}
-  button,input:not([type=checkbox]),select{border-radius:7px;background:var(--kmd-raised);border:1px solid var(--kmd-stroke);color:var(--kmd-text);padding:7px 9px;max-width:100%}
-  input{accent-color:var(--kmd-accent)}button:disabled{opacity:.6}.error{color:var(--kmd-warning)}.success{color:var(--kmd-live)}
+  .badge { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--kmd-muted); transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; }
+  .badge.big { width: 44px; height: 44px; border-radius: 13px; }
+  .badge.big, .row-setting.on .badge, nav button[aria-current] .badge { background: var(--kmd-accent-subtle); color: var(--kmd-accent); box-shadow: inset 0 0 0 1px rgba(157, 107, 255, 0.35); }
+  .heading { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .heading h2 { margin: 0; }
+  .heading small { color: var(--kmd-muted); font-size: 12.5px; }
+  .words { display: grid; gap: 3px; flex: 1; min-width: 0; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; align-items: stretch; }
+  .with-icon { display: inline-flex; align-items: center; gap: 8px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+  p { color: var(--kmd-muted); margin: 0; }
+  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
+  nav { display: grid; gap: 6px; position: sticky; top: 0; }
+  nav button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 12px; background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); }
+  nav button small { color: var(--kmd-muted); font-weight: 400; }
+  nav button[aria-current] { background: var(--kmd-accent-subtle); border-color: var(--kmd-accent); }
+  .content { display: grid; gap: 14px; }
+  .card { display: grid; gap: 4px; }
+  .row-setting { display: flex; align-items: center; gap: 14px; margin: 0 -10px; padding: 12px 10px; background: linear-gradient(var(--kmd-stroke), var(--kmd-stroke)) 10px 0 / calc(100% - 20px) 1px no-repeat; border-radius: 10px; cursor: pointer; transition: background-color 0.15s ease; }
+  .row-setting:hover { background-color: rgba(255, 255, 255, 0.03); }
+  .row-setting.off { opacity: 0.55; cursor: default; }
+  .row-setting small, .hint { color: var(--kmd-muted); font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .sync { gap: 12px; justify-items: start; }
+  .sync label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sync-state { display: inline-flex; align-items: center; gap: 8px; background: var(--kmd-surface); font-size: 12px; color: var(--kmd-muted); border: 1px solid var(--kmd-stroke); border-radius: 99px; padding: 6px 12px; }
+  .sync-state.ok { color: var(--kmd-live); }
+  .sync-state.warn { color: var(--kmd-warning); }
+  .path { overflow-wrap: anywhere; }
+  .error { color: var(--kmd-warning); }
+  .success { color: var(--kmd-live); }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 </style>

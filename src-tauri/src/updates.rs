@@ -101,14 +101,10 @@ pub async fn download_update(
     if matches!(channel, UpdateChannel::Stable) && !version.pre.is_empty() {
         return Err("Join Early Access to download this release.".into());
     }
-    let mut endpoint =
-        tauri::Url::parse("https://github.com/NotKimDog/KimDog-Controller/releases/download")
-            .expect("fixed GitHub repository URL");
-    endpoint
-        .path_segments_mut()
-        .expect("GitHub URL accepts path segments")
-        .push(&tag)
-        .push("latest.json");
+    let endpoint = tauri::Url::parse(
+        "https://cdn.kimdog-logistics.com/KimDog_Controller/releases/latest.json",
+    )
+    .expect("fixed update address");
     let updater = app
         .updater_builder()
         .endpoints(vec![endpoint])

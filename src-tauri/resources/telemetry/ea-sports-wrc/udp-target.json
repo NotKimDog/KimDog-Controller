@@ -1,0 +1,8 @@
+{
+  "structure": "wrc",
+  "packet": "session_update",
+  "ip": "127.0.0.1",
+  "port": 20778,
+  "frequencyHz": 60,
+  "bEnabled": true
+}

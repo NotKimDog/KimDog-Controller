@@ -24,6 +24,9 @@ pub struct LedZone {
 pub struct LightingProfile {
     pub id: String,
     pub name: String,
+    /// Who made the preset, where someone said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
     pub description: String,
     pub rpm_enabled: bool,
     pub flags_enabled: bool,
@@ -113,6 +116,7 @@ pub fn default_profiles() -> Vec<LightingProfile> {
             target_model: None,
             rgb_settings: None,
             legacy_rgb: None,
+            author: None,
             wheelbase: None,
             ambient: None,
             moza: None,
@@ -131,6 +135,7 @@ pub fn default_profiles() -> Vec<LightingProfile> {
             target_model: None,
             rgb_settings: None,
             legacy_rgb: None,
+            author: None,
             wheelbase: None,
             ambient: None,
             moza: None,
@@ -149,6 +154,7 @@ pub fn default_profiles() -> Vec<LightingProfile> {
             target_model: None,
             rgb_settings: None,
             legacy_rgb: None,
+            author: None,
             wheelbase: None,
             ambient: None,
             moza: None,
@@ -167,33 +173,13 @@ pub fn default_profiles() -> Vec<LightingProfile> {
             target_model: None,
             rgb_settings: None,
             legacy_rgb: None,
+            author: None,
             wheelbase: None,
             ambient: None,
             moza: None,
             brightness: 0,
         },
     ]
-}
-
-/// Simple RPM colour ramp (green → yellow → red) for preview / future live data.
-pub fn rpm_colour(rpm: u32, redline: u32) -> (u8, u8, u8) {
-    if redline == 0 {
-        return (0, 180, 80);
-    }
-    let t = (rpm as f32 / redline as f32).clamp(0.0, 1.0);
-    if t < 0.6 {
-        let local = t / 0.6;
-        let r = (local * 200.0) as u8;
-        let g = 180 + (local * 40.0) as u8;
-        (r, g.min(220), 40)
-    } else if t < 0.85 {
-        let local = (t - 0.6) / 0.25;
-        let r = 200 + (local * 55.0) as u8;
-        let g = 220 - (local * 180.0) as u8;
-        (r.min(255), g.max(40), 20)
-    } else {
-        (255, 30, 30)
-    }
 }
 
 fn default_colour() -> String {

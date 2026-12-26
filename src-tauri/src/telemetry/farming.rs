@@ -300,7 +300,7 @@ mod tests {
                     FarmingFrames::mark_disconnected(&mut last, now);
                     let interrupted = feed_status(name, "", last.as_ref(), now);
                     assert_eq!(interrupted.feed_state, FeedState::Weak);
-                    assert_eq!(interrupted.rpm, None);
+                    assert_eq!(interrupted.rpm, Some(rpm));
                     let lost = feed_status(name, "", last.as_ref(), now + Duration::from_secs(4));
                     assert_eq!(lost.feed_state, FeedState::Lost);
                 }

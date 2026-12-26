@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { every } from "../ui.svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { open } from "@tauri-apps/plugin-shell";
   import { onMount } from "svelte";
   import artwork from "../game-artwork.json";
   import { convertTelemetryReading, loadTelemetryUnits, saveTelemetryUnits, usesMiles } from "../telemetry-units";
@@ -9,7 +11,7 @@
   type ChannelGroup = { title: string; rows: Reading[] };
   type Reading = [label: string, value: number | null, unit?: string, decimals?: number];
   type Live = {
-    schema_version: number; source_sequence: string | null; native_channels: Channel[];
+    schema_version: number; has_more_telemetry: boolean; source_sequence: string | null; native_channels: Channel[];
     active_game: string | null; connected: boolean; feed_state: string; note: string;
     rpm: number | null; max_rpm: number | null; speed_kmh: number | null; gear: number | null;
     turns: [boolean, boolean] | null; selectors: [boolean | null, boolean | null];
@@ -29,6 +31,7 @@
   let units = $state(loadTelemetryUnits());
   const imperial = $derived(usesMiles(units, live?.active_game));
   let exportStatus = $state("");
+  let dashboardStatus = $state("");
   const formatters = new Map<number, Intl.NumberFormat>();
   const native = $derived((live?.native_channels ?? []).filter(({ id, label, unit }) =>
     `${id} ${label} ${unit}`.toLowerCase().includes(search.trim().toLowerCase())));
@@ -52,7 +55,7 @@
     return `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, "0")}:${remainder}`;
   }
 
-  function gameGroups(extra: Record<string, number>): ChannelGroup[] {
+  function gameGroups(extra: Record<string, number>, includeDetails: boolean): { timing?: ChannelGroup; details: ChannelGroup[] } {
     const timing: ChannelGroup = {
       title: "Route time (s)" in extra || "Route distance (m)" in extra ? "Route and navigation"
         : Object.keys(extra).some((label) => /\bstage\b/i.test(label)) ? "Timing and stage"
@@ -69,10 +72,10 @@
     const timingOrder = ["Stage time", "Session time", "Last stage time", "First sector time", "Second sector time", "Sector index", "Stage distance", "Stage length", "Current lap time", "Last lap time", "Best lap time", "Last sector time", "Session time remaining", "Laps completed", "Race position", "Route time", "Route distance"];
 
     for (const [key, value] of Object.entries(extra)) {
-      if (key === "Steering angle (raw)") continue;
       const match = /^(.*) \(([^()]*)\)$/.exec(key);
       const label = match?.[1] ?? key;
       const unit = match?.[2];
+      if (!includeDetails && !timingOrder.includes(label)) continue;
       const group = timingOrder.includes(label) ? timing
         : /fuel|brake bias|force feedback|idle speed|forward gears/i.test(label) ? setup
         : /temperature/i.test(label) ? temperatures
@@ -93,17 +96,35 @@
   async function copySnapshot() {
     if (!live?.connected) return;
     try {
-      await navigator.clipboard.writeText(JSON.stringify({ ...live, captured_at: new Date().toISOString() }, null, 2));
+      const full = await invoke<Live>("get_live_game_telemetry", { includeNative: true, includeDetails: true });
+      await navigator.clipboard.writeText(JSON.stringify({ ...full, captured_at: new Date().toISOString() }, null, 2));
       exportStatus = "Snapshot copied";
     } catch {
       exportStatus = "Clipboard unavailable";
     }
   }
 
+  async function copyDashboardUrl() {
+    try {
+      await navigator.clipboard.writeText("http://localhost:8765/");
+      dashboardStatus = "Dashboard URL copied";
+    } catch {
+      dashboardStatus = "Open http://localhost:8765 in a browser";
+    }
+  }
+
+  async function openDashboard() {
+    try {
+      await open("http://localhost:8765/");
+    } catch {
+      await copyDashboardUrl();
+    }
+  }
+
   const images: Record<string, { file: string; source: string }> = artwork;
   const cover = $derived(live?.active_game ? images[live.active_game] : undefined);
   const status = $derived(live?.connected ? "Live" : ({
-    unavailable: "Unavailable", waiting: "Waiting for feed", weak: "Weak signal", lost: "Feed lost",
+    unavailable: "Unavailable", waiting: "Waiting for feed", weak: "Last sample · waiting for feed", lost: "Last values · feed stopped",
   } as Record<string, string>)[live?.feed_state ?? ""] ?? "Standby");
 
   function refreshPreset() {
@@ -114,7 +135,7 @@
     if (reading || document.hidden) return;
     reading = true;
     try {
-      const next = await invoke<Live>("get_live_game_telemetry", { includeNative: true });
+      const next = await invoke<Live>("get_live_game_telemetry", { includeNative: showMore, includeDetails: showMore });
       if (next.active_game !== live?.active_game) {
         showMore = false;
         search = "";
@@ -132,9 +153,9 @@
   onMount(() => {
     void refresh();
     refreshPreset();
-    const feed = window.setInterval(refresh, 50);
-    const profiles = window.setInterval(refreshPreset, 1500);
-    return () => { window.clearInterval(feed); window.clearInterval(profiles); };
+    const feed = every(50, refresh);
+    const profiles = every(1500, refreshPreset);
+    return () => { feed(); profiles(); };
   });
 
 </script>
@@ -163,6 +184,8 @@
   <header class="page-header">
     <h1>Game Telemetry</h1>
     <div class="export">
+      <button onclick={openDashboard}>Open web dashboard</button>
+      {#if dashboardStatus}<span role="status">{dashboardStatus}</span>{/if}
       <label class="units">Units
         <select bind:value={units} onchange={(event) => saveTelemetryUnits(event.currentTarget.value as typeof units)}>
           <option value="auto">Automatic</option>
@@ -170,7 +193,7 @@
           <option value="metric">Kilometres and km/h</option>
         </select>
       </label>
-      {#if live?.connected}
+      {#if live?.active_game}
         <span role="status">{exportStatus}</span><button onclick={copySnapshot}>Copy JSON snapshot</button>
       {/if}
     </div>
@@ -187,9 +210,7 @@
       ["Throttle", asPercent(live.inputs.throttle), "%", 0],
       ["Brake", asPercent(live.inputs.brake), "%", 0],
       ["Clutch", asPercent(live.inputs.clutch), "%", 0],
-      live.extra["Steering angle (raw)"] == null
-        ? ["Steering", asPercent(live.inputs.steering), "%", 0]
-        : ["Steering angle", live.extra["Steering angle (raw)"], "raw", 3],
+      ["Steering", asPercent(live.inputs.steering), "%", 0],
     ]}
     {@const controls: Reading[] = [
       ...(live.turns ? [
@@ -203,14 +224,14 @@
       ["Wipers", live.truck_wipers == null ? null : Number(live.truck_wipers)],
       ["Light position", live.truck_lights],
     ].filter((row) => row[1] != null) as Reading[]}
-    {@const { timing, details } = gameGroups(live.extra)}
+    {@const { timing, details } = gameGroups(live.extra, showMore)}
     <div class="panel summary">
       {#if cover}
         <img src={"https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/" + cover.file} alt=""
           onerror={(event) => { if (event.currentTarget.src !== cover.source) event.currentTarget.src = cover.source; }} />
       {/if}
       <div>
-        <span class="status" class:connected={live.connected}>{status}</span>
+        <span class="status" class:connected={live.connected} class:stale={!live.connected}>{status}</span>
         <h2>{live.active_game}</h2>
         <p>{privacy.text(live.note)}</p>
         <p>Active preset <strong>{preset}</strong></p>
@@ -226,9 +247,9 @@
     {#if timing}
       <section class="panel"><h2>{timing.title}</h2>{@render readings(timing.rows)}</section>
     {/if}
-    {#if details.length || controls.length || live.native_channels.length || Object.keys(live.metadata).length}
+    {#if live.has_more_telemetry || details.length || controls.length || live.native_channels.length || Object.keys(live.metadata).length}
       <div class="details-control">
-        <button aria-expanded={showMore} aria-controls="telemetry-details" onclick={() => showMore = !showMore}>
+        <button aria-expanded={showMore} aria-controls="telemetry-details" onclick={() => { showMore = !showMore; void refresh(); }}>
           {showMore ? "Show less telemetry" : "Show more telemetry"}
         </button>
       </div>
@@ -281,7 +302,10 @@
 
 <style>
   .telemetry {
-    padding: clamp(16px, 2.5vw, 42px) clamp(16px, 3vw, 60px) 48px;
+    padding: 28px clamp(16px, 3vw, 36px) 48px;
+    width: 100%;
+    max-width: 1560px;
+    margin-inline: auto;
     min-width: 0;
     display: grid;
     gap: clamp(16px, 1.5vw, 28px);
@@ -290,13 +314,12 @@
   .page-header, .summary, .export { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .page-header { justify-content: space-between; }
   h1, h2, p { margin: 0; }
-  h1 { font-size: clamp(1.65rem, 2cqi, 2.75rem); letter-spacing: -.035em; }
   h2 { font-size: clamp(1.05rem, 1cqi, 1.35rem); font-weight: 650; }
   .summary h2 { font-size: clamp(1.25rem, 1.6cqi, 2rem); margin: 8px 0; }
   p, dt, small, .export span { color: var(--kmd-muted); }
   p + p { margin-top: 6px; }
   .panel {
-    background: var(--kmd-surface);
+    background: var(--panel);
     border: 1px solid var(--kmd-stroke);
     padding: clamp(16px, 1.45cqi, 28px);
     border-radius: 12px;
@@ -306,6 +329,7 @@
   .summary img { width: clamp(180px, 16cqi, 340px); max-width: 100%; border-radius: 8px; }
   .status { display: inline-block; font-size: .85rem; padding: .28rem .7rem; border-radius: 999px; background: var(--kmd-raised); }
   .connected { background: #173e33; color: #a5e6cb; }
+  .stale { background: #3c3020; color: #f0c67b; }
   .overview, .game-groups, .details-content { display: grid; gap: inherit; }
   .details-content[hidden] { display: none; }
   .details-control { display: flex; justify-content: flex-start; }
@@ -354,7 +378,6 @@
   @container (max-width: 840px) {
     .overview .readings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
   }
-  button, input, select { background: var(--kmd-raised); border: 1px solid var(--kmd-stroke); border-radius: 7px; color: var(--kmd-text); padding: 9px 13px; }
   label { display: block; margin-top: 14px; }
   .units { display: flex; align-items: center; gap: 8px; margin: 0; }
 </style>

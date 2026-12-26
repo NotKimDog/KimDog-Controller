@@ -1,4 +1,4 @@
-use super::effects;
+use super::{buttons, effects, watch::Watch};
 use crate::{
     state::AppState,
     wheelbase_apply::{self, Session},
@@ -12,7 +12,7 @@ use std::{
 
 pub fn start(app: &Arc<AppState>) {
     let state = Arc::downgrade(app);
-    thread::spawn(move || wheel(state));
+    crate::spawn_named("wheel-serial", move || wheel(state));
     #[cfg(windows)]
     {
         let state = Arc::downgrade(app);
@@ -84,16 +84,23 @@ mod tests {
 struct Ownership {
     port: String,
     model: String,
-    mode: u8,
-    idle: u8,
+    rim: String,
 }
 
 impl Ownership {
-    fn restore(&self) -> Result<(), String> {
+    fn restore(&self, app: &AppState) -> Result<(), String> {
+        // Looked up now, so a choice made while KimDog held the lights wins.
+        let kept = app.wheel_lighting_originals.lock().get(&self.rim).copied();
+        let Some((mode, idle)) = kept else {
+            return Ok(());
+        };
         let mut port = wheelbase_apply::open_device(&self.port, &self.model)?;
-        let idle = write_setting(&mut port, 0x1d, self.idle);
-        let mode = write_setting(&mut port, 0x1c, self.mode);
-        idle.and(mode).map_err(|error| error.to_string())
+        let idle = write_setting(&mut port, 0x1d, idle);
+        let mode = write_setting(&mut port, 0x1c, mode);
+        idle.and(mode).map_err(|error| error.to_string())?;
+        app.wheel_lighting_originals.lock().remove(&self.rim);
+        super::wheel_settings::remember(app);
+        Ok(())
     }
 }
 
@@ -107,6 +114,16 @@ fn wheel(state: Weak<AppState>) {
     let mut processes = sysinfo::System::new();
     let mut pit_house = false;
     let mut telemetry_game: Option<String> = None;
+    let mut animator = effects::Animator::default();
+    let mut buttons_streaming = false;
+    let mut last_buttons: Option<(Vec<[u8; 3]>, Instant)> = None;
+    let mut watch = Watch::default();
+    // Held while lighting is off, so plugging gear in and out is still heard.
+    let mut listener = None;
+    // Vibration shares the base's port, so it is played from this loop.
+    let mut haptics = crate::haptics::Player::default();
+    let mut rim: Option<String> = None;
+
     while let Some(app) = state.upgrade() {
         let frame_started = Instant::now();
         let stopping = app.rgb_stop.load(Ordering::Relaxed);
@@ -145,20 +162,51 @@ fn wheel(state: Weak<AppState>) {
             pit_house = wheelbase_apply::pit_house_running(&mut processes);
             process_scan = Instant::now();
         }
+        if settings.enabled {
+            if let Some(port) = listener.as_mut() {
+                haptics.silence(port);
+            }
+            listener = None;
+        }
         if !settings.enabled || stopping || target.is_none() || pit_house {
+            if let Some(port) = session.as_mut() {
+                haptics.silence(port);
+            }
             session = None;
-            app.wheel_serial_open.store(false, Ordering::Release);
+            if listener.is_none() {
+                app.wheel_serial_open.store(false, Ordering::Release);
+            }
             if let Some(owned) = ownership.take() {
                 let _guard = app.serial_gate.lock();
+                if let Some(port) = listener.as_mut() {
+                    haptics.silence(port);
+                }
+                listener = None;
                 if target.as_ref().is_some_and(|(port, _)| port == &owned.port) {
-                    if let Err(err) = owned.restore() {
+                    if buttons_streaming {
+                        if let Ok(mut port) =
+                            wheelbase_apply::open_device(&owned.port, &owned.model)
+                        {
+                            let _ = buttons::release(&mut port);
+                        }
+                    }
+                    if let Err(err) = owned.restore(&app) {
                         tracing::warn!("Could not restore wheel RGB mode: {err}");
                     }
                 }
                 app.rgb.write().wheel.boot = None;
             }
             last_frame = None;
+            last_buttons = None;
+            buttons_streaming = false;
             telemetry_game = None;
+            *app.wheel_buttons.write() = None;
+            if target.is_none() {
+                watch = Watch::default();
+                rim = None;
+                *app.wheel_rim.write() = None;
+                app.base_accessories.write().clear();
+            }
             app.rgb.write().wheel.status = if pit_house {
                 "Close Pit House to let KimDog control wheel RGB"
             } else if !settings.enabled {
@@ -171,8 +219,43 @@ fn wheel(state: Weak<AppState>) {
                 app.rgb_restored.store(true, Ordering::Release);
                 return;
             }
-        } else if app.wheelbase_status.read().state == "applying" {
+            let listen = target.as_ref().filter(|_| {
+                !pit_house
+                    && app.onboarding.read().require_complete().is_ok()
+                    && app.wheelbase_status.read().state != "applying"
+                    && !app.serial_yield.load(Ordering::Acquire)
+            });
+            match listen {
+                Some((port_name, model)) => {
+                    if let Some(_guard) = app.serial_gate.try_lock() {
+                        if listener.is_none() && !app.serial_yield.load(Ordering::Acquire) {
+                            listener = wheelbase_apply::open_device(port_name, model).ok();
+                        }
+                        if listener.as_mut().is_some_and(|port| {
+                            watch.tick(port, &app).is_err()
+                                || haptics.tick(port, &app, &telemetry).is_err()
+                        }) {
+                            listener = None;
+                        }
+                        app.wheel_serial_open
+                            .store(listener.is_some(), Ordering::Release);
+                    }
+                }
+                None => {
+                    if let Some(port) = listener.as_mut() {
+                        haptics.silence(port);
+                    }
+                    listener = None;
+                    app.wheel_serial_open.store(false, Ordering::Release);
+                }
+            }
+        } else if app.wheelbase_status.read().state == "applying"
+            || app.serial_yield.load(Ordering::Acquire)
+        {
             // Release the handle before the wheelbase preset worker starts its serial transaction.
+            if let Some(port) = session.as_mut() {
+                haptics.silence(port);
+            }
             session = None;
             app.wheel_serial_open.store(false, Ordering::Release);
         } else if Instant::now() >= retry {
@@ -185,9 +268,20 @@ fn wheel(state: Weak<AppState>) {
                 app.wheel_serial_open.store(false, Ordering::Release);
                 ownership = None;
                 last_frame = None;
+                last_buttons = None;
+                buttons_streaming = false;
+                *app.wheel_buttons.write() = None;
+                watch = Watch::default();
+                rim = None;
+                *app.wheel_rim.write() = None;
             }
             if let Some(_guard) = app.serial_gate.try_lock() {
-                if app.wheelbase_status.read().state == "applying" {
+                if app.wheelbase_status.read().state == "applying"
+                    || app.serial_yield.load(Ordering::Acquire)
+                {
+                    if let Some(port) = session.as_mut() {
+                        haptics.silence(port);
+                    }
                     session = None;
                     app.wheel_serial_open.store(false, Ordering::Release);
                     continue;
@@ -198,19 +292,45 @@ fn wheel(state: Weak<AppState>) {
                         session = Some(wheelbase_apply::open_device(&port_name, &model)?);
                         app.wheel_serial_open.store(true, Ordering::Release);
                         last_frame = None;
+                        last_buttons = None;
                     }
                     let port = session.as_mut().unwrap();
+                    watch.tick(port, &app).map_err(|err| err.to_string())?;
+                    haptics
+                        .tick(port, &app, &telemetry)
+                        .map_err(|err| err.to_string())?;
+                    let attached = app.wheel_rim.read().clone();
+                    if attached != rim {
+                        // A different wheel: forget what was learned about the last one.
+                        rim = attached;
+                        ownership = None;
+                        last_frame = None;
+                        last_buttons = None;
+                        buttons_streaming = false;
+                        *app.wheel_buttons.write() = None;
+                    }
+                    let Some(name) = rim.as_ref() else {
+                        return Ok(());
+                    };
                     if ownership.is_none() {
                         let mode = read_setting(port, 0x1c).map_err(|err| err.to_string())?;
                         let idle = read_setting(port, 0x1d).map_err(|err| err.to_string())?;
                         if mode > 2 || idle > 5 {
                             return Err("Wheel firmware lighting mode is unsupported".into());
                         }
+                        {
+                            // Telemetry with a constant standby is what KimDog
+                            // sets, so it never replaces what was noted before.
+                            let mut originals = app.wheel_lighting_originals.lock();
+                            if (mode, idle) != (1, 1) || !originals.contains_key(name) {
+                                originals.insert(name.clone(), (mode, idle));
+                            }
+                        }
+                        super::wheel_settings::remember(&app);
                         let record = Ownership {
                             port: port_name.clone(),
                             model: model.clone(),
-                            mode,
-                            idle,
+                            rim: name.clone(),
                         };
                         if let Err(error) = (|| -> io::Result<()> {
                             if mode != 1 {
@@ -266,6 +386,11 @@ fn wheel(state: Weak<AppState>) {
                                 settings.wheel_palette.clone_from(&saved.wheel_palette);
                                 settings.palette_in_standby = saved.palette_in_standby;
                                 settings.palette_in_telemetry = saved.palette_in_telemetry;
+                                // A preset without a button animation leaves yours alone.
+                                if saved.button_effect != effects::BUTTON_EFFECTS[0] {
+                                    settings.button_effect.clone_from(&saved.button_effect);
+                                    settings.button_speed = saved.button_speed;
+                                }
                             } else {
                                 settings.primary.clone_from(&profile.colour);
                                 settings.brightness = profile.brightness;
@@ -281,7 +406,15 @@ fn wheel(state: Weak<AppState>) {
                         vec![[0; 3]; 10]
                     } else {
                         preview.map_or_else(
-                            || effects::render_wheel(&settings, elapsed, boot, Some(&telemetry)),
+                            || {
+                                effects::render_live(
+                                    &mut animator,
+                                    &settings,
+                                    elapsed,
+                                    boot,
+                                    Some(&telemetry),
+                                )
+                            },
                             |colour| vec![colour; 10],
                         )
                     };
@@ -293,9 +426,70 @@ fn wheel(state: Weak<AppState>) {
                         last_frame = Some(frame);
                         last_sent = Instant::now();
                     }
+
+                    // Button LEDs: only ask the wheel about them when something wants them.
+                    let test = app
+                        .button_test
+                        .read()
+                        .map(|started| started.elapsed().as_secs_f64())
+                        .filter(|seconds| *seconds < 6.0);
+                    let wanted = test.is_some()
+                        || settings.button_effect != effects::BUTTON_EFFECTS[0]
+                        || settings.button_redline
+                        || settings
+                            .telemetry_effects
+                            .iter()
+                            .any(|rule| rule.enabled && rule.target != super::alerts::TARGETS[0]);
+                    let mut stored = app.wheel_buttons.read().clone();
+                    if wanted && stored.is_none() {
+                        stored = Some(buttons::stored(port).unwrap_or_default());
+                        app.wheel_buttons.write().clone_from(&stored);
+                    }
+                    let live = stored
+                        .filter(|_| wanted)
+                        .and_then(|stored| match test {
+                            Some(seconds) => {
+                                let mut trial = settings.clone();
+                                trial.telemetry = true;
+                                trial.button_effect = "RPM fill".into();
+                                let revs = effects::rev_sweep(&trial, seconds);
+                                effects::render_buttons(&trial, &stored, elapsed, Some(&revs))
+                            }
+                            None => effects::render_buttons(
+                                &settings,
+                                &stored,
+                                elapsed,
+                                Some(&telemetry),
+                            ),
+                        })
+                        .map(|frame| {
+                            if lights_paused {
+                                vec![[0; 3]; frame.len()]
+                            } else {
+                                frame
+                            }
+                        });
+                    if let Some(frame) = live {
+                        let due = last_buttons.as_ref().is_none_or(|(last, sent)| {
+                            (*last != frame && sent.elapsed() >= Duration::from_millis(33))
+                                || sent.elapsed() >= Duration::from_millis(80)
+                        });
+                        if due {
+                            buttons::stream(port, &frame).map_err(|err| err.to_string())?;
+                            buttons_streaming = true;
+                            last_buttons = Some((frame, Instant::now()));
+                        }
+                    } else if buttons_streaming {
+                        buttons::release(port).map_err(|err| err.to_string())?;
+                        buttons_streaming = false;
+                        last_buttons = None;
+                    }
                     Ok(())
                 })();
                 if let Err(error) = result {
+                    if let Some(port) = session.as_mut() {
+                        haptics.silence(port);
+                    }
                     session = None;
                     app.wheel_serial_open.store(false, Ordering::Release);
                     last_frame = None;
@@ -303,7 +497,14 @@ fn wheel(state: Weak<AppState>) {
                     app.rgb.write().wheel.status = format!("Wheel RGB unavailable: {error}");
                 } else {
                     telemetry_game = game.clone();
-                    app.rgb.write().wheel.status = if lights_paused {
+                    let buttons = if buttons_streaming {
+                        " · button animation"
+                    } else {
+                        ""
+                    };
+                    app.rgb.write().wheel.status = if rim.is_none() {
+                        "Waiting for a wheel on the base".into()
+                    } else if lights_paused {
                         "Wheel RGB · paused".into()
                     } else if app
                         .wheel_colour_preview
@@ -329,6 +530,7 @@ fn wheel(state: Weak<AppState>) {
                             },
                         }
                     };
+                    app.rgb.write().wheel.status.push_str(buttons);
                 }
             }
         }

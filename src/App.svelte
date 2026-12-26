@@ -9,6 +9,12 @@
   import SetupPage from "./lib/pages/SetupPage.svelte";
   import DebugPage from "./lib/pages/DebugPage.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
+  import SectionNav from "./lib/components/SectionNav.svelte";
+  import Spinner from "./lib/components/Spinner.svelte";
+  import DeviceToasts from "./lib/components/DeviceToasts.svelte";
+  import HeatWarning from "./lib/components/HeatWarning.svelte";
+  import QuickSearch from "./lib/components/QuickSearch.svelte";
+  import { sectionOf } from "./lib/sections";
   import OverviewPage from "./lib/pages/OverviewPage.svelte";
   import WheelbasePage from "./lib/pages/WheelbasePage.svelte";
   import DevicesPage from "./lib/pages/DevicesPage.svelte";
@@ -18,48 +24,62 @@
   import PedalsPage from "./lib/pages/PedalsPage.svelte";
   import MappingPage from "./lib/pages/MappingPage.svelte";
   import ProfilesPage from "./lib/pages/ProfilesPage.svelte";
+  import SharePage from "./lib/pages/SharePage.svelte";
   import LedStudioPage from "./lib/pages/LedStudioPage.svelte";
+  import SteeringWheelPage from "./lib/pages/SteeringWheelPage.svelte";
   import AmbientPage from "./lib/pages/AmbientPage.svelte";
   import GameTelemetryPage from "./lib/pages/GameTelemetryPage.svelte";
+  import TelemetryGuidePage from "./lib/pages/TelemetryGuidePage.svelte";
   import GamesPage from "./lib/pages/GamesPage.svelte";
   import SettingsPage from "./lib/pages/SettingsPage.svelte";
-  import PlaceholderPage from "./lib/pages/PlaceholderPage.svelte";
+  import StatusStrip from "./lib/components/StatusStrip.svelte";
+  import UpdateNotice from "./lib/components/UpdateNotice.svelte";
+  import WhatsNew from "./lib/components/WhatsNew.svelte";
+  import BootScreen from "./lib/components/BootScreen.svelte";
+  import ShutdownScreen, { type ShutdownProgress } from "./lib/components/ShutdownScreen.svelte";
+  import { rest, ui } from "./lib/ui.svelte";
 
   type NavItem = { id: string; label: string; icon: string; section?: string | null };
+  type Preferences = { compact_sidebar: boolean; privacy_mode: boolean; developer_mode: boolean; compact_density: boolean; performance_mode: boolean };
   type AppInfo = { name: string; version: string; stage: string; platform: string; safe_mode: boolean };
 
   let currentPage = $state("overview");
+  let search = $state<QuickSearch>();
+  const section = $derived(sectionOf(currentPage));
   let navItems = $state<NavItem[]>([]);
   let appInfo = $state<AppInfo | null>(null);
-  let collapsed = $state(false);
+  let collapsed = $state(true);
   let developerMode = $state(false);
   type Setup = { accepted:boolean; complete:boolean; update_channel:"early_access"|"stable"; error:string|null };
-  type BootCheck = {id:string;status:"attention"|"idle"|"ready";detail:string};
-  const bootSteps = [
-    {id:"app",label:"Application settings"}, {id:"devices",label:"Connected devices"},
-    {id:"engines",label:"Hardware and telemetry"}, {id:"cloud",label:"Cloud services"},
-  ];
   let setup = $state<Setup | null>(null);
   let reviewing = $state(false);
   let phase = $state<"loading"|"setup"|"ready"|"error">("loading");
-  let bootReport = $state<Record<string,BootCheck>>({});
-  let readyToEnter = $state(false);
+  // The boot screen starts its checks once the shell's settings are in.
+  let booting = $state(false);
   let startupError = $state("");
 
   let customTitleBar = $state(false);
-  let shutdownMessage = $state("");
+  let shutdown = $state<ShutdownProgress | null>(null);
   onMount(() => {
     void getCurrentWindow().isDecorated().then((decorated) => {
       customTitleBar = !decorated;
     }).catch(() => {});
-    const subscription = listen<string>("shutdown-progress", ({ payload }) => {
-      shutdownMessage = payload;
+    const subscription = listen<ShutdownProgress>("shutdown-progress", ({ payload }) => {
+      shutdown = payload;
     });
     void subscription.then(initialize).catch((reason) => {
       startupError = String(reason);
       phase = "error";
     });
-    return () => { void subscription.then((stop) => stop(), () => {}); };
+    const home = listen("open-home", () => navigate("overview"));
+    // In the tray nothing is drawn, so no page keeps reading the hardware for itself.
+    const tray = listen<boolean>("window-hidden", ({ payload }) => { ui.hidden = payload; rest(); });
+    const woken = () => { ui.hidden = false; rest(); };
+    window.addEventListener("focus", woken);
+    return () => {
+      window.removeEventListener("focus", woken);
+      for (const listener of [subscription, home, tray]) void listener.then((stop) => stop(), () => {});
+    };
   });
 
   async function initialize() {
@@ -73,9 +93,7 @@
       if (appInfo.safe_mode) {
         const [nav, prefs] = await loadShell();
         navItems = nav;
-        collapsed = prefs.compact_sidebar;
-        privacy.enabled = prefs.privacy_mode;
-        developerMode = prefs.developer_mode;
+        applyPreferences(prefs);
         enterRig();
         return;
       }
@@ -90,11 +108,49 @@
   function loadShell() {
     return Promise.all([
       invoke<NavItem[]>("get_navigation"),
-      invoke<{compact_sidebar:boolean;privacy_mode:boolean;developer_mode:boolean}>("get_application_settings"),
+      invoke<Preferences>("get_application_settings"),
     ]);
   }
 
+  // The account's copy may be newer. Never waited for: this PC's copy is in use meanwhile.
+  function syncPreferences() {
+    void invoke<{ preferences: Preferences }>("sync_settings").then((result) => applyPreferences(result.preferences)).catch(() => {});
+  }
+
+  function applyPreferences(prefs: Preferences) {
+    collapsed = prefs.compact_sidebar;
+    privacy.enabled = prefs.privacy_mode;
+    developerMode = prefs.developer_mode;
+    ui.compactDensity = prefs.compact_density;
+    ui.performanceMode = prefs.performance_mode;
+  }
+
+  // Web page habits that make no sense in a desktop app. Reload stays available in development.
+  function browserMenu(event: MouseEvent) {
+    if (!(event.target as HTMLElement).closest("input, textarea")) event.preventDefault();
+  }
+
+  // Ctrl+K searches; Ctrl+1 to Ctrl+9 follow the sidebar order; Ctrl+, opens Settings.
+  function shortcut(event: KeyboardEvent) {
+    const key = event.key.toLowerCase();
+    if (import.meta.env.PROD && (key === "f5" || (event.ctrlKey && ["r", "p", "f", "g"].includes(key)))) event.preventDefault();
+    if (phase !== "ready" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (document.querySelector("dialog[open]")) return;
+    if (key === "k") {
+      event.preventDefault();
+      void search?.open();
+      return;
+    }
+    const target = event.key === "," ? "settings"
+      : /^[1-9]$/.test(event.key) ? navItems.filter((item) => item.section !== "footer")[Number(event.key) - 1]?.id
+      : undefined;
+    if (!target) return;
+    event.preventDefault();
+    navigate(target);
+  }
+
   async function startRuntime() {
+    booting = false;
     phase = "loading";
     try {
       if (appInfo?.safe_mode) {
@@ -104,31 +160,27 @@
       }
       const [nav, prefs] = await loadShell();
       navItems = nav;
-      collapsed = prefs.compact_sidebar;
-      privacy.enabled = prefs.privacy_mode;
-      developerMode = prefs.developer_mode;
-      readyToEnter = false;
-      bootReport = {};
-      const stop = await listen<BootCheck>("boot-check", ({payload}) => { bootReport[payload.id]=payload; });
-      try {
-        const checks = await invoke<BootCheck[]>("begin_runtime");
-        bootReport = Object.fromEntries(checks.map((check)=>[check.id,check]));
-      } finally { stop(); }
-      setup = await invoke<Setup>("get_setup");
+      applyPreferences(prefs);
+      syncPreferences();
       reviewing = false;
-      readyToEnter = true;
-      if (!Object.values(bootReport).some((check)=>check.status === "attention")) {
-        await new Promise((resolve) => setTimeout(resolve, 550));
-        if (readyToEnter) enterRig();
-      }
+      booting = true;
     } catch (reason) {
       startupError = String(reason);
       phase = "error";
     }
   }
 
+  function bootFailed(reason: string) {
+    startupError = reason;
+    phase = "error";
+  }
+
+  // The app always opens on Home.
   function enterRig() {
-    readyToEnter = false;
+    currentPage = "overview";
+    booting = false;
+    // Setup may have changed while the workers started.
+    if (!appInfo?.safe_mode) void invoke<Setup>("get_setup").then((next) => (setup = next), () => {});
     phase = "ready";
   }
 
@@ -144,67 +196,63 @@
   });
 
   function navigate(id: string) {
-    if (id !== "debug" || developerMode) currentPage = id;
+    if (id === "debug" && !developerMode) return;
+    currentPage = id;
   }
 </script>
 
-<div class="app-window" class:linux={appInfo?.platform === "Linux"}>
-  {#if customTitleBar}<TitleBar info={appInfo} onSettings={phase === "ready" ? () => navigate("settings") : undefined} />{/if}
+<svelte:window onkeydown={shortcut} oncontextmenu={browserMenu} />
+
+<div class="app-window">
+  {#if customTitleBar}<TitleBar info={appInfo} onSearch={phase === "ready" ? () => void search?.open() : undefined} onSettings={phase === "ready" ? () => navigate("settings") : undefined} />{/if}
   <div class="app-body">
-{#if shutdownMessage}
-  <div class="boot">
-    <div class="boot-card">
-      <img class="logo" src="/kimdog.png" alt="" />
-      <div class="subtitle">KimDog Controller</div>
-      <h1>Shutting down</h1>
-      <p role="status">{shutdownMessage}</p>
-    </div>
-  </div>
+{#if shutdown}
+  <ShutdownScreen progress={shutdown} />
 {:else if phase === "setup" && setup}
   <SetupPage {setup} {reviewing} onFinish={startRuntime} onCancel={() => { reviewing = false; phase = "ready"; }} />
-{:else if phase !== "ready"}
+{:else if phase === "error"}
   <div class="boot">
     <div class="boot-card">
       <img class="logo" src="/kimdog.png" alt="" />
       <div class="subtitle">KimDog Controller</div>
-      {#if phase === "error"}
-        <p role="alert">{privacy.text(startupError)}</p>
-        <button class="retry" onclick={initialize}>Retry startup</button>
-      {:else}
-        <h1>Starting your rig</h1>
-        <div class="boot-checks" aria-live="polite">
-          {#each bootSteps as step}
-            {@const result = bootReport[step.id]}
-            <div class="boot-row" class:attention={result?.status === "attention"}>
-              <div><strong>{step.label}</strong><p>{result?.detail ?? "Waiting to check"}</p></div>
-              <span>{result?.status === "ready" ? "Ready" : result?.status === "attention" ? "Review" : result?.status === "idle" ? "Idle" : "Pending"}</span>
-            </div>
-          {/each}
-        </div>
-        {#if readyToEnter}<button class="retry" onclick={enterRig}>Open KimDog Controller</button>{/if}
-      {/if}
+      <p role="alert">{privacy.text(startupError)}</p>
+      <button class="retry" onclick={initialize}>Retry startup</button>
     </div>
   </div>
+{:else if phase !== "ready"}
+  <BootScreen active={booting} version={appInfo?.version ?? ""} onEnter={enterRig} onFail={bootFailed} />
 {:else}
   {#if !appInfo?.safe_mode}<TelemetrySetupNotice onGames={() => navigate("games")} />{/if}
+  {#if !appInfo?.safe_mode}<UpdateNotice onDetails={() => navigate("settings")} />{/if}
+  {#if appInfo}<WhatsNew version={appInfo.version} />{/if}
   <div class="shell" class:collapsed>
     <Sidebar
-      items={navItems.filter((item) => (item.id !== "settings" || !customTitleBar) && (item.id !== "debug" || developerMode))}
+      items={navItems.filter((item) => item.id !== "debug" || developerMode)}
       {currentPage}
       {collapsed}
-      info={appInfo}
       onNavigate={navigate}
       onToggle={() => (collapsed = !collapsed)}
     />
 
-    <main class="content">
+    {#if section?.style === "column"}
+      <SectionNav {section} items={navItems} {currentPage} onNavigate={navigate} />
+    {/if}
+
+    <div class="stage">
+    {#key currentPage}<div class="veil" aria-hidden="true"><Spinner size={38} /></div>{/key}
+    <main class="content" class:compact={ui.compactDensity}>
+      {#if section?.style === "tabs"}
+        {#key section.id}<SectionNav {section} items={navItems} {currentPage} onNavigate={navigate} />{/key}
+      {/if}
       {#if appInfo?.safe_mode}
         <p class="safe-mode" role="status">Safe Mode · Hardware, input and telemetry are disabled. Relaunch without <code>--safe-mode</code> to use your rig.</p>
       {/if}
-      {#if currentPage === "overview"}
+      {#if ui.hidden}
+        <!-- The window is in the tray. -->
+      {:else if currentPage === "overview"}
         <OverviewPage onNavigate={navigate} />
       {:else if currentPage === "devices"}
-        <DevicesPage safeMode={appInfo?.safe_mode ?? false} />
+        <DevicesPage safeMode={appInfo?.safe_mode ?? false} onNavigate={navigate} />
       {:else if currentPage === "wheelbase"}
         <WheelbasePage />
       {:else if currentPage === "handbrake"}
@@ -215,27 +263,36 @@
         <PedalsPage platform={appInfo?.platform} />
       {:else if currentPage === "mapping"}
         <MappingPage platform={appInfo?.platform} />
+      {:else if currentPage === "share"}
+        <SharePage />
       {:else if currentPage === "stalks"}
         <StalksPage />
       {:else if currentPage === "profiles"}
         <ProfilesPage />
+      {:else if currentPage === "steering-wheel"}
+        <SteeringWheelPage onNavigate={navigate} />
       {:else if currentPage === "led-studio"}
         <LedStudioPage />
       {:else if currentPage === "ambient"}
         <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}
         <GamesPage windows={appInfo?.platform === "Windows"} onTelemetry={() => navigate("game-telemetry")} />
+      {:else if currentPage === "telemetry-guide"}
+        <TelemetryGuidePage windows={appInfo?.platform === "Windows"} />
       {:else if currentPage === "game-telemetry"}
         <GameTelemetryPage onGames={() => navigate("games")} />
       {:else if currentPage === "debug" && developerMode}
         <DebugPage />
       {:else if currentPage === "settings"}
-        <SettingsPage onPreferences={(prefs) => { collapsed = prefs.compact_sidebar; developerMode = prefs.developer_mode; }} onRunSetup={reviewSetup} />
-      {:else}
-        <PlaceholderPage pageId={currentPage} />
+        <SettingsPage onPreferences={applyPreferences} onRunSetup={reviewSetup} />
       {/if}
     </main>
+    </div>
   </div>
+  <QuickSearch bind:this={search} pages={navItems.filter((item) => item.id !== "debug" || developerMode)} onNavigate={navigate} />
+  {#if !appInfo?.safe_mode}<DeviceToasts />{/if}
+  {#if !appInfo?.safe_mode}<HeatWarning onNavigate={navigate} />{/if}
+  {#if !appInfo?.safe_mode}<StatusStrip onNavigate={navigate} />{/if}
 {/if}
   </div>
 </div>
@@ -249,35 +306,49 @@
   }
 
   .app-window { display: flex; flex-direction: column; height: 100%; }
-  .app-body { flex: 1; min-height: 0; overflow: auto; }
+  .app-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .boot {
     height: 100%;
+    overflow: auto;
     display: grid;
     place-items: center;
     background: var(--kmd-canvas);
   }
   .boot-card {
     text-align: center;
-    padding: 48px 56px;
-    background: var(--kmd-surface);
+    padding: 44px 50px;
+    background: var(--panel);
     border: 1px solid var(--kmd-stroke);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow);
   }
-  .logo { width: 72px; height: 72px; object-fit: contain; }
+  .logo { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 0 12px rgba(139, 92, 246, 0.35)); }
   .subtitle {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--kmd-muted);
     letter-spacing: 2px;
     text-transform: uppercase;
-    margin-bottom: 28px;
+    font-weight: 600;
+    margin-bottom: 24px;
   }
-  .retry { margin-top:14px;border:1px solid var(--kmd-stroke);border-radius:8px;padding:8px 12px;background:var(--kmd-raised); }
-  .boot-card h1 {font-size:22px;margin-bottom:14px;}
-  .boot-checks {display:grid;gap:7px;width:min(460px,75vw);text-align:left;}
-  .boot-row {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:var(--kmd-navigation);border-radius:7px;}
-  .boot-row span {font-size:11px;color:var(--kmd-muted);white-space:nowrap;}
-  .boot-row.attention span {color:var(--kmd-warning);}
+  .retry {
+    margin-top: 16px;
+    border: 1px solid var(--kmd-accent);
+    border-radius: var(--radius-sm);
+    padding: 8px 16px;
+    background: var(--kmd-accent);
+    color: #ffffff;
+    font-weight: 600;
+    transition: background 0.15s ease;
+  }
+  .retry:hover { background: var(--kmd-accent-hover); }
   .boot-card p { color: var(--kmd-muted); font-size: 13px; }
-  .shell { display: flex; height: 100%; }
-  .content { flex: 1; overflow: auto; background: var(--kmd-canvas); }
+  .shell { display: flex; flex: 1; min-height: 0; width: 100%; overflow: hidden; }
+  .stage { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+  /* Clear unless animating, so reduced motion never leaves it covering the page. */
+  .veil { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; pointer-events: none; background: var(--kmd-canvas); opacity: 0; visibility: hidden; animation: veil 0.45s ease; }
+  /* Hidden once faded, or its spinner would turn unseen for as long as the page is open. */
+  @keyframes veil { 0%, 55% { opacity: 1; visibility: visible; } 99% { visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+  .content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; background: radial-gradient(900px 520px at 85% -8%, rgba(139, 92, 246, 0.11), transparent 70%), radial-gradient(800px 600px at -10% 105%, rgba(74, 98, 255, 0.07), transparent 70%), var(--kmd-canvas); }
+  .content.compact { zoom: 0.88; }
 </style>

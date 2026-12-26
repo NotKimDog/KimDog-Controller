@@ -5,7 +5,7 @@ use std::{
     os::windows::ffi::OsStrExt,
     path::PathBuf,
     sync::{Arc, Weak},
-    thread::{self, JoinHandle},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 use windows::{
@@ -59,6 +59,10 @@ struct Interface {
 
 impl Interface {
     fn load() -> Result<Self, &'static str> {
+        // Loading a library left behind by a removed vJoy would stop it being replaced.
+        if !crate::requirements::vjoy_installed() {
+            return Err("vJoy is not installed".into());
+        }
         let path = ["ProgramW6432", "ProgramFiles"]
             .into_iter()
             .filter_map(std::env::var_os)
@@ -161,7 +165,7 @@ impl Worker {
     pub fn start(app: Weak<AppState>) -> Self {
         let mailbox = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
         let receiver = mailbox.clone();
-        let thread = thread::spawn(move || {
+        let thread = crate::spawn_named("vjoy", move || {
             let (queue, wake) = &*receiver;
             let mut output = Output::default();
             let mut previous_status = "vJoy output is off";

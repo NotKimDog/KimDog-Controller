@@ -8,3 +8,6 @@ Farming Simulator 25
 F1 21
 F1 22
 F1 23
+RaceRoom Racing Experience
+BeamNG.drive
+CarX Drift Racing Online

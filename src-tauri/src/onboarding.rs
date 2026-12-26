@@ -15,6 +15,8 @@ pub enum UpdateChannel {
 #[serde(default)]
 struct Preferences {
     accepted_warning: u8,
+    /// App version that was running when the warning was accepted.
+    accepted_version: String,
     completed_setup: bool,
     update_channel: UpdateChannel,
 }
@@ -67,6 +69,7 @@ impl Store {
         if !self.view().accepted {
             let preferences = Preferences {
                 accepted_warning: WARNING_REVISION,
+                accepted_version: env!("CARGO_PKG_VERSION").into(),
                 completed_setup: false,
                 update_channel: self.preferences.update_channel,
             };
@@ -80,6 +83,7 @@ impl Store {
         self.require_warning()?;
         let preferences = Preferences {
             accepted_warning: WARNING_REVISION,
+            accepted_version: self.preferences.accepted_version.clone(),
             completed_setup: true,
             update_channel,
         };
@@ -118,6 +122,10 @@ mod tests {
 
         store.accept(true).unwrap();
         let mut store = Store::open(path.clone());
+        assert_eq!(
+            store.preferences.accepted_version,
+            env!("CARGO_PKG_VERSION")
+        );
         assert!(store.require_warning().is_ok());
         assert!(store.require_complete().is_err());
 

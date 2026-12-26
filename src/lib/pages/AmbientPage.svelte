@@ -9,7 +9,6 @@
 </div>
 
 <style>
-  .page {padding:28px 32px 48px;max-width:1100px}
-  h1 {font-size:24px;font-weight:650}
-  p {color:var(--kmd-muted);margin-top:4px}
+  /* Layout comes from the shared page frame. */
+  header { margin-bottom: 4px; }
 </style>

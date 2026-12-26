@@ -3,10 +3,15 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+pub mod alerts;
 #[cfg(windows)]
 mod bluetooth;
+pub mod buttons;
 pub mod effects;
+pub mod indicators;
 mod output;
+pub mod watch;
+pub mod wheel_settings;
 
 pub const EFFECTS: &[&str] = &[
     "Static",
@@ -34,6 +39,14 @@ pub const EFFECTS: &[&str] = &[
     "Sunset",
     "Colour drift",
     "Alternating fade",
+    "Theatre Chase",
+    "Rainbow Chase",
+    "Ripple",
+    "Heartbeat",
+    "Fill Bounce",
+    "Lava",
+    "Lightning",
+    "Confetti",
 ];
 pub const STARTUP: &[&str] = &[
     "Classic Boot",
@@ -46,9 +59,17 @@ pub const STARTUP: &[&str] = &[
     "Outside-In Animation",
     "Knight Rider Boot",
     "Colour Wave",
+    "Double Scan",
+    "Meteor Strike",
+    "Curtain Close",
+    "Rainbow Burst",
+    "Triple Flash",
     "Custom Startup Sequence",
     "No Animation",
 ];
+
+/// Turn signals always flash green, whatever a saved file says.
+pub(crate) const INDICATOR_GREEN: [u8; 3] = [0, 255, 0];
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -86,6 +107,23 @@ pub struct Settings {
     pub palette_in_telemetry: bool,
     pub devices: String,
     pub auto_connect_lights: bool,
+    pub indicator_animation: u8,
+    pub indicator_leds: u8,
+    pub indicator_outside_in: bool,
+    pub indicator_duration_ms: u16,
+    pub indicator_adaptive: bool,
+    pub indicator_end_flash: bool,
+    pub redline_style: u8,
+    pub flash_speed: f64,
+    pub flash_intensity: f64,
+    pub button_effect: String,
+    /// A new colour each cycle, for the idle effect and the button animation.
+    pub random_colours: bool,
+    pub button_random: bool,
+    pub button_reverse: bool,
+    pub button_speed: f64,
+    pub button_redline: bool,
+    pub telemetry_effects: Vec<alerts::Rule>,
 }
 
 impl Default for Settings {
@@ -115,7 +153,7 @@ impl Default for Settings {
             redline_percent: 90,
             idle_rpm: 1000,
             indicators: true,
-            indicator_colour: "#FF7D00".into(),
+            indicator_colour: "#00FF00".into(),
             indicator_brightness: 100,
             indicator_priority: true,
             redline_colour: "#FF0000".into(),
@@ -133,6 +171,22 @@ impl Default for Settings {
             palette_in_telemetry: false,
             devices: String::new(),
             auto_connect_lights: true,
+            indicator_animation: 0,
+            indicator_leds: 5,
+            indicator_outside_in: false,
+            indicator_duration_ms: 250,
+            indicator_adaptive: false,
+            indicator_end_flash: false,
+            redline_style: 1,
+            flash_speed: 1.0,
+            flash_intensity: 1.0,
+            button_effect: "Stored colours".into(),
+            random_colours: false,
+            button_random: false,
+            button_reverse: false,
+            button_speed: 1.0,
+            button_redline: false,
+            telemetry_effects: Vec::new(),
         }
     }
 }
@@ -168,6 +222,16 @@ impl Settings {
             || self.max_rpm > 50000
             || !(1..=100).contains(&self.redline_percent)
             || self.devices.chars().count() > 4000
+            || usize::from(self.indicator_animation) >= indicators::NAMES.len()
+            || !(1..=5).contains(&self.indicator_leds)
+            || !(100..=450).contains(&self.indicator_duration_ms)
+            || usize::from(self.redline_style) >= effects::LIMITER_STYLES.len()
+            || !(0.25..=3.0).contains(&self.flash_speed)
+            || !(0.0..=1.0).contains(&self.flash_intensity)
+            || !effects::BUTTON_EFFECTS.contains(&self.button_effect.as_str())
+            || !(0.1..=5.0).contains(&self.button_speed)
+            || self.telemetry_effects.len() > alerts::EFFECTS.len()
+            || !self.telemetry_effects.iter().all(alerts::Rule::valid)
         {
             return Err("One or more lighting settings are outside their supported range.".into());
         }
@@ -398,6 +462,22 @@ pub fn migrate(raw: &Value, application: Option<&Value>, ambient: bool) -> Setti
         );
         out.indicator_brightness =
             (bounded(&raw["Telemetry"]["IndicatorBrightness"], 100., 0., 100.)) as u8;
+        let telemetry = &raw["Telemetry"];
+        out.indicator_animation = bounded(&telemetry["IndicatorAnimation"], 0., 0., 26.) as u8;
+        out.indicator_leds = bounded(&telemetry["IndicatorLedCount"], 5., 1., 5.) as u8;
+        out.indicator_outside_in = telemetry["IndicatorDirection"].as_u64() == Some(1);
+        out.indicator_duration_ms =
+            bounded(&telemetry["IndicatorAnimationDurationMs"], 250., 100., 450.) as u16;
+        out.indicator_adaptive = telemetry["IndicatorAdaptiveTiming"]
+            .as_bool()
+            .unwrap_or(false);
+        out.indicator_end_flash = telemetry["IndicatorEndFlash"].as_bool().unwrap_or(false);
+        out.redline_style = telemetry["LimiterStyle"]
+            .as_u64()
+            .filter(|style| *style < effects::LIMITER_STYLES.len() as u64)
+            .map_or(out.redline_style, |style| style as u8);
+        out.flash_speed = bounded(&lighting["FlashSpeed"], 1., 0.25, 3.);
+        out.flash_intensity = bounded(&lighting["FlashIntensity"], 1., 0., 1.);
         out.palette_in_telemetry = lighting["UsePerLedRpm"].as_bool().unwrap_or(false);
         if let Some(values) = raw["Colours"].as_array().filter(|items| items.len() == 10) {
             for (destination, value) in out.wheel_palette.iter_mut().zip(values) {
@@ -411,5 +491,7 @@ pub fn migrate(raw: &Value, application: Option<&Value>, ambient: bool) -> Setti
 }
 
 pub fn start(app: &std::sync::Arc<crate::state::AppState>) {
+    crate::devices::firmware::start(&app);
+    crate::devices::wheels::start(app);
     output::start(app);
 }
