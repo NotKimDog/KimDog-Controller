@@ -143,12 +143,6 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("configuration".into()),
         },
         NavItem {
-            id: "led-studio".into(),
-            label: "Lighting Studio".into(),
-            icon: "light".into(),
-            section: Some("lighting".into()),
-        },
-        NavItem {
             id: "ambient".into(),
             label: "Ambient RGB".into(),
             icon: "ambient".into(),
@@ -826,6 +820,46 @@ pub fn save_rgb(
     }
     Ok(())
 }
+/// The buttons as one telemetry effect would light them, for its preview.
+#[tauri::command]
+pub fn preview_effect_buttons(
+    rule: crate::rgb::alerts::Rule,
+    seconds: f64,
+    count: usize,
+) -> Vec<[u8; 3]> {
+    let pixel = crate::rgb::alerts::flat(&rule, seconds.clamp(0.0, 86400.0), 1.);
+    vec![pixel; count.min(32)]
+}
+
+/// Shows an open menu's frame on the wheel without saving anything.
+#[tauri::command]
+pub fn show_on_wheel(
+    state: State<'_, Arc<AppState>>,
+    rim: Option<Vec<[u8; 3]>>,
+    buttons: Option<Vec<[u8; 3]>>,
+) -> Result<(), String> {
+    if [&rim, &buttons]
+        .iter()
+        .any(|frame| frame.as_ref().is_some_and(|pixels| pixels.len() > 32))
+    {
+        return Err("That is more lights than a wheel has.".into());
+    }
+    if !state.rgb.read().wheel.settings.enabled {
+        return Err("Turn on “Send to wheel” and save to see it on the wheel.".into());
+    }
+    if state
+        .lights_paused
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return Err("The lights are stopped. Press Start lights to see it on the wheel.".into());
+    }
+    let now = std::time::Instant::now();
+    let mut trial = state.light_trial.write();
+    trial.rim = rim.map(|pixels| (pixels, now));
+    trial.buttons = buttons.map(|pixels| (pixels, now));
+    Ok(())
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn preview_rgb(
@@ -877,15 +911,11 @@ pub fn preview_rgb(
         sample.left = true;
         sample.right = true;
         let brightness = f64::from(settings.brightness) / 100.0;
-        return crate::rgb::alerts::bar(
-            &rule,
-            &sample,
-            settings.idle_rpm,
-            settings.max_rpm,
-            elapsed,
-            brightness,
-            count.clamp(1, 32),
-        );
+        // Only what this effect itself lights: no made-up revs or signals under it.
+        if !rule.on_leds() {
+            return vec![[0; 3]; count.clamp(1, 32)];
+        }
+        return crate::rgb::alerts::bar(&rule, &sample, elapsed, brightness, count.clamp(1, 32));
     }
     let boot_time = boot.then_some(elapsed);
     if ambient {
@@ -900,9 +930,14 @@ pub fn preview_buttons(
     settings: crate::rgb::Settings,
     seconds: f64,
     colours: Vec<String>,
+    boot: Option<bool>,
 ) -> Vec<[u8; 3]> {
     let stored = crate::rgb::buttons::pixels(&colours);
     let elapsed = seconds.clamp(0.0, 86400.0);
+    if boot == Some(true) {
+        return crate::rgb::effects::render_button_startup(&settings, stored.len(), elapsed)
+            .unwrap_or(stored);
+    }
     // The RPM fill has nothing to show without revs.
     let mut sample = crate::rgb::effects::rev_sweep(&settings, elapsed);
     sample.connected = settings.button_effect == "RPM fill";
@@ -978,10 +1013,13 @@ pub struct EffectInfo {
     games: &'static str,
     /// What the running game reports for this effect, if it reports it.
     live: Option<bool>,
+    /// The games that send it.
+    played: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
 pub struct RgbOptions {
+    games: Vec<String>,
     indicators: &'static [&'static str],
     limiters: &'static [&'static str],
     buttons: &'static [&'static str],
@@ -992,9 +1030,33 @@ pub struct RgbOptions {
     effects: Vec<EffectInfo>,
 }
 
+#[derive(serde::Serialize)]
+pub struct Driving {
+    game: Option<String>,
+    /// As the truck's own effects are saved.
+    truck: Option<String>,
+}
+
+/// What is being played right now, for the effects menu to follow.
+#[tauri::command]
+pub fn driving(state: State<'_, Arc<AppState>>) -> Driving {
+    let telemetry = state.telemetry.read();
+    Driving {
+        game: telemetry.active_game.clone(),
+        truck: telemetry
+            .connected
+            .then(|| crate::rgb::alerts::truck_key(&telemetry))
+            .flatten(),
+    }
+}
+
 #[tauri::command]
 pub fn get_rgb_options(state: State<'_, Arc<AppState>>) -> RgbOptions {
     let telemetry = state.telemetry.read().clone();
+    let all: Vec<String> = crate::telemetry::supported_games()
+        .into_iter()
+        .map(|game| game.name)
+        .collect();
     RgbOptions {
         indicators: &crate::rgb::indicators::NAMES,
         limiters: &crate::rgb::effects::LIMITER_STYLES,
@@ -1011,9 +1073,20 @@ pub fn get_rgb_options(state: State<'_, Arc<AppState>>) -> RgbOptions {
                     .connected
                     .then(|| crate::rgb::alerts::signal(&rule, &telemetry))
                     .flatten();
-                EffectInfo { rule, games, live }
+                let played = all
+                    .iter()
+                    .filter(|game| crate::rgb::alerts::applies(name, game))
+                    .cloned()
+                    .collect();
+                EffectInfo {
+                    rule,
+                    games,
+                    live,
+                    played,
+                }
             })
             .collect(),
+        games: all.clone(),
     }
 }
 

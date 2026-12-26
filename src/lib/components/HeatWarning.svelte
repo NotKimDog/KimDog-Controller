@@ -5,6 +5,7 @@
   import { BANDS, bandOf, baseTemperatures, type BaseHealth, type Reading } from "../temperatures";
   import { selected } from "../selected-device.svelte";
   import { every } from "../ui.svelte";
+  import { notify } from "../notifications.svelte";
 
   let { onNavigate }: { onNavigate: (page: string) => void } = $props();
 
@@ -23,7 +24,12 @@
       reading = true;
       try {
         const readings = baseTemperatures(await invoke<BaseHealth | null>("get_base_health"));
-        hot = readings.filter((item) => item.celsius >= HOT);
+        const next = readings.filter((item) => item.celsius >= HOT);
+        // Listed once as each part reaches the band, not on every reading.
+        for (const item of next.filter((part) => !hot.some((was) => was.label === part.label))) {
+          notify({ id: `heat:${item.label}`, icon: "info", title: "Wheel base running hot", text: `${item.label} reached ${item.celsius} °C`, page: "devices" });
+        }
+        hot = next;
         const cooled = readings.filter((item) => item.celsius < REARM).map((item) => item.label);
         if (dismissed.some((label) => cooled.includes(label))) dismissed = dismissed.filter((label) => !cooled.includes(label));
       } catch { hot = []; }

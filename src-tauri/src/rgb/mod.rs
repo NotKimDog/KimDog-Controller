@@ -71,6 +71,30 @@ pub const STARTUP: &[&str] = &[
 /// Turn signals always flash green, whatever a saved file says.
 pub(crate) const INDICATOR_GREEN: [u8; 3] = [0, 255, 0];
 
+/// Frames from an open menu. Each lasts a moment, so the wheel goes back to
+/// normal by itself once the menu stops sending.
+#[derive(Default)]
+pub struct LightTrial {
+    pub rim: Option<(Vec<[u8; 3]>, std::time::Instant)>,
+    pub buttons: Option<(Vec<[u8; 3]>, std::time::Instant)>,
+}
+
+impl LightTrial {
+    pub const LASTS: std::time::Duration = std::time::Duration::from_millis(500);
+
+    pub fn fresh(frame: &Option<(Vec<[u8; 3]>, std::time::Instant)>) -> Option<Vec<[u8; 3]>> {
+        frame
+            .as_ref()
+            .filter(|(_, at)| at.elapsed() < Self::LASTS)
+            .map(|(pixels, _)| pixels.clone())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RimStartup {
+    pub startup: String,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -87,6 +111,11 @@ pub struct Settings {
     pub repeat: bool,
     pub startup: String,
     pub synchronize_startup: bool,
+    /// The startup chosen for each rim, by the name the rim gives.
+    pub rim_startups: std::collections::BTreeMap<String, RimStartup>,
+    /// The colour a startup ends on, set while it plays. Green when not set.
+    #[serde(skip)]
+    pub ready_colour: Option<[u8; 3]>,
     pub startup_primary: String,
     pub startup_secondary: String,
     pub startup_speed: f64,
@@ -123,7 +152,24 @@ pub struct Settings {
     pub button_reverse: bool,
     pub button_speed: f64,
     pub button_redline: bool,
+    /// Animate the buttons in the two colours below instead of the wheel's stored ones.
+    pub button_two_colours: bool,
+    pub button_primary: String,
+    pub button_secondary: String,
+    #[serde(deserialize_with = "alerts::current_rules")]
     pub telemetry_effects: Vec<alerts::Rule>,
+    /// Games and trucks with effects of their own, by game name or
+    /// `alerts::truck_key`.
+    #[serde(alias = "truck_effects", deserialize_with = "alerts::current_sets")]
+    pub effect_sets: std::collections::BTreeMap<String, Vec<alerts::Rule>>,
+    /// In the truck games, button lights go off with the ignition and dim
+    /// while the engine is off.
+    pub button_truck_power: bool,
+    /// Percent of full brightness with the ignition on and the engine off.
+    pub button_engine_off: u8,
+    /// What the buttons show while a game is feeding telemetry: one of
+    /// `effects::BUTTONS_DRIVING`.
+    pub button_driving: String,
 }
 
 impl Default for Settings {
@@ -142,6 +188,8 @@ impl Default for Settings {
             repeat: true,
             startup: "Classic Boot".into(),
             synchronize_startup: true,
+            rim_startups: Default::default(),
+            ready_colour: None,
             startup_primary: "#CC00CC".into(),
             startup_secondary: "#00DDFF".into(),
             startup_speed: 1.0,
@@ -186,18 +234,40 @@ impl Default for Settings {
             button_reverse: false,
             button_speed: 1.0,
             button_redline: false,
+            button_two_colours: true,
+            button_primary: "#00DDFF".into(),
+            button_secondary: "#FF2FB0".into(),
             telemetry_effects: Vec::new(),
+            effect_sets: Default::default(),
+            button_truck_power: true,
+            button_engine_off: 40,
+            button_driving: effects::BUTTONS_DRIVING[0].into(),
         }
     }
 }
 
 impl Settings {
+    /// The truck's own effects, else the game's, else the shared ones.
+    pub fn rules_for(&self, sample: &crate::telemetry::TelemetryStatus) -> &[alerts::Rule] {
+        alerts::truck_key(sample)
+            .and_then(|truck| self.effect_sets.get(&truck))
+            .or_else(|| {
+                sample
+                    .active_game
+                    .as_ref()
+                    .and_then(|game| self.effect_sets.get(game))
+            })
+            .unwrap_or(&self.telemetry_effects)
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let colours = [
             &self.primary,
             &self.secondary,
             &self.startup_primary,
             &self.startup_secondary,
+            &self.button_primary,
+            &self.button_secondary,
             &self.indicator_colour,
             &self.redline_colour,
         ];
@@ -232,8 +302,24 @@ impl Settings {
             || !(0.1..=5.0).contains(&self.button_speed)
             || self.telemetry_effects.len() > alerts::EFFECTS.len()
             || !self.telemetry_effects.iter().all(alerts::Rule::valid)
+            || self.button_engine_off > 100
+            || !effects::BUTTONS_DRIVING.contains(&self.button_driving.as_str())
+            || self.effect_sets.len() > 100
+            || self.effect_sets.iter().any(|(name, rules)| {
+                name.len() > 200
+                    || rules.len() > alerts::EFFECTS.len()
+                    || !rules.iter().all(alerts::Rule::valid)
+            })
         {
             return Err("One or more lighting settings are outside their supported range.".into());
+        }
+        if self.rim_startups.len() > 32
+            || self
+                .rim_startups
+                .iter()
+                .any(|(rim, own)| rim.len() > 64 || !STARTUP.contains(&own.startup.as_str()))
+        {
+            return Err("That startup animation is not one KimDog knows.".into());
         }
         if self.startup == "Custom Startup Sequence" {
             effects::sequence(&self.startup_sequence)?;

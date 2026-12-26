@@ -5,6 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import Spinner from "./Spinner.svelte";
   import { remember } from "../device-status.svelte";
+  import { notify } from "../notifications.svelte";
 
   type Device = { id: string; name: string; kind: string; manufacturer: string; connected: boolean };
   type Toast = { key: number; name: string; connected: boolean };
@@ -21,6 +22,7 @@
 
     function announce(name: string, connected: boolean) {
       const key = ++next;
+      notify({ id: `device:${name}`, icon: "plug", title: name, text: connected ? "Connected" : "Disconnected", page: "devices" });
       toasts = [...toasts.filter((toast) => toast.name !== name), { key, name, connected }].slice(-4);
       const timer = window.setTimeout(() => {
         timers.delete(timer);

@@ -36,8 +36,8 @@ export const IDLE: Record<string, string> = {
 };
 
 export const STARTUP: Record<string, string> = {
-  "Classic Boot": "A purple light makes four passes, then a green flash.",
-  "Gentle RGB startup": "Your primary colour swells softly, then settles on green.",
+  "Classic Boot": "A purple light makes four passes, ending on the status light.",
+  "Gentle RGB startup": "Your primary colour swells softly, then fades for the status light.",
   "Rainbow Sweep": "A rainbow fills the bar from one end.",
   "Purple Sweep": "One light of your primary colour runs across.",
   "Sequential LED Fill": "The bar fills one light at a time.",
@@ -74,8 +74,10 @@ export const BUTTONS: Record<string, string> = {
   "Ripple": "Rings spread out from the middle.",
   "Heartbeat": "A double thump, then a rest.",
   "Twinkle": "Each button glows and fades at its own pace.",
-  "Fire": "Flickering flames. Uses its own colours.",
-  "Police Lights": "Red and blue halves flash in turn. Uses its own colours.",
+  "Fire": "Flickering flames.",
+  "Police Lights": "The two halves flash in turn.",
+  "Alternating fade": "Odd and even buttons smoothly trade places.",
+  "Steady": "Your two colours, held still. Set both the same for one colour.",
 };
 
 export const INDICATORS: Record<string, string> = {
@@ -116,10 +118,59 @@ export const LIMITERS: Record<string, string> = {
   "Red / white alternating": "Swaps between red and white.",
   "Red breathing": "Red that pulses smoothly.",
   "Solid red": "Holds steady red at the limit.",
+  "Double blink": "Two quick red flashes, a gap, then two more.",
+  "Police": "Red on the left and blue on the right take turns flashing twice.",
+  "Centre burst": "Red shoots out from the middle, over and over.",
+  "Edges closing in": "Red rushes in from both ends.",
+  "Every other light": "Neighbouring lights take turns in red.",
+  "Red / blue swap": "Every light swaps between red and blue.",
+  "Lightning": "White sparks crackle over a dim red.",
+  "Chequered": "Pairs of lights swap between red and white.",
+  "Rainbow blink": "A fast blink that changes colour as it goes.",
 };
 
 export const PATTERNS: Record<string, string> = {
   "Solid": "Stays lit while the effect is happening.",
   "Blink": "Switches on and off at the flash rate.",
   "Pulse": "Fades up and down at the flash rate.",
+};
+
+// What each telemetry effect shows, and how the app knows to show it.
+export const ALERTS: Record<string, [what: string, how: string]> = {
+  "Fuel": ["Warns that fuel is running low.", "Lights when the tank is at or below the amount you set."],
+  "Pit Limiter": ["The pit speed limiter is on.", "Follows the game's limiter switch."],
+  "ABS On": ["ABS is switched on.", "Shows the setting, not the moment it cuts in."],
+  "ABS Active": ["ABS is cutting in.", "Lights only while the brakes are being released for you."],
+  "TC On": ["Traction control is switched on.", "Shows the setting, not the moment it cuts in."],
+  "TC Active": ["Traction control is cutting in.", "Lights only while power is being held back."],
+  "DRS On": ["The rear wing flap is open.", "Follows the car's DRS state."],
+  "DRS Available": ["You may open the flap.", "Lights when the game says DRS is allowed here."],
+  "Wheel Spin": ["A tyre is spinning under power.", "Watches tyre slip while you are on the throttle."],
+  "Wheel Lock": ["A tyre has locked under braking.", "Watches tyre slip while you are on the brake."],
+  "Turn Left Indicator": ["The left indicator, on the left half.", "Blinks in step with the lamp in the game."],
+  "Turn Right Indicator": ["The right indicator, on the right half.", "Blinks in step with the lamp in the game."],
+  "Yellow Flag": ["Danger ahead: slow down.", "Shows while the game is waving it at you."],
+  "Blue Flag": ["A faster car wants past.", "Shows while the game is waving it at you."],
+  "Green Flag": ["The track is clear again.", "Shows while the game is waving it at you."],
+  "White Flag": ["A slow car ahead, or the last lap, depending on the series.", "Shows while the game is waving it at you."],
+  "Black Flag": ["You have been called in.", "Shows while the game is waving it at you."],
+  "Parking Lights": ["Side lights are on.", "Lights while the truck's parking lights are on. On the buttons, they stay dark until then."],
+  "Low Beam": ["Dipped headlights are on.", "Takes over from the parking light on the same LEDs."],
+  "High Beam": ["Full beam is on.", "Blue, like the lamp on a dashboard, over the low beam."],
+  "Beacon": ["The roof beacon is running.", "Blinks amber while the beacon is switched on."],
+  "Brake Lights": ["You are braking.", "Follows the truck's brake lamps."],
+  "Reversing": ["The truck is in reverse.", "Follows the reversing lamps."],
+  "Parking Brake": ["The parking brake is set.", "Stays lit until you release it."],
+  "Engine Brake": ["The engine brake is on.", "Follows the engine brake switch."],
+  "Retarder": ["The retarder is slowing you.", "Lights at any retarder step above zero."],
+  "Cruise Control": ["Cruise control is holding your speed.", "A single light while it is engaged."],
+  "Wipers": ["The wipers are on.", "A single pulsing light while they run."],
+  "Differential Lock": ["The differential is locked.", "A reminder to unlock it back on tarmac."],
+  "Engine Off": ["Electrics on, engine not running.", "A slow glow until you start the engine."],
+  "Speeding": ["Over the speed limit.", "Blinks once you are more than 3 km/h over the limit the game gives."],
+  "Low Air Pressure": ["The air brakes are low.", "Follows the dashboard's air warning."],
+  "Low Oil Pressure": ["Oil pressure is low.", "Follows the dashboard's oil warning."],
+  "Coolant Warning": ["The engine is running hot.", "Follows the coolant temperature warning."],
+  "Battery Warning": ["Battery voltage is low.", "Follows the dashboard's battery warning."],
+  "Low AdBlue": ["AdBlue is running out.", "Follows the dashboard's AdBlue warning."],
 };

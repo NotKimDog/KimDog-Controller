@@ -1,0 +1,150 @@
+//! Which of the services KimDog calls are answering, for Settings > Status.
+//!
+//! Each check is a plain GET with no sign-in and nothing about this PC.
+
+use serde::Serialize;
+use std::time::{Duration, Instant};
+
+/// Group, name, what it is for, address.
+type Entry = (&'static str, &'static str, &'static str, &'static str);
+
+const SERVICES: &[Entry] = &[
+    (
+        "KimDog",
+        "Website",
+        "Support, shared setups and your account pages",
+        "https://kimdog-logistics.com/controller",
+    ),
+    (
+        "KimDog",
+        "Account",
+        "Signing in and your profile",
+        "https://kimdog-logistics.com/api/controller/v1/account/me",
+    ),
+    (
+        "KimDog",
+        "Settings sync",
+        "Keeping your app preferences with your account",
+        "https://kimdog-logistics.com/api/controller/v1/settings",
+    ),
+    (
+        "KimDog",
+        "Cloud sync",
+        "Presets and lighting saved to your account",
+        "https://kimdog-logistics.com/api/controller/v1/backup",
+    ),
+    (
+        "KimDog",
+        "Shared setups",
+        "My setups and share links",
+        "https://kimdog-logistics.com/api/controller/v1/setups",
+    ),
+    (
+        "KimDog",
+        "Downloads",
+        "Updates, game pictures and device artwork",
+        "https://cdn.kimdog-logistics.com/KimDog_Controller/releases/latest.json",
+    ),
+    (
+        "Other",
+        "GitHub",
+        "vJoy and game add-on downloads",
+        "https://github.com",
+    ),
+    (
+        "This PC",
+        "Web dashboard",
+        "Live telemetry for phones and tablets on your network",
+        "http://127.0.0.1:8765/",
+    ),
+];
+
+#[derive(Serialize)]
+pub struct Service {
+    group: &'static str,
+    name: &'static str,
+    purpose: &'static str,
+    host: String,
+    /// "online", "problem" or "offline".
+    state: &'static str,
+    /// How long the answer took, when there was one.
+    ping_ms: Option<u64>,
+    detail: String,
+}
+
+/// Turning away a caller who is not signed in, or a GET it does not take, still
+/// shows the service is up.
+fn verdict(status: u16) -> &'static str {
+    match status {
+        200..=399 | 401 | 403 | 405 => "online",
+        _ => "problem",
+    }
+}
+
+async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> Service {
+    let host = url.split('/').nth(2).unwrap_or_default().to_string();
+    let started = Instant::now();
+    let (state, ping_ms, detail) = match client.get(url).send().await {
+        Ok(response) => {
+            let status = response.status().as_u16();
+            let state = verdict(status);
+            let detail = if state == "online" {
+                String::new()
+            } else {
+                format!("Answered with HTTP {status}.")
+            };
+            (state, Some(started.elapsed().as_millis() as u64), detail)
+        }
+        Err(error) => {
+            let detail = if error.is_timeout() {
+                "No answer within 6 seconds."
+            } else {
+                "Could not connect."
+            };
+            ("offline", None, detail.into())
+        }
+    };
+    Service {
+        group,
+        name,
+        purpose,
+        host,
+        state,
+        ping_ms,
+        detail,
+    }
+}
+
+#[tauri::command]
+pub async fn check_services() -> Result<Vec<Service>, String> {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .user_agent(concat!("KimDogController/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|error| error.to_string())?;
+    // All at once, so one that is down does not hold up the rest.
+    let checks: Vec<_> = SERVICES
+        .iter()
+        .map(|&service| tokio::spawn(check(client.clone(), service)))
+        .collect();
+    let mut results = Vec::new();
+    for task in checks {
+        results.push(task.await.map_err(|error| error.to_string())?);
+    }
+    Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_still_means_it_is_up() {
+        assert_eq!(verdict(200), "online");
+        assert_eq!(verdict(401), "online");
+        assert_eq!(verdict(404), "problem");
+        assert_eq!(verdict(503), "problem");
+    }
+}

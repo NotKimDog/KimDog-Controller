@@ -3,15 +3,17 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import DeviceStage from "../components/DeviceStage.svelte";
+  import RgbPanel from "../components/RgbPanel.svelte";
   import { privacy } from "../privacy.svelte";
 
   type Setting = { key: string; label: string; tab: string; section: string; min: number; max: number; step: number;
     unit: string; choices: string[]; colour: boolean; value: number; held: boolean };
   type Wheel = { model: string; settings: Setting[] };
-  let { onNavigate }: { onNavigate: (page: string) => void } = $props();
 
   const TABS = [["general", "General"], ["indicator", "Indicator lights"], ["buttons", "Button lights"]];
   let tab = $state("general");
+  // Lighting is KimDog's own; the rest is stored on the wheel.
+  let view = $state<"lighting" | "wheel">("wheel");
   let wheel = $state<Wheel | null>(null);
   let problem = $state("");
   let message = $state("");
@@ -71,12 +73,20 @@
   <header class="head">
     <div>
       <h1>Steering Wheel</h1>
-      <p class="sub">Settings stored on the wheel itself</p>
+      <p class="sub">{view === "lighting" ? "Wheel lights, telemetry effects and button colours" : "Settings stored on the wheel itself"}</p>
     </div>
-    <button onclick={load} disabled={busy}>Read again</button>
+    <div class="actions">
+      <div class="views" role="group" aria-label="Show">
+        <button class:chosen={view === "wheel"} aria-pressed={view === "wheel"} onclick={() => view = "wheel"}>Wheel settings</button>
+        <button class:chosen={view === "lighting"} aria-pressed={view === "lighting"} onclick={() => view = "lighting"}>Lighting</button>
+      </div>
+      {#if view === "wheel"}<button onclick={load} disabled={busy}>Read again</button>{/if}
+    </div>
   </header>
 
-  {#if wheel}
+  {#if view === "lighting"}
+    <RgbPanel ambient={false} />
+  {:else if wheel}
     <div class="layout">
       <div class="settings">
         <div class="tabs" role="tablist" aria-label="Wheel settings">
@@ -116,7 +126,7 @@
         {#if !shown.length}<p class="sub">This wheel did not report any settings for this tab.</p>{/if}
 
         {#if tab !== "general"}
-          <button class="primary" onclick={() => onNavigate("led-studio")}>
+          <button class="primary" onclick={() => view = "lighting"}>
             {tab === "buttons" ? "Button colours and animations" : "Telemetry effects and animations"}
           </button>
         {/if}
@@ -144,6 +154,10 @@
   .page { display: grid; gap: 16px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .sub { color: var(--kmd-muted); font-size: 12.5px; }
+  .actions { display: flex; align-items: center; gap: 10px; }
+  .views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }
+  .views button { border: 0; background: transparent; box-shadow: none; color: var(--kmd-muted); }
+  .views button.chosen { background: linear-gradient(135deg, #a855f7, #6d28d9); color: #fff; }
   .layout { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(320px, 7fr); gap: 16px; align-items: start; }
   .settings { display: grid; gap: 14px; justify-items: start; }
   .settings .card { width: 100%; }

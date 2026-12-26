@@ -514,7 +514,7 @@ fn serve(
         },
         "/api/account/profile" if method == "GET" => {
             match tauri::async_runtime::block_on(account.profile()) {
-                Ok(profile) => match serde_json::to_vec(&profile) {
+                Ok(profile) => match serde_json::to_vec(&profile.map(|p| p.without_email())) {
                     Ok(body) => respond(
                         &stream,
                         "200 OK",
@@ -568,7 +568,7 @@ fn serve(
         },
         "/api/account/sign-in/poll" if method == "POST" => {
             match tauri::async_runtime::block_on(account.poll_sign_in("web")) {
-                Ok(poll) => match serde_json::to_vec(&poll) {
+                Ok(poll) => match serde_json::to_vec(&poll.without_email()) {
                     Ok(body) => respond(
                         &stream,
                         "200 OK",

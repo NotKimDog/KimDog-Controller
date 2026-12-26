@@ -1,15 +1,17 @@
 <script lang="ts">
-  import AccountMenu from "./AccountMenu.svelte";
+  import Icon from "./Icon.svelte";
+  import NotificationBell from "./NotificationBell.svelte";
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-shell";
 
-  let { info, onSettings, onSearch }: {
-    info: { platform: string; version: string } | null; onSettings?: () => void; onSearch?: () => void;
+  let { info, onNavigate, onSearch }: {
+    info: { platform: string; version: string } | null; onNavigate?: (page: string) => void; onSearch?: () => void;
   } = $props();
 
   const window = getCurrentWindow();
   const repo = "https://github.com/NotKimDog/KimDog-Controller";
+  const support = "https://kimdog-logistics.com/support";
   let maximized = $state(false);
   let error = $state("");
 
@@ -33,31 +35,25 @@
 <header class="title-bar" data-tauri-drag-region>
   <div class="identity" data-tauri-drag-region>
     <img src="/kimdog.png" alt="" data-tauri-drag-region />
-    <span data-tauri-drag-region>KimDog Controller</span>
-    {#if info}
-      <span class="build-info" data-tauri-drag-region>
-        {#if info.platform === "Windows"}
-          <span class="windows-icon" aria-hidden="true" data-tauri-drag-region></span>
-        {:else if info.platform === "Linux"}
-          <span class="linux-icon" aria-hidden="true" data-tauri-drag-region>🐧</span>
-        {/if}
-        <span data-tauri-drag-region>{info.platform} · v{info.version}</span>
-      </span>
-    {/if}
+    <span class="wordmark" data-tauri-drag-region>
+      <strong data-tauri-drag-region>KIMDOG</strong>
+      <small data-tauri-drag-region>CONTROLLER</small>
+    </span>
+    {#if info}<span class="version" title="{info.platform} · v{info.version}" data-tauri-drag-region>v{info.version}</span>{/if}
   </div>
   <div class="drag-space" data-tauri-drag-region></div>
   <div class="tools">
     {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
     {#if onSearch}
-      <button class="repository" title="Search pages and presets (Ctrl+K)" onclick={onSearch}>
-        <span>Search</span><kbd>Ctrl K</kbd>
+      <button class="search" title="Search pages and presets (Ctrl+K)" onclick={onSearch}>
+        <Icon name="search" size={15} /><span>Search</span><kbd>Ctrl K</kbd>
       </button>
     {/if}
-    <AccountMenu {onSettings} />
-    <button class="repository" aria-label="Open the project on GitHub" title="Open the project on GitHub" onclick={() => run(() => open(repo))}>
-      <img src="/github-mark.png" alt="" />
-      <span>GitHub</span>
-    </button>
+    <NotificationBell {onNavigate} />
+    <button class="tool" aria-label="Help on the KimDog website" title="Help and support"
+      onclick={() => run(() => open(support))}><Icon name="help" /></button>
+    <button class="tool" aria-label="Open the project on GitHub" title="Open the project on GitHub"
+      onclick={() => run(() => open(repo))}><img src="/github-mark.png" alt="" /></button>
   </div>
   <div class="caption" role="group" aria-label="Window controls">
     <button title="Minimize" aria-label="Minimize window" onclick={() => run(() => window.minimize())}>
@@ -74,65 +70,32 @@
 </header>
 
 <style>
-  .title-bar {
-    display: flex;
-    align-items: stretch;
-    min-height: 2.5rem;
-    flex-shrink: 0;
-    background: var(--kmd-navigation);
-    border-bottom: 1px solid var(--kmd-stroke);
-    user-select: none;
-  }
+  .title-bar { position: relative; z-index: 30; display: flex; align-items: stretch; height: 3.5rem; flex-shrink: 0; background: linear-gradient(90deg, rgba(147, 51, 234, 0.22), transparent 34%), var(--kmd-navigation); user-select: none; }
+  .title-bar::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, #a855f7, var(--kmd-stroke) 30%); }
   .identity, .tools, .caption { display: flex; align-items: center; }
-  .identity { gap: .6rem; padding-inline: .9rem; font-size: .85rem; font-weight: 700; letter-spacing: 0.3px; white-space: nowrap; }
-  .identity img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
-  .build-info {
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
-    border-inline-start: 1px solid var(--kmd-stroke);
-    padding-inline-start: .6rem;
-    color: var(--kmd-muted);
-    font-size: .75rem;
-    font-weight: 500;
-  }
-  .windows-icon {
-    width: .8rem;
-    height: .8rem;
-    color: #00a4ef;
-    background:
-      linear-gradient(currentColor, currentColor) top left,
-      linear-gradient(currentColor, currentColor) top right,
-      linear-gradient(currentColor, currentColor) bottom left,
-      linear-gradient(currentColor, currentColor) bottom right;
-    background-size: calc(50% - .5px) calc(50% - .5px);
-    background-repeat: no-repeat;
-  }
-  .linux-icon { font-size: .9rem; line-height: 1; }
+  .identity { gap: .7rem; padding-inline: 1.15rem .9rem; white-space: nowrap; }
+  .identity img { width: 2rem; height: 2rem; object-fit: contain; filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.65)); }
+  .wordmark { display: grid; line-height: 1; }
+  .wordmark strong { font-size: 1.05rem; font-weight: 900; letter-spacing: .14em; }
+  .wordmark small { margin-top: 3px; font-size: .52rem; font-weight: 700; letter-spacing: .5em; color: var(--kmd-accent); }
+  .version { margin-inline-start: .5rem; padding: 2px 9px; border: 1px solid rgba(168, 85, 247, 0.35); border-radius: 99px; background: rgba(168, 85, 247, 0.1); color: var(--kmd-muted); font-size: .7rem; font-weight: 600; }
   .drag-space { flex: 1; min-width: 0; }
-  .tools { gap: .45rem; margin-inline-end: .65rem; font-size: .8rem; }
-  .repository {
-    color: inherit;
-    background: var(--kmd-raised);
-    border: 1px solid var(--kmd-stroke);
-    border-radius: var(--radius-sm);
-    min-height: 1.8rem;
-    padding-inline: .6rem;
-    transition: border-color 0.15s ease, background 0.15s ease;
-  }
-
-  .repository { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
-  .repository img { width: .95rem; height: .95rem; object-fit: contain; }
-  kbd { font: inherit; font-size: .68rem; color: var(--kmd-muted); border: 1px solid var(--kmd-stroke); border-radius: 4px; padding: 0 .3rem; }
+  .tools { gap: .3rem; margin-inline-end: .7rem; font-size: .8rem; }
+  .search { display: inline-flex; align-items: center; gap: .5rem; height: 34px; min-width: 13rem; margin-inline-end: .5rem; padding-inline: .8rem .5rem; border: 1px solid var(--kmd-stroke); border-radius: 99px; background: var(--kmd-raised); box-shadow: none; color: var(--kmd-muted); font-weight: 500; }
+  .search span { flex: 1; text-align: start; }
+  .search:hover:not(:disabled) { border-color: var(--kmd-accent); color: var(--kmd-text); }
+  .tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; box-shadow: none; color: var(--kmd-muted); }
+  .tool:hover:not(:disabled) { background: rgba(168, 85, 247, 0.16); border-color: transparent; color: var(--kmd-text); }
+  .tool img { width: 1.05rem; height: 1.05rem; object-fit: contain; }
+  kbd { font: inherit; font-size: .65rem; border: 1px solid var(--kmd-stroke); border-radius: 99px; padding: 1px .45rem; }
   .caption { border-inline-start: 1px solid var(--kmd-stroke); }
-  .repository:hover { border-color: var(--kmd-accent); }
   .caption button {
     border: 0;
     border-radius: 0;
     padding: 0;
     color: inherit;
     align-self: stretch;
-    width: 2.75rem;
+    width: 3.1rem;
     display: grid;
     place-items: center;
     background: transparent;
@@ -149,10 +112,9 @@
   .close::before, .close::after { content: ""; position: absolute; top: 50%; left: 0; width: 100%; border-top: 1px solid; transform: rotate(45deg); }
   .close::after { transform: rotate(-45deg); }
   .error { color: var(--kmd-warning); }
-  @media (max-width: 680px) {
-    .identity { flex-wrap: wrap; align-content: center; gap: .2rem .45rem; padding-block: .35rem; }
-    .build-info { border: 0; padding-inline-start: 0; }
-    .repository span { display: none; }
-    .caption button { width: 2rem; }
+  @media (max-width: 760px) {
+    .wordmark, .version, .search span, .search kbd { display: none; }
+    .search { min-width: 0; padding-inline: .6rem; }
+    .caption button { width: 2.2rem; }
   }
 </style>

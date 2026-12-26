@@ -9,9 +9,9 @@
   import { privacy } from "../privacy.svelte";
   import { ordered } from "../favourites.svelte";
   import { every } from "../ui.svelte";
-  import { keyOf, known, remember } from "../device-status.svelte";
+  import { concern, keyOf, known, remember, watchTrouble } from "../device-status.svelte";
 
-  type Device = { id: string; name: string; kind: string; connected: boolean };
+  type Device = { id: string; name: string; kind: string; connected: boolean; manufacturer: string };
   type Live = { active_game: string | null; connected: boolean };
   type Pedals = { settings: { axes: { source: string }[] }; trace: ({ output: number } | null)[] };
   type RawAxis = { name: string; percent: number };
@@ -41,7 +41,7 @@
   const away = $derived<Device[]>(devices === null ? [] : Object.values(known)
     .filter((item) => !devices!.some((device) => keyOf(device) === item.key))
     .sort((a, b) => b.lastSeen - a.lastSeen)
-    .map((item) => ({ id: item.key, name: item.name, kind: item.kind, connected: false })));
+    .map((item) => ({ id: item.key, name: item.name, kind: item.kind, connected: false, manufacturer: item.manufacturer })));
   const rig = $derived([...(devices ?? []), ...away]);
   const base = $derived(rig.find((device) => device.kind === "wheelbase"));
   const rim = $derived(rig.find((device) => device.kind === "wheel"));
@@ -97,7 +97,7 @@
     try {
       const previous = base?.id;
       devices = (await invoke<Device[]>("list_devices")).filter((device) => device.connected);
-      remember(devices.map((device) => ({ ...device, manufacturer: (device as { manufacturer?: string }).manufacturer ?? "" })));
+      remember(devices);
       live = await invoke<Live>("get_live_game_telemetry");
       // A running game can switch the preset, and with it the steering range.
       if (previous !== base?.id || live.active_game) await loadWheelbase();
@@ -140,6 +140,7 @@
   onMount(() => {
     void refresh();
     const stops = [every(2000, refresh), every(60, refreshPedals)];
+    stops.push(watchTrouble());
     return () => stops.forEach((stop) => stop());
   });
 </script>
@@ -163,7 +164,7 @@
   {#if base}
     <div class="cockpit">
       <section class="card wheel">
-        <div class="card-head"><h2>{rim?.name ?? "Steering wheel"}{#if rim && !rim.connected}<span class="pill off">Disconnected</span>{/if}</h2><button onclick={() => onNavigate("steering-wheel")}>More</button></div>
+        <div class="card-head"><h2>{rim?.name ?? "Steering wheel"}{#if rim && !rim.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("steering-wheel")}>More</button></div>
         <LiveWheel {baseId} rimName={rim?.name} range={wheelbase?.values.maximumSteeringAngle ?? null} />
         <div class="centre">
           <button onclick={center} disabled={centring || !base.connected} aria-busy={centring}>Center wheel</button>
@@ -188,7 +189,7 @@
 
       <div class="stack">
         <section class="card">
-          <div class="card-head"><h2>{base.name}{#if !base.connected}<span class="pill off">Disconnected</span>{/if}</h2><button onclick={() => onNavigate("wheelbase")}>More</button></div>
+          <div class="card-head"><h2>{base.name}{#if !base.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("wheelbase")}>More</button></div>
           <div class="split">
             <div class="picture"><DeviceArt kind="wheelbase" name={base.name} /></div>
             <div class="controls">
@@ -208,7 +209,7 @@
         </section>
 
         <section class="card">
-          <div class="card-head"><h2>{pedalDevice?.name ?? "Pedals"}{#if pedalDevice && !pedalDevice.connected}<span class="pill off">Disconnected</span>{/if}</h2><button onclick={() => onNavigate("pedals")}>More</button></div>
+          <div class="card-head"><h2>{pedalDevice?.name ?? "Pedals"}{#if pedalDevice && !pedalDevice.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("pedals")}>More</button></div>
           <div class="split">
             <div class="picture"><DeviceArt kind="pedals" name={pedalDevice?.name ?? ""} /></div>
             <div class="controls">
@@ -229,11 +230,13 @@
   {#if rig.length}
     <ul class="rig">
       {#each ordered("devices", rig, (device) => device.name) as device (keyOf(device))}
+        {@const why = device.connected ? concern(device) : ""}
+        {@const state = !device.connected ? "disconnected" : why ? "attention" : "connected"}
         <li class:off={!device.connected}>
           <button class="open" aria-label={`Details for ${device.name}`} onclick={() => { if (device.connected) selected.id = device.id; onNavigate("devices"); }}></button>
           <div class="art"><DeviceArt kind={device.kind} name={device.name} /></div>
           <span class="corner"><Star list="devices" name={device.name} /></span>
-          <span class="pill" class:live={device.connected} class:off={!device.connected}>{device.connected ? "Connected" : "Disconnected"}</span>
+          <span class="pill {state}"><i class="state-dot {state}"></i>{why || (device.connected ? "Connected" : "Disconnected")}</span>
           <strong>{device.name}</strong>
           <small>{device.kind.replace("_", " ")}</small>
         </li>
@@ -250,7 +253,11 @@
 
 <style>
   .wide { max-width: 1600px; }
-  .pill.off { color: var(--kmd-danger); border-color: var(--kmd-danger); }
+  .pill { display: inline-flex; align-items: center; gap: 7px; }
+  .pill .state-dot { width: 7px; height: 7px; }
+  .pill.off, .pill.disconnected { color: var(--kmd-danger); border-color: var(--kmd-danger); }
+  .pill.connected { border-color: transparent; background: var(--kmd-live-subtle); color: var(--kmd-live); }
+  .pill.attention { border-color: transparent; background: var(--kmd-warning-subtle); color: var(--kmd-warning); }
   .card-head h2 .pill { margin-left: 10px; vertical-align: middle; }
   .rig li.off .art { opacity: 0.4; filter: grayscale(1); }
   .heading, .tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notify } from "./lib/notifications.svelte";
   import { privacy } from "./lib/privacy.svelte";
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
@@ -25,7 +26,6 @@
   import MappingPage from "./lib/pages/MappingPage.svelte";
   import ProfilesPage from "./lib/pages/ProfilesPage.svelte";
   import SharePage from "./lib/pages/SharePage.svelte";
-  import LedStudioPage from "./lib/pages/LedStudioPage.svelte";
   import SteeringWheelPage from "./lib/pages/SteeringWheelPage.svelte";
   import AmbientPage from "./lib/pages/AmbientPage.svelte";
   import GameTelemetryPage from "./lib/pages/GameTelemetryPage.svelte";
@@ -117,6 +117,21 @@
     void invoke<{ preferences: Preferences }>("sync_settings").then((result) => applyPreferences(result.preferences)).catch(() => {});
   }
 
+  // Settings files go to the account too. Say so only when something is wanted of you.
+  let cloudSeen = "";
+  function syncFiles() {
+    void invoke<{ status: string; message: string }>("cloud_sync", { keep: null }).then(({ status, message }) => {
+      if (status === cloudSeen) return;
+      cloudSeen = status;
+      if (status === "conflict" || status === "restart") notify({ id: "cloud-sync", icon: "cloud", title: "Cloud sync", text: message, page: "settings" });
+    }).catch(() => {});
+  }
+  $effect(() => {
+    syncFiles();
+    const timer = setInterval(syncFiles, 60_000);
+    return () => clearInterval(timer);
+  });
+
   function applyPreferences(prefs: Preferences) {
     collapsed = prefs.compact_sidebar;
     privacy.enabled = prefs.privacy_mode;
@@ -204,7 +219,7 @@
 <svelte:window onkeydown={shortcut} oncontextmenu={browserMenu} />
 
 <div class="app-window">
-  {#if customTitleBar}<TitleBar info={appInfo} onSearch={phase === "ready" ? () => void search?.open() : undefined} onSettings={phase === "ready" ? () => navigate("settings") : undefined} />{/if}
+  {#if customTitleBar}<TitleBar info={appInfo} onSearch={phase === "ready" ? () => void search?.open() : undefined} onNavigate={phase === "ready" ? navigate : undefined} />{/if}
   <div class="app-body">
 {#if shutdown}
   <ShutdownScreen progress={shutdown} />
@@ -270,9 +285,7 @@
       {:else if currentPage === "profiles"}
         <ProfilesPage />
       {:else if currentPage === "steering-wheel"}
-        <SteeringWheelPage onNavigate={navigate} />
-      {:else if currentPage === "led-studio"}
-        <LedStudioPage />
+        <SteeringWheelPage />
       {:else if currentPage === "ambient"}
         <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}

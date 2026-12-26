@@ -104,6 +104,21 @@ impl Ownership {
     }
 }
 
+/// The light a startup ends on: how the rig is at this moment.
+fn ready_colour(app: &AppState) -> [u8; 3] {
+    let health = app.base_health.read();
+    let recent = health.at.is_some_and(|at| at.elapsed().as_secs() < 5);
+    if recent && health.error.is_some_and(|code| code != 0) {
+        effects::READY_FAULT
+    } else if (recent && health.temperatures.iter().flatten().any(|&c| c >= 70.))
+        || !app.input.read().view.alerts.is_empty()
+    {
+        effects::READY_ATTENTION
+    } else {
+        effects::READY_GOOD
+    }
+}
+
 fn wheel(state: Weak<AppState>) {
     let mut ownership: Option<Ownership> = None;
     let mut last_frame = None;
@@ -123,6 +138,10 @@ fn wheel(state: Weak<AppState>) {
     // Vibration shares the base's port, so it is played from this loop.
     let mut haptics = crate::haptics::Player::default();
     let mut rim: Option<String> = None;
+    let mut was_paused = false;
+    // Reads of the rim's button colours that found none, and when to look again.
+    let mut button_misses = 0;
+    let mut button_retry = Instant::now();
 
     while let Some(app) = state.upgrade() {
         let frame_started = Instant::now();
@@ -136,6 +155,18 @@ fn wheel(state: Weak<AppState>) {
                 rgb.wheel.boot.map(|time| time.elapsed().as_secs_f64()),
             )
         };
+        // Each rim keeps its own startup.
+        if let Some(own) = app
+            .wheel_rim
+            .read()
+            .as_ref()
+            .and_then(|name| settings.rim_startups.get(name))
+        {
+            settings.startup.clone_from(&own.startup);
+        }
+        if boot.is_some_and(|seconds| seconds < effects::startup_duration(&settings)) {
+            settings.ready_colour = Some(ready_colour(&app));
+        }
         let telemetry = app.telemetry.read().clone();
         let game = if settings.telemetry && telemetry.expects_feed() {
             telemetry.active_game.clone()
@@ -286,6 +317,22 @@ fn wheel(state: Weak<AppState>) {
                     app.wheel_serial_open.store(false, Ordering::Release);
                     continue;
                 }
+                // Starting the lights again takes the wheel over from scratch, so
+                // nothing is left as stopping them put it.
+                if was_paused && !lights_paused {
+                    if let Some(port) = session.as_mut().filter(|_| buttons_streaming) {
+                        let _ = buttons::release(port);
+                    }
+                    session = None;
+                    app.wheel_serial_open.store(false, Ordering::Release);
+                    ownership = None;
+                    last_frame = None;
+                    last_buttons = None;
+                    buttons_streaming = false;
+                    button_misses = 0;
+                    *app.wheel_buttons.write() = None;
+                }
+                was_paused = lights_paused;
                 let result = (|| -> Result<(), String> {
                     let reopened = session.is_none();
                     if reopened {
@@ -307,6 +354,7 @@ fn wheel(state: Weak<AppState>) {
                         last_frame = None;
                         last_buttons = None;
                         buttons_streaming = false;
+                        button_misses = 0;
                         *app.wheel_buttons.write() = None;
                     }
                     let Some(name) = rim.as_ref() else {
@@ -402,8 +450,18 @@ fn wheel(state: Weak<AppState>) {
                         .read()
                         .filter(|(_, until)| Instant::now() < *until)
                         .map(|(rgb, _)| rgb);
+                    let (trial_rim, trial_buttons) = {
+                        let trial = app.light_trial.read();
+                        (
+                            super::LightTrial::fresh(&trial.rim),
+                            super::LightTrial::fresh(&trial.buttons),
+                        )
+                    };
                     let frame = if lights_paused {
                         vec![[0; 3]; 10]
+                    } else if let Some(mut shown) = trial_rim {
+                        shown.resize(10, [0; 3]);
+                        shown
                     } else {
                         preview.map_or_else(
                             || {
@@ -433,17 +491,38 @@ fn wheel(state: Weak<AppState>) {
                         .read()
                         .map(|started| started.elapsed().as_secs_f64())
                         .filter(|seconds| *seconds < 6.0);
+                    let starting =
+                        boot.filter(|seconds| *seconds < effects::startup_duration(&settings));
                     let wanted = test.is_some()
+                        || starting.is_some()
                         || settings.button_effect != effects::BUTTON_EFFECTS[0]
                         || settings.button_redline
+                        || effects::truck_power(&settings, Some(&telemetry)).is_some()
+                        || effects::buttons_driving(&settings, Some(&telemetry))
+                        || super::alerts::button_lamps_off(
+                            settings.rules_for(&telemetry),
+                            &telemetry,
+                        )
                         || settings
-                            .telemetry_effects
+                            .rules_for(&telemetry)
                             .iter()
                             .any(|rule| rule.enabled && rule.target != super::alerts::TARGETS[0]);
                     let mut stored = app.wheel_buttons.read().clone();
-                    if wanted && stored.is_none() {
-                        stored = Some(buttons::stored(port).unwrap_or_default());
-                        app.wheel_buttons.write().clone_from(&stored);
+                    // A wheel that is busy can miss a read, so ask a few times
+                    // before taking it to have no button colours.
+                    if wanted
+                        && stored.is_none()
+                        && button_misses < 3
+                        && Instant::now() >= button_retry
+                    {
+                        let found = buttons::stored(port).unwrap_or_default();
+                        if found.is_empty() {
+                            button_misses += 1;
+                            button_retry = Instant::now() + Duration::from_secs(2);
+                        } else {
+                            stored = Some(found);
+                            app.wheel_buttons.write().clone_from(&stored);
+                        }
                     }
                     let live = stored
                         .filter(|_| wanted)
@@ -455,12 +534,18 @@ fn wheel(state: Weak<AppState>) {
                                 let revs = effects::rev_sweep(&trial, seconds);
                                 effects::render_buttons(&trial, &stored, elapsed, Some(&revs))
                             }
-                            None => effects::render_buttons(
-                                &settings,
-                                &stored,
-                                elapsed,
-                                Some(&telemetry),
-                            ),
+                            None => starting
+                                .and_then(|seconds| {
+                                    effects::render_button_startup(&settings, stored.len(), seconds)
+                                })
+                                .or_else(|| {
+                                    effects::render_buttons(
+                                        &settings,
+                                        &stored,
+                                        elapsed,
+                                        Some(&telemetry),
+                                    )
+                                }),
                         })
                         .map(|frame| {
                             if lights_paused {
@@ -469,6 +554,8 @@ fn wheel(state: Weak<AppState>) {
                                 frame
                             }
                         });
+                    // A menu's frame goes over whatever the buttons were doing.
+                    let live = trial_buttons.filter(|_| !lights_paused).or(live);
                     if let Some(frame) = live {
                         let due = last_buttons.as_ref().is_none_or(|(last, sent)| {
                             (*last != frame && sent.elapsed() >= Duration::from_millis(33))

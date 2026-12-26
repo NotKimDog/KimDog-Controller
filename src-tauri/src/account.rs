@@ -13,6 +13,8 @@ const SETUPS: &str = "https://kimdog-logistics.com/api/controller/v1/setups";
 const SHARED: &str = "https://kimdog-logistics.com/api/controller/v1/shared/";
 /// A little over the largest setup the website keeps.
 const MAX_SETUP: usize = 300 * 1024;
+const BACKUP: &str = "https://kimdog-logistics.com/api/controller/v1/backup";
+const MAX_BACKUP: usize = 3 * 1024 * 1024;
 const SETTINGS: &str = "https://kimdog-logistics.com/api/controller/v1/settings";
 const LINK: &str = "https://kimdog-logistics.com/controller/link";
 
@@ -23,6 +25,16 @@ pub struct Profile {
     has_picture: bool,
     #[serde(default)]
     picture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
+}
+
+impl Profile {
+    /// For the web dashboard, which anyone on the home network can open.
+    pub fn without_email(mut self) -> Self {
+        self.email = None;
+        self
+    }
 }
 
 #[derive(Serialize)]
@@ -66,6 +78,18 @@ pub enum PollView {
     Approved { profile: Profile },
     Expired,
     Denied,
+}
+
+impl PollView {
+    /// As Profile::without_email.
+    pub fn without_email(self) -> Self {
+        match self {
+            Self::Approved { profile } => Self::Approved {
+                profile: profile.without_email(),
+            },
+            other => other,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -334,6 +358,31 @@ impl Account {
         setup_reply(self.request(request).await?).await.map(|_| ())
     }
 
+    /// The settings files kept with the account: their revision and checksum,
+    /// with the files themselves when `data` is set. `None` when signed out.
+    pub async fn cloud_backup(&self, data: bool) -> Result<Option<serde_json::Value>, String> {
+        let Some(token) = self.token().await else {
+            return Ok(None);
+        };
+        let url = if data {
+            format!("{BACKUP}?data=1")
+        } else {
+            BACKUP.into()
+        };
+        let request = self.client.get(url).bearer_auth(token);
+        backup_reply(self.request(request).await?).await.map(Some)
+    }
+
+    /// Returns the new revision.
+    pub async fn save_cloud_backup(&self, body: serde_json::Value) -> Result<u64, String> {
+        let token = self.token().await.ok_or("Sign in first.")?;
+        let request = self.client.put(BACKUP).bearer_auth(token).json(&body);
+        let reply = backup_reply(self.request(request).await?).await?;
+        reply["revision"]
+            .as_u64()
+            .ok_or_else(|| "The website returned an invalid reply.".into())
+    }
+
     pub async fn cancel_sign_in(&self, channel: &str) -> Result<(), String> {
         let mut state = self.state.lock().await;
         let Some(code) = state.challenges.remove(channel) else {
@@ -368,6 +417,19 @@ async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<V
 }
 
 /// A setup reply, or the website's own explanation of why not.
+async fn backup_reply(response: reqwest::Response) -> Result<serde_json::Value, String> {
+    let status = response.status();
+    let body: serde_json::Value =
+        serde_json::from_slice(&bounded_body(response, MAX_BACKUP).await?).unwrap_or_default();
+    if status.is_success() && body.is_object() {
+        return Ok(body);
+    }
+    Err(body["error"].as_str().map_or_else(
+        || format!("Cloud sync is not available (HTTP {}).", status.as_u16()),
+        str::to_owned,
+    ))
+}
+
 async fn setup_reply(response: reqwest::Response) -> Result<serde_json::Value, String> {
     let status = response.status();
     let body: serde_json::Value =
@@ -515,9 +577,21 @@ mod tests {
                 name: "Driver".into(),
                 has_picture: false,
                 picture: None,
+                email: None,
             },
         };
         assert!(serde_json::to_value(view).unwrap().get("token").is_none());
+    }
+
+    #[test]
+    fn email_is_left_out_of_the_web_dashboard_profile() {
+        let profile: Profile = serde_json::from_str(
+            r#"{"name":"Driver","hasPicture":false,"email":"driver@example.com"}"#,
+        )
+        .unwrap();
+        assert_eq!(profile.email.as_deref(), Some("driver@example.com"));
+        let shared = serde_json::to_value(profile.without_email()).unwrap();
+        assert!(shared.get("email").is_none());
     }
 
     #[cfg(windows)]

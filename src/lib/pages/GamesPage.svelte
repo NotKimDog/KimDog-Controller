@@ -209,7 +209,7 @@
   {/if}
   <section class="live" aria-label="Active game telemetry">
     <div class="live-info">
-      <p class="live-state" class:connected={telemetry?.connected ?? false}><span></span>{telemetry?.connected ? "Telemetry live" : !active ? "Standby" : activeIntegration?.status === "available" ? telemetry?.feed_state : "Game detected"}</p>
+      <p class="live-state" class:connected={telemetry?.connected ?? false}><span class="state-dot" class:connected={telemetry?.connected ?? false}></span>{telemetry?.connected ? "Telemetry live" : !active ? "Standby" : activeIntegration?.status === "available" ? telemetry?.feed_state : "Game detected"}</p>
       <h2>{active ?? "Telemetry preview"}</h2>
       <p>{active && telemetry ? privacy.text(telemetry.note) : "Start a supported game to see live values."}</p>
     </div>
@@ -388,7 +388,7 @@
   .telemetry-pill { background: #333459; color: #d8d7ff; }
   .custom-pill { background: #33224d; color: #dcc8ff; }
   .live-pill, .live-state.connected { color: var(--kmd-live); }
-  .live-state span { height: 6px; width: 6px; border-radius: 50%; background: currentColor; flex: 0 0 6px; }
+  .live-state span { height: 7px; width: 7px; }
   .quick-actions { position: absolute; left: 0; right: 0; top: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 4px; opacity: 0; pointer-events: none; background: #0009; }
   .tile:hover .quick-actions, .tile:focus-within .quick-actions { opacity: 1; pointer-events: auto; }
   .quick-actions .control { padding: 5px 7px; font-size: 10px; }

@@ -5,7 +5,7 @@ export const SECTIONS: Section[] = [
   { id: "overview", label: "Home", pages: ["overview"] },
   { id: "devices", label: "Devices", style: "column", pages: ["devices", "wheelbase", "steering-wheel", "pedals", "shifter", "handbrake", "stalks"] },
   { id: "games", label: "Games", style: "tabs", pages: ["games", "game-telemetry", "telemetry-guide"] },
-  { id: "led-studio", label: "Lighting", style: "tabs", pages: ["led-studio", "ambient"] },
+  { id: "ambient", label: "Ambient RGB", pages: ["ambient"] },
   { id: "profiles", label: "Controls", style: "tabs", pages: ["mapping", "share", "profiles"] },
   { id: "debug", label: "Debug", pages: ["debug"] },
   { id: "settings", label: "Settings", pages: ["settings"] },

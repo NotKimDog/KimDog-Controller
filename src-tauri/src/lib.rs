@@ -1,4 +1,5 @@
 mod account;
+mod cloud_sync;
 mod commands;
 mod devices;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -18,6 +19,7 @@ mod preset_import;
 mod presets;
 mod requirements;
 mod rgb;
+mod services;
 mod settings_sync;
 mod share;
 mod stalks;
@@ -309,6 +311,8 @@ pub fn run() {
             commands::save_application_settings,
             commands::list_settings_backups,
             commands::sync_settings,
+            cloud_sync::cloud_sync,
+            services::check_services,
             commands::create_settings_backup,
             commands::queue_settings_restore,
             commands::import_settings_backup,
@@ -344,10 +348,13 @@ pub fn run() {
             commands::preview_rgb,
             commands::preview_buttons,
             commands::test_button_rpm,
+            commands::show_on_wheel,
+            commands::preview_effect_buttons,
             commands::get_device_pictures,
             commands::get_device_art,
             commands::get_wheel_settings,
             commands::set_wheel_setting,
+            commands::driving,
             commands::get_rgb_options,
             commands::get_presets,
             commands::get_wheelbase_settings,

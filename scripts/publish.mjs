@@ -1,10 +1,12 @@
 // Puts the last signed build on the KimDog CDN, and the telemetry dashboard on the website.
-//   npm run publish             both, then save the release to GitHub
+//   npm run publish             both, then save the release to GitHub with its installer
 //   npm run publish dashboard   only the website's copy of the dashboard
+//   npm run publish github      only the installer on the GitHub release, if that step failed
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { saveRelease } from "./git-release.mjs";
+import { attachInstaller } from "./github-release.mjs";
 
 const WEBSITE = process.env.KIMDOG_WEBSITE ?? "S:/Websites/kimdog-studios";
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -38,7 +40,21 @@ function publishDashboard() {
   console.log("Dashboard published.");
 }
 
-function publishRelease() {
+const releaseNotes = (version) =>
+  JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8")).find((entry) => entry.version === version)
+    ?.notes ?? [];
+
+async function publishInstaller(version) {
+  const installer = join(root, "builds", "win64", "upload", `KimDog-Controller_${version}_x64-setup.exe`);
+  if (!existsSync(installer)) fail(`There is no ${version} installer: npm run tauri build`);
+  try {
+    console.log(`Installer added to ${await attachInstaller(root, version, installer, releaseNotes(version))}`);
+  } catch (error) {
+    console.warn(`Installer not added to GitHub: ${error.message} Try again with: npm run publish github`);
+  }
+}
+
+async function publishRelease() {
   const built = join(root, "builds", "win64", "upload");
   if (!existsSync(join(built, "latest.json"))) fail("Build the app first: npm run tauri build");
   const releases = join(WEBSITE, "src", "kmd_cdn", "KimDog_Controller", "releases");
@@ -58,13 +74,18 @@ function publishRelease() {
 
   // The download is already live, so a GitHub problem is only reported.
   try {
-    const history = JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8"));
-    saveRelease(root, version, history.find((entry) => entry.version === version)?.notes ?? []);
+    saveRelease(root, version, releaseNotes(version));
     console.log(`Saved to GitHub as v${version}.`);
   } catch (error) {
     console.warn(`Not saved to GitHub: ${error.message}`);
+    return;
   }
+  await publishInstaller(version);
 }
 
-publishDashboard();
-if (process.argv[2] !== "dashboard") publishRelease();
+if (process.argv[2] === "github") {
+  await publishInstaller(JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8")).version);
+} else {
+  publishDashboard();
+  if (process.argv[2] !== "dashboard") await publishRelease();
+}

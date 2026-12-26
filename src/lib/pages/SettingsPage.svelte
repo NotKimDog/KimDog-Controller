@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ServiceStatus from "../components/ServiceStatus.svelte";
   import Spinner from "../components/Spinner.svelte";
   import Icon from "../components/Icon.svelte";
   import { CREDIT } from "../pictures.svelte";
@@ -11,12 +12,13 @@
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Controller" | "Backups" | "Updates" | "Advanced";
+  type Section = "General" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced";
   const sections: { id: Section; hint: string; icon: string }[] = [
     { id: "General", hint: "Startup, tray and appearance", icon: "settings" },
     { id: "Controller", hint: "Presets and keyboard output", icon: "steering-wheel" },
     { id: "Backups", hint: "Save, move and restore", icon: "backup" },
     { id: "Updates", hint: "Versions and channel", icon: "refresh" },
+    { id: "Status", hint: "Services and pings", icon: "plug" },
     { id: "Advanced", hint: "Diagnostics and setup", icon: "wrench" },
   ];
   let sync = $state<"" | "saving" | "synced" | "signed_out" | "offline">("");
@@ -83,6 +85,18 @@
       onPreferences(result.preferences);
     } catch (reason) { error = String(reason); }
   }
+
+  let cloud = $state<{ status: string; message: string } | null>(null);
+  let syncing = $state(false);
+  async function cloudSync(keep: "cloud" | "local" | null = null) {
+    syncing = true;
+    try { cloud = await invoke("cloud_sync", { keep }); }
+    catch (reason) { error = String(reason); }
+    finally { syncing = false; }
+  }
+  $effect(() => {
+    if (section === "Backups") void cloudSync();
+  });
 
   // Each switch saves as it is flipped: on this PC first, then to the account.
   async function set(key: keyof Preferences, value: boolean) {
@@ -189,6 +203,8 @@
           <p>{info.name} {info.version} · {info.platform}</p>
           <p class="hint">{CREDIT}</p>
         </section>
+      {:else if section === "Status"}
+        <ServiceStatus />
       {:else if section === "Updates"}
         <UpdatesPanel />
       {:else if section === "Advanced" && preferences}
@@ -198,6 +214,21 @@
           <div class="row"><button class="with-icon" onclick={onRunSetup}><Icon name="refresh" size={16} /> Run setup again</button></div>
         </section>
   {:else if section === "Backups" && backups}
+    <section class="card sync">
+      {@render heading("cloud", "Cloud sync", "Your settings, kept with your KimDog account.")}
+      <p>Presets, lighting and telemetry effects, button maps, stalks and vibration are saved to your account as they change. A newer copy from another PC is loaded at the next start, after this PC's files are backed up.</p>
+      <p role="status" class:success={cloud?.status === "synced"}>{cloud?.message ?? "Checking…"}</p>
+      <div class="row">
+        {#if cloud?.status === "conflict"}
+          <button class="primary" disabled={syncing} onclick={() => cloudSync("local")}>Keep this PC's settings</button>
+          <button disabled={syncing} onclick={() => {
+            if (window.confirm("Replace this PC's settings with the cloud copy at the next start? KimDog backs up the current ones first.")) void cloudSync("cloud");
+          }}>Use the cloud copy</button>
+        {:else}
+          <button disabled={syncing} onclick={() => cloudSync()}>Sync now</button>
+        {/if}
+      </div>
+    </section>
     <section class="card sync">
       {@render heading("backup", "Local backup and transfer", "Keep a copy, or move your setup to another PC.")}
       <p>Backups include mappings, stalk settings, presets, RGB and the game list. Keep the ZIP backup to move settings to another PC. Older JSON backups can still be imported.</p>

@@ -216,6 +216,9 @@ input[type="range"]:disabled::-webkit-slider-thumb { box-shadow: none; filter: g
 .pill.live { background: var(--kmd-live-subtle); color: var(--kmd-live); }
 .pill.warn { background: var(--kmd-warning-subtle); color: var(--kmd-warning); }
 .pill.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+/* The same ring the device dots send out. */
+.pill.live { position: relative; }
+.pill.live::after { content: ""; position: absolute; left: 11px; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0; animation: state-pulse 1.8s ease-out infinite; }
 
 :where(dialog) { box-shadow: 0 40px 90px -20px #000; }
 dialog::backdrop { backdrop-filter: blur(6px); }
@@ -260,6 +263,6 @@ button[aria-busy="true"]::before { content: ""; display: inline-block; width: 12
   0% { transform: scale(1); opacity: 0.6; }
   70%, 100% { transform: scale(2.8); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .state-dot::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .state-dot::after, .pill.live::after { animation: none !important; } }
 /* A game has the focus or the window is in the tray: nothing needs to move. */
 html.resting *, html.resting *::before, html.resting *::after { animation-play-state: paused !important; }

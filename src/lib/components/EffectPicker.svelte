@@ -6,7 +6,7 @@
   import { isFavourite, ordered } from "../favourites.svelte";
 
   type Choice = string | number;
-  let { label, title = label, value, items, shape = "bar", frame, onPick, settings }: {
+  let { label, title = label, value, items, shape = "bar", frame, onPick, settings, below, onShow, note }: {
     label: string;
     title?: string;
     value: Choice;
@@ -17,7 +17,22 @@
     onPick: (value: Choice) => void;
     /** Controls for the choice on show. */
     settings?: Snippet<[Choice]>;
+    /** A second row of lights shown under the first, such as the buttons. */
+    below?: (value: Choice, seconds: number) => Promise<number[][]>;
+    /** Sends each frame drawn here to the hardware, without picking anything. */
+    onShow?: (pixels: number[][], under: number[][]) => Promise<unknown>;
+    note?: string;
   } = $props();
+
+  let second = $state<number[][]>([]);
+  let problem = $state("");
+
+  // A click starts the animation from the top.
+  function play(next: Choice) {
+    looking = next;
+    started = performance.now();
+    problem = "";
+  }
 
   let search = $state("");
   let filter = $state<"all" | "favourites" | "random">("all");
@@ -43,6 +58,8 @@
     timer = undefined;
     looking = null;
     pixels = [];
+    second = [];
+    problem = "";
   }
   onDestroy(stop);
 
@@ -50,6 +67,7 @@
     if (looking === next) return;
     looking = next;
     started = performance.now();
+    problem = "";
   }
 
   async function draw() {
@@ -57,10 +75,16 @@
     busy = true;
     const choice = looking;
     try {
-      const next = await frame(choice, (performance.now() - started) / 1000);
-      if (looking === choice) pixels = next;
+      const seconds = (performance.now() - started) / 1000;
+      const [next, under] = await Promise.all([frame(choice, seconds), below?.(choice, seconds) ?? []]);
+      if (looking !== choice) return;
+      pixels = next;
+      second = under;
+      try { await onShow?.(next, under); problem = ""; }
+      catch (reason) { problem = String(reason); }
     } catch {
       pixels = [];
+      second = [];
     } finally {
       busy = false;
     }
@@ -69,7 +93,7 @@
   async function show() {
     search = "";
     filter = "all";
-    preview(value);
+    play(value);
     dialog.showModal();
     timer = repeat(draw, 40);
     await tick();
@@ -108,7 +132,7 @@
         <li>
           <span class="corner"><Star list={list_} name={item.name} /></span>
           <button class:looking={looking === item.value} aria-pressed={looking === item.value}
-            onclick={() => preview(item.value)} onfocus={() => preview(item.value)} ondblclick={() => pick(item.value)}>
+            onclick={() => play(item.value)} onfocus={() => preview(item.value)} ondblclick={() => pick(item.value)}>
             <strong>{item.name}{#if item.value === value}<em>In use</em>{/if}</strong>
             <span>{item.description}</span>
           </button>
@@ -122,6 +146,12 @@
       <div class="screen" class:caps={shape === "caps"} aria-label="Live preview">
         {#each pixels as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
       </div>
+      {#if second.length}
+        <div class="screen under" aria-label="Button preview">
+          {#each second as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
+        </div>
+      {/if}
+      {#if problem}<p role="status">{problem}</p>{:else if note}<p>{note}</p>{/if}
       {#if shown}
         <h3>{shown.name}</h3>
         <p>{shown.description}</p>
@@ -165,6 +195,8 @@
   section { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 22px; overflow-y: auto; }
   .screen { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; gap: 10px; align-self: stretch; min-height: 200px; padding: 24px; border-radius: 14px; background: #040508; box-shadow: inset 0 0 0 1px var(--kmd-stroke); margin-bottom: 6px; }
   .screen i { justify-self: center; width: 100%; max-width: 40px; height: 26px; border-radius: 8px; background: var(--led); box-shadow: 0 0 22px -2px var(--led); }
+  .screen.under { min-height: 0; padding: 18px 24px; gap: 6px; }
+  .screen.under i { height: 20px; }
   .screen.caps { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .screen.caps i { width: 44px; height: 44px; max-width: 100%; border-radius: 50%; border: 3px solid #05060a; }
   p { color: var(--kmd-muted); }

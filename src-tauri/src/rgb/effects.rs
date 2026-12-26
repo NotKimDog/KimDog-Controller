@@ -87,7 +87,7 @@ pub const RANDOM_EFFECTS: [&str; 20] = [
 ];
 
 /// Button animations that can swap the stored colours for random ones.
-pub const RANDOM_BUTTONS: [&str; 14] = [
+pub const RANDOM_BUTTONS: [&str; 15] = [
     "Breathing",
     "Pulse",
     "Colour Wave",
@@ -102,6 +102,7 @@ pub const RANDOM_BUTTONS: [&str; 14] = [
     "Ripple",
     "Heartbeat",
     "Twinkle",
+    "Alternating fade",
 ];
 
 /// A colour for each cycle of an animation, well apart from the one before.
@@ -157,7 +158,32 @@ pub fn sequence(text: &str) -> Result<Vec<(Pixel, u32)>, String> {
         })
 }
 
+/// One steady light at the end of a startup, showing how the rig is.
+const READY_SECONDS: f64 = 0.5;
+pub const READY_GOOD: Pixel = [0, 255, 0];
+/// Something needs a look: the base is hot, or a pedal or handbrake is misbehaving.
+pub const READY_ATTENTION: Pixel = [255, 130, 0];
+/// The base reports a fault.
+pub const READY_FAULT: Pixel = [255, 0, 0];
+
+fn ready_light(settings: &Settings) -> Pixel {
+    scale(
+        settings.ready_colour.unwrap_or(READY_GOOD),
+        f64::from(settings.startup_brightness) / 100.,
+    )
+}
+
+/// The animation and then the status light. Nothing at all with "No Animation".
 pub fn startup_duration(settings: &Settings) -> f64 {
+    let intro = intro_duration(settings);
+    if intro > 0. {
+        intro + READY_SECONDS
+    } else {
+        0.
+    }
+}
+
+fn intro_duration(settings: &Settings) -> f64 {
     (match settings.startup.as_str() {
         "No Animation" => 0.,
         "Custom Startup Sequence" => sequence(&settings.startup_sequence)
@@ -165,13 +191,17 @@ pub fn startup_duration(settings: &Settings) -> f64 {
             .iter()
             .map(|(_, ms)| f64::from(*ms) / 1000.)
             .sum(),
-        "Classic Boot" => 2.5,
-        "Gentle RGB startup" => 3.9,
+        "Classic Boot" => 2.15,
+        "Gentle RGB startup" => 3.4,
         _ => 2.,
     }) / settings.startup_speed
 }
 
 fn boot(settings: &Settings, seconds: f64, count: usize) -> Vec<Pixel> {
+    let intro = intro_duration(settings);
+    if intro > 0. && seconds >= intro {
+        return vec![ready_light(settings); count];
+    }
     let t = seconds * settings.startup_speed;
     let a = colour(&settings.startup_primary);
     let b = colour(&settings.startup_secondary);
@@ -203,20 +233,7 @@ fn boot(settings: &Settings, seconds: f64, count: usize) -> Vec<Pixel> {
     (0..count)
         .map(|i| {
             let pixel = match settings.startup.as_str() {
-                "Gentle RGB startup" => {
-                    if t >= 3.4 {
-                        [0, 160, 0]
-                    } else {
-                        scale(a, (PI * t / 3.4).sin())
-                    }
-                }
-                "Classic Boot" if t >= 2.15 => {
-                    if t < 2.4 {
-                        [0, 190, 0]
-                    } else {
-                        OFF
-                    }
-                }
+                "Gentle RGB startup" => scale(a, (PI * t / 3.4).sin()),
                 "Classic Boot" => {
                     let step = (t / 2.15 * 4. * count as f64) as usize;
                     let position = step % count;
@@ -453,7 +470,7 @@ pub fn redline_rpm(settings: &Settings, sample: &TelemetryStatus) -> u32 {
     (maximum * u32::from(settings.redline_percent)).div_ceil(100)
 }
 
-pub const LIMITER_STYLES: [&str; 7] = [
+pub const LIMITER_STYLES: [&str; 16] = [
     "Classic red blink",
     "Selected colour blink",
     "Rapid red strobe",
@@ -461,9 +478,18 @@ pub const LIMITER_STYLES: [&str; 7] = [
     "Red / white alternating",
     "Red breathing",
     "Solid red",
+    "Double blink",
+    "Police",
+    "Centre burst",
+    "Edges closing in",
+    "Every other light",
+    "Red / blue swap",
+    "Lightning",
+    "Chequered",
+    "Rainbow blink",
 ];
 
-pub const BUTTON_EFFECTS: [&str; 20] = [
+pub const BUTTON_EFFECTS: [&str; 22] = [
     "Stored colours",
     "Breathing",
     "Pulse",
@@ -484,6 +510,8 @@ pub const BUTTON_EFFECTS: [&str; 20] = [
     "Twinkle",
     "Fire",
     "Police Lights",
+    "Alternating fade",
+    "Steady",
 ];
 
 /// What the renderer has to remember between frames of a live wheel.
@@ -526,8 +554,14 @@ impl Animator {
 
 fn limiter_pixel(settings: &Settings, index: usize, count: usize, elapsed: f64) -> Pixel {
     const RED: Pixel = [255, 0, 0];
+    const BLUE: Pixel = [0, 60, 255];
     let t = elapsed * settings.flash_speed;
     let slow = (t * 6.) as u64 % 2 == 0;
+    // Two quick flashes, then a short dark gap.
+    let double = |phase: f64| phase < 0.16 || (0.28..0.44).contains(&phase);
+    let middle = (count as f64 - 1.) / 2.;
+    let out_from_middle = (index as f64 - middle).abs();
+    let step = (t * 5.).fract() * (middle + 1.);
     let pixel = match settings.redline_style {
         1 if slow => colour(&settings.redline_colour),
         2 if (t * 12.) as u64 % 2 == 0 => RED,
@@ -536,6 +570,27 @@ fn limiter_pixel(settings: &Settings, index: usize, count: usize, elapsed: f64) 
         4 => [255; 3],
         5 => scale(RED, 0.12 + 0.88 * (1. + (t * PI * 8.).sin()) / 2.),
         6 => RED,
+        7 if double((t * 2.2).fract()) => RED,
+        // The halves take turns, each with its own double flash.
+        8 if double((t * 2.).fract() * 2. % 1.)
+            && ((t * 2.).fract() < 0.5) == (index < count / 2) =>
+        {
+            if index < count / 2 {
+                RED
+            } else {
+                BLUE
+            }
+        }
+        9 if out_from_middle <= step => RED,
+        10 if middle + 0.5 - out_from_middle <= step => RED,
+        11 if (index % 2 == 0) == slow => RED,
+        12 if (index % 2 == 0) == slow => RED,
+        12 => BLUE,
+        13 if noise(index, (t * 18.) as u32) > 0.62 => [255; 3],
+        13 => scale(RED, 0.35),
+        14 if (index / 2 % 2 == 0) == slow => RED,
+        14 => [255; 3],
+        15 if (t * 10.) as u64 % 2 == 0 => hue(t * 240. + index as f64 * 360. / count as f64),
         0 if slow => RED,
         _ => OFF,
     };
@@ -557,7 +612,69 @@ pub(crate) fn rev_sweep(settings: &Settings, seconds: f64) -> TelemetryStatus {
 }
 
 /// Button colours to stream, or `None` to show what is stored on the wheel.
+/// The same startup, run across the rim's buttons. `None` once it is over.
+pub fn render_button_startup(
+    settings: &Settings,
+    count: usize,
+    seconds: f64,
+) -> Option<Vec<Pixel>> {
+    (count > 0 && seconds < startup_duration(settings)).then(|| boot(settings, seconds, count))
+}
+
+/// What the buttons can show in a game, in place of their idle animation.
+pub const BUTTONS_DRIVING: [&str; 3] = ["Two colours", "Wheel colours", "Animation"];
+
+/// Whether telemetry mode has taken the buttons over from their idle animation.
+pub fn buttons_driving(settings: &Settings, telemetry: Option<&TelemetryStatus>) -> bool {
+    settings.button_truck_power
+        && settings.telemetry
+        && telemetry.is_some_and(|sample| sample.connected)
+        && settings.button_driving != BUTTONS_DRIVING[2]
+        && settings.button_effect != "RPM fill"
+}
+
+/// How bright the truck lets the buttons be: off with the ignition, dimmed until
+/// the engine runs. `None` leaves them alone.
+pub fn truck_power(settings: &Settings, telemetry: Option<&TelemetryStatus>) -> Option<f64> {
+    let sample = telemetry
+        .filter(|sample| settings.button_truck_power && settings.telemetry && sample.connected)?;
+    let on = |name: &str| sample.extra.get(name).map(|&value| value > 0.);
+    match (on("Ignition on")?, on("Engine running")?) {
+        (_, true) => None,
+        (true, false) => Some(f64::from(settings.button_engine_off) / 100.),
+        (false, false) => Some(0.),
+    }
+}
+
 pub fn render_buttons(
+    settings: &Settings,
+    stored: &[Pixel],
+    elapsed: f64,
+    telemetry: Option<&TelemetryStatus>,
+) -> Option<Vec<Pixel>> {
+    let animated = animate_buttons(settings, stored, elapsed, telemetry);
+    // A headlight effect on the buttons has its own say about dimming, and
+    // parking lights work with the ignition off.
+    let own_dimming = telemetry
+        .filter(|sample| settings.telemetry && sample.connected)
+        .and_then(|sample| alerts::winner(settings.rules_for(sample), sample, true))
+        .is_some_and(alerts::Rule::is_headlight);
+    if own_dimming {
+        return animated;
+    }
+    match truck_power(settings, telemetry) {
+        Some(level) if !stored.is_empty() => Some(
+            animated
+                .unwrap_or_else(|| stored.to_vec())
+                .into_iter()
+                .map(|pixel| scale(pixel, level))
+                .collect(),
+        ),
+        _ => animated,
+    }
+}
+
+fn animate_buttons(
     settings: &Settings,
     stored: &[Pixel],
     elapsed: f64,
@@ -569,8 +686,11 @@ pub fn render_buttons(
     }
     let live = telemetry.filter(|sample| settings.telemetry && sample.connected);
     if let Some(sample) = live {
-        if let Some(rule) = alerts::winner(&settings.telemetry_effects, sample, true, false) {
-            return Some(vec![alerts::flat(rule, elapsed, 1.); count]);
+        if let Some(rule) = alerts::winner(settings.rules_for(sample), sample, true) {
+            return Some(vec![
+                alerts::flat(rule, elapsed, rule.engine_dim(sample));
+                count
+            ]);
         }
         if settings.button_redline
             && sample
@@ -584,8 +704,31 @@ pub fn render_buttons(
             );
         }
     }
+    // Buttons that follow the truck's lights are dark while those are off.
+    if live.is_some_and(|sample| alerts::button_lamps_off(settings.rules_for(sample), sample)) {
+        return Some(vec![OFF; count]);
+    }
+    // In telemetry mode the idle animation stops, as it does on the LED bar.
+    if buttons_driving(settings, telemetry) {
+        if settings.button_driving == BUTTONS_DRIVING[1] {
+            return Some(stored.to_vec());
+        }
+        let two = [
+            colour(&settings.button_primary),
+            colour(&settings.button_secondary),
+        ];
+        return Some((0..count).map(|i| two[i % 2]).collect());
+    }
     let t = elapsed * settings.button_speed;
-    let tint = (settings.button_random
+    // The two chosen colours take over from the stored ones, and from random colours.
+    let pair = settings.button_two_colours.then(|| {
+        [
+            colour(&settings.button_primary),
+            colour(&settings.button_secondary),
+        ]
+    });
+    let tint = (pair.is_none()
+        && settings.button_random
         && RANDOM_BUTTONS.contains(&settings.button_effect.as_str()))
     .then(|| cycle_colour(cycle(&settings.button_effect, true, t, count)));
     let pattern = |f: &dyn Fn(usize, Pixel) -> Pixel| {
@@ -600,12 +743,14 @@ pub fn render_buttons(
                     } else {
                         i
                     };
-                    f(at, tint.unwrap_or(pixel))
+                    // Neighbouring buttons take turns between the two colours.
+                    f(at, pair.map_or(tint.unwrap_or(pixel), |two| two[i % 2]))
                 })
                 .collect(),
         )
     };
     match settings.button_effect.as_str() {
+        "Steady" => pattern(&|_, p| p),
         "Breathing" => pattern(&|_, p| scale(p, 0.08 + 0.92 * (1. + (t * PI).sin()) / 2.)),
         "Pulse" => pattern(&|_, p| scale(p, ((1. + (t * TAU).sin()) / 2.).powi(4))),
         "Colour Wave" => pattern(&|i, p| {
@@ -657,6 +802,23 @@ pub fn render_buttons(
                 scale(p, 0.08)
             }
         }),
+        "Alternating fade" => {
+            // 0 to 1 and back, so the odd and even buttons trade places smoothly.
+            let swap = (1. - (t * PI).cos()) / 2.;
+            match pair {
+                Some([a, b]) => pattern(&|i, _| {
+                    if i % 2 == 0 {
+                        mix(a, b, swap)
+                    } else {
+                        mix(b, a, swap)
+                    }
+                }),
+                None => pattern(&|i, p| {
+                    let level = if i % 2 == 0 { 1. - swap } else { swap };
+                    scale(p, 0.08 + 0.92 * level)
+                }),
+            }
+        }
         "Theatre Chase" => pattern(&|i, p| {
             if (i + (t * 6.) as usize) % 3 == 0 {
                 p
@@ -673,16 +835,15 @@ pub fn render_buttons(
         }),
         "Fire" => pattern(&|i, _| {
             let tick = (t * 14.) as u32;
-            scale(
-                mix([255, 0, 0], [255, 160, 0], noise(i, tick)),
-                0.3 + 0.7 * noise(i + 10, tick),
-            )
+            let [a, b] = pair.unwrap_or([[255, 0, 0], [255, 160, 0]]);
+            scale(mix(a, b, noise(i, tick)), 0.3 + 0.7 * noise(i + 10, tick))
         }),
         "Police Lights" => pattern(&|i, _| {
+            let [a, b] = pair.unwrap_or([[255, 0, 0], [0, 0, 255]]);
             if (i < count / 2) == ((t * 5.) as u64 % 2 == 0) {
-                [255, 0, 0]
+                a
             } else {
-                [0, 0, 255]
+                b
             }
         }),
         "Rainbow Wave" => pattern(&|i, _| hue(i as f64 * 360. / count as f64 - t * 90.)),
@@ -824,15 +985,18 @@ fn render_channel(
         return frame;
     }
 
-    if let Some(rule) = alerts::winner(&settings.telemetry_effects, sample, false, limiting) {
-        frame = alerts::bar(
-            rule,
+    if let Some(rule) = alerts::winner(settings.rules_for(sample), sample, false) {
+        frame = alerts::bar(rule, sample, elapsed, brightness, count);
+    }
+
+    // The redline flash has the whole bar to itself.
+    if !limiting {
+        alerts::overlay(
+            settings.rules_for(sample),
             sample,
-            settings.idle_rpm,
-            settings.max_rpm,
             elapsed,
             brightness,
-            count,
+            &mut frame,
         );
     }
 
@@ -874,12 +1038,67 @@ fn render_channel(
 mod tests {
     use super::*;
     #[test]
+    fn every_redline_flash_lights_up_and_moves() {
+        let mut settings = Settings::default();
+        for (style, name) in LIMITER_STYLES.iter().enumerate() {
+            settings.redline_style = style as u8;
+            let frames: Vec<Vec<Pixel>> = (0..120)
+                .map(|step| {
+                    (0..10)
+                        .map(|i| limiter_pixel(&settings, i, 10, f64::from(step) / 60.))
+                        .collect()
+                })
+                .collect();
+            assert!(frames.iter().flatten().any(|&pixel| pixel != OFF), "{name}");
+            let moves = frames.windows(2).any(|pair| pair[0] != pair[1]);
+            assert_eq!(moves, *name != "Solid red", "{name}");
+        }
+    }
+
+    #[test]
+    fn startup_ends_with_one_light_showing_the_status() {
+        let mut settings = Settings {
+            startup_brightness: 100,
+            ..Settings::default()
+        };
+        for &startup in crate::rgb::STARTUP {
+            settings.startup = startup.into();
+            if startup == "No Animation" {
+                assert_eq!(startup_duration(&settings), 0.);
+                assert!(render_button_startup(&settings, 14, 0.).is_none());
+                continue;
+            }
+            let ready = startup_duration(&settings) - READY_SECONDS + 0.01;
+            assert_eq!(
+                boot(&settings, ready, 10),
+                vec![[0, 255, 0]; 10],
+                "{startup}"
+            );
+            assert_eq!(
+                render_button_startup(&settings, 14, ready),
+                Some(vec![[0, 255, 0]; 14]),
+                "{startup}"
+            );
+            assert!(render_button_startup(&settings, 14, 600.).is_none());
+            // Steady for the whole half second, in the colour of the rig's state.
+            settings.ready_colour = Some(READY_ATTENTION);
+            for later in [0.0, 0.2, 0.45] {
+                assert_eq!(
+                    boot(&settings, ready + later, 10),
+                    vec![READY_ATTENTION; 10]
+                );
+            }
+            settings.ready_colour = None;
+        }
+    }
+
+    #[test]
     fn startup_and_standby_share_a_renderer_across_output_sizes() {
         let settings = Settings::default();
         assert_eq!(render(&settings, 0., Some(0.), None, 10)[9], [153, 0, 153]);
         assert_eq!(
             render(&settings, 0., Some(2.2), None, 2),
-            vec![[0, 142, 0]; 2]
+            vec![[0, 191, 0]; 2]
         );
         assert_eq!(
             render(&settings, 10., None, None, 2),
@@ -1055,10 +1274,71 @@ mod catalogue_tests {
 
         settings.button_effect = "Fill sweep".into();
         settings.button_random = true;
+        settings.button_two_colours = false;
         let stored = [[10, 10, 10]; 14];
         let lit = |t| render_buttons(&settings, &stored, t, None).unwrap();
         assert_ne!(lit(2.4)[0], stored[0]);
         assert_ne!(lit(2.4)[0], lit(7.2)[0]);
+    }
+
+    #[test]
+    fn two_colour_buttons_take_turns_and_trade_places() {
+        let settings = Settings {
+            button_effect: "Alternating fade".into(),
+            button_random: true,
+            ..Settings::default()
+        };
+        let stored = [[10, 10, 10]; 14];
+        let (blue, pink) = ([0, 221, 255], [255, 47, 176]);
+        let at = |t| render_buttons(&settings, &stored, t, None).unwrap();
+        assert_eq!((at(0.)[0], at(0.)[1]), (blue, pink));
+        assert_eq!((at(1.)[0], at(1.)[1]), (pink, blue));
+    }
+
+    #[test]
+    fn truck_buttons_follow_the_ignition() {
+        let settings = Settings {
+            telemetry: true,
+            ..Settings::default()
+        };
+        let stored = [[200, 100, 0]; 4];
+        let buttons = |ignition: f32, engine: f32| {
+            let mut sample = TelemetryStatus::default_status();
+            sample.connected = true;
+            sample.extra.insert("Ignition on".into(), ignition);
+            sample.extra.insert("Engine running".into(), engine);
+            render_buttons(&settings, &stored, 0., Some(&sample))
+        };
+        assert_eq!(buttons(0., 0.), Some(vec![OFF; 4]));
+        let dimmed = buttons(1., 0.).unwrap();
+        assert_eq!(dimmed[0], scale([0, 221, 255], 0.4));
+        // Running: the driving colours, not the idle animation.
+        assert_eq!(
+            buttons(1., 1.).unwrap()[..2],
+            [[0, 221, 255], [255, 47, 176]]
+        );
+    }
+
+    #[test]
+    fn buttons_given_the_parking_lights_go_dark_without_them() {
+        let mut rule = alerts::Rule::named("Parking Lights");
+        rule.enabled = true;
+        rule.target = "Buttons".into();
+        let settings = Settings {
+            telemetry: true,
+            telemetry_effects: vec![rule],
+            ..Settings::default()
+        };
+        let stored = [[200, 100, 0]; 4];
+        let mut sample = TelemetryStatus::default_status();
+        sample.connected = true;
+        sample.extra.insert("Parking lights".into(), 0.);
+        let buttons = |sample: &TelemetryStatus| {
+            render_buttons(&settings, &stored, 0., Some(sample)).unwrap()
+        };
+        assert_eq!(buttons(&sample), vec![OFF; 4]);
+        sample.extra.insert("Parking lights".into(), 1.);
+        assert_eq!(buttons(&sample), vec![[255, 170, 0]; 4]);
     }
 
     #[test]

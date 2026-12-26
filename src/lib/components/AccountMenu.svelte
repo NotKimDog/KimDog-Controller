@@ -1,16 +1,17 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
 
-  type Profile = { name: string; picture: string | null };
+  type Profile = { name: string; picture: string | null; email?: string };
   type Challenge = { userCode: string; verificationUrl: string; interval: number; expiresIn: number };
   type Poll = { status: "pending" | "denied" | "expired" }
     | { status: "slow_down"; interval: number }
     | { status: "approved"; profile: Profile };
 
-  let { onSettings }: { onSettings?: () => void } = $props();
+  let { onSettings, wide = false }: { onSettings?: () => void; wide?: boolean } = $props();
   let expanded = $state(false);
   let dropdown: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -24,6 +25,15 @@
       expanded = false;
       trigger.focus();
     }
+  }
+
+  // Enough to tell accounts apart without showing the address on screen.
+  const masked = (email: string) => email.replace(/^(.)[^@]*(?=@)/, "$1***");
+
+  const SITE = "https://kimdog-logistics.com";
+  async function visit(path: string) {
+    expanded = false;
+    try { await open(SITE + path); } catch { /* The browser could not be opened. */ }
   }
 
   function openAccountDialog() {
@@ -135,26 +145,47 @@
   onfocus={retryIfUnchecked} ononline={retryIfUnchecked} />
 
 <div class="account-menu" bind:this={dropdown}>
-  <button class="account" bind:this={trigger} onclick={() => { expanded = !expanded; retryIfUnchecked(); }}
+  <button class="account" class:wide-row={wide} class:open={expanded} bind:this={trigger}
+    onclick={() => { expanded = !expanded; retryIfUnchecked(); }}
+    title={profile ? "Your KimDog account" : "Sign in to KimDog"}
     aria-label={profile ? "KimDog account menu" : "KimDog account menu, signed out"}
-    aria-controls="title-account-actions" aria-expanded={expanded}>
-    {#if profile?.picture}
-      <img src={profile.picture} alt="" />
-    {:else if profile}
-      <span class="avatar-fallback" aria-hidden="true">●</span>
+    aria-controls="account-actions" aria-expanded={expanded}>
+    <span class="face">{#if profile?.picture}<img src={profile.picture} alt="" />{:else}<Icon name="user" size={22} />{/if}</span>
+    {#if wide}
+      <span class="named">
+        <strong>{profile ? privacy.text(profile.name) : "Sign in"}</strong>
+        <small>{profile ? "KimDog account" : "Save your setups"}</small>
+      </span>
     {/if}
-    <span class="account-name">{privacy.text(profile?.name) || "Sign in"}</span>
-    <span class="chevron" aria-hidden="true"></span>
   </button>
-  <div class="account-actions" id="title-account-actions" hidden={!expanded}>
-    {#if onSettings}
-      <button onclick={() => { expanded = false; onSettings?.(); }}>Settings</button>
-    {/if}
+  <div class="card" id="account-actions" hidden={!expanded}>
+    <div class="who">
+      <span class="large">
+        {#if profile?.picture}<img src={profile.picture} alt="" />{:else}<Icon name="user" size={30} />{/if}
+      </span>
+      <div>
+        <strong>{profile ? privacy.text(profile.name) : "Not signed in"}</strong>
+        {#if profile?.email && !privacy.enabled}<small>{masked(profile.email)}</small>{/if}
+        {#if profile}
+          <button class="link" onclick={() => visit("/account")}>Account Center <Icon name="external" size={13} /></button>
+        {:else}
+          <small>Sign in to save setups and settings.</small>
+        {/if}
+      </div>
+    </div>
+    <div class="rows">
+      {#if profile}
+        <button onclick={() => visit("/controller/setups")}><Icon name="cloud" size={16} />My setups</button>
+      {/if}
+      {#if onSettings}
+        <button onclick={() => { expanded = false; onSettings?.(); }}><Icon name="settings" size={16} />Settings</button>
+      {/if}
+    </div>
+    {#if message && !challenge}<p role="status">{message}</p>{/if}
     {#if profile}
-      <button disabled={busy} onclick={() => { expanded = false; void clear(); }}>Sign out</button>
-      {#if message}<p role="status">{message}</p>{/if}
+      <button class="wide" disabled={busy} onclick={() => { expanded = false; void clear(); }}><Icon name="sign-out" size={16} />Sign out</button>
     {:else}
-      <button onclick={openAccountDialog}>{challenge ? "Continue sign-in" : "Sign in"}</button>
+      <button class="wide primary" onclick={openAccountDialog}>{challenge ? "Continue sign-in" : "Sign in"}</button>
     {/if}
   </div>
 </div>
@@ -179,15 +210,32 @@
 </dialog>
 
 <style>
-  .account { display: flex; gap: .4rem; align-items: center; max-width: 10rem; padding-block: 4px; }
-  .account-menu { position: relative; min-width: 0; }
-  .account-actions:not([hidden]) { position: absolute; inset-inline-end: 0; top: calc(100% + .35rem); z-index: 20; display: grid; min-width: 11rem; padding: .35rem; gap: .25rem; border: 1px solid var(--kmd-stroke); border-radius: var(--radius-sm); background: var(--kmd-surface); box-shadow: 0 .35rem 1rem #0006; }
-  .account-actions button { text-align: start; white-space: nowrap; }
-  .account-actions p { font-size: .75rem; max-width: 18rem; }
-  .chevron { border: solid currentColor; border-width: 0 1px 1px 0; width: .4rem; height: .4rem; transform: translateY(-.12rem) rotate(45deg); flex-shrink: 0; }
-  .account-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .avatar-fallback { display: grid; place-items: center; flex: 0 0 1.4rem; height: 1.4rem; border-radius: 50%; color: var(--kmd-muted); background: var(--kmd-navigation); }
-  img { border-radius: 50%; width: 1.4rem; height: 1.4rem; }
+  .account-menu { position: relative; }
+  .account { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 14px; background: transparent; box-shadow: none; color: var(--kmd-muted); text-align: start; }
+  .face { display: grid; place-items: center; flex: none; width: 46px; height: 46px; overflow: hidden; border: 2px solid var(--kmd-stroke-hover); border-radius: 50%; background: var(--kmd-raised); }
+  .account:hover:not(:disabled) .face, .account.open .face { border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25); }
+  .account.wide-row { justify-content: flex-start; padding: 5px; border-color: var(--kmd-stroke); background: rgba(255, 255, 255, 0.03); }
+  .wide-row .face { width: 40px; height: 40px; }
+  .wide-row:hover:not(:disabled), .wide-row.open { border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.1); }
+  .named { display: grid; min-width: 0; line-height: 1.35; }
+  .named strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--kmd-text); }
+  .named small { font-size: 10.5px; white-space: nowrap; }
+  img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, rgba(147, 51, 234, 0.28), transparent 42%), var(--kmd-surface); box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65); text-align: start; animation: unfold 0.18s ease-out; }
+  .who { display: flex; align-items: center; gap: 14px; }
+  .who > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+  .who strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+  .who small { color: var(--kmd-muted); font-size: 12px; }
+  .large { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border: 2px solid #a855f7; border-radius: 50%; color: var(--kmd-muted); background: var(--kmd-raised); }
+  .link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--kmd-accent); font-size: 12.5px; }
+  .rows { display: grid; gap: 2px; }
+  .rows:empty { display: none; }
+  .rows button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; text-align: start; }
+  .rows button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+  .wide { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .card p { margin: 0; font-size: 12px; color: var(--kmd-muted); }
+  @keyframes unfold { from { opacity: 0; transform: translateX(-8px); } }
+  @media (prefers-reduced-motion: reduce) { .card:not([hidden]) { animation: none; } }
   dialog { color: var(--kmd-text); background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); border-radius: var(--radius); max-width: 25rem; padding: 1.2rem; margin: auto; }
   dialog::backdrop { background: #0008; }
   p { margin: .6rem 0; }

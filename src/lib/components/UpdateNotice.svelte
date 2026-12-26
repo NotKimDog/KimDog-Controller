@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { findUpdate } from "../updates";
+  import { notify } from "../notifications.svelte";
 
   let { onDetails }: { onDetails: () => void } = $props();
 
@@ -32,6 +33,7 @@
       }
       notes = newer.body ?? "";
       tag = newer.tag_name;
+      notify({ id: `update:${tag}`, icon: "refresh", title: `KimDog Controller ${tag}`, text: ready ? "Downloaded and ready to install" : "A new version is available", page: "settings" });
     } catch {
       // Offline, or the update server is unreachable: try again next time.
     } finally {

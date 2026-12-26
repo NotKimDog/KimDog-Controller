@@ -4,7 +4,6 @@
   import { invoke } from "@tauri-apps/api/core";
   import DeviceArt from "./DeviceArt.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
-  import Vibration from "./Vibration.svelte";
   import WheelControls from "./WheelControls.svelte";
   import { baseTemperatures, type BaseHealth } from "../temperatures";
   import Temperatures from "./Temperatures.svelte";
@@ -116,7 +115,7 @@
   <div class="art"><DeviceArt kind={device.kind} name={device.name} /></div>
   <div>
     <h1>{device.name}</h1>
-    <p class="status"><i></i>Connected</p>
+    <p class="status"><i class="state-dot connected"></i>Connected</p>
     <p>{type[0]} · {maker}</p>
     {#if !oemPicture(device.name)}
       <div class="actions">
@@ -142,8 +141,6 @@
   {/each}
   {#if temperatures.length}<Temperatures readings={temperatures} status={fault} />{/if}
 </div>
-
-{#if adjustable && device.kind === "wheelbase"}<Vibration />{/if}
 
 {#if adjustable}<DeviceSettings id={device.id} />{/if}
 
@@ -192,7 +189,6 @@
   .art { width: 320px; aspect-ratio: 4 / 3; min-height: 0; flex-shrink: 0; }
   h1 { margin-bottom: 8px; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--kmd-live); margin-bottom: 6px; }
-  .status i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
   .hero .actions { margin-top: 14px; }
   .pick { cursor: pointer; padding: 8px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; font-size: 13px; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }

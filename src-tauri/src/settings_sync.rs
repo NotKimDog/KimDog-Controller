@@ -10,6 +10,9 @@ const ROOT_FILES: &[&str] = &[
     "indicator-stalks.ini",
     "app-preferences.ini",
     "GameConfigInfo.xml",
+    "haptics.json",
+    "wheel-lighting.json",
+    "telemetry-forward.json",
 ];
 const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 
@@ -212,6 +215,12 @@ fn add(root: &Path, name: &str, files: &mut BTreeMap<String, String>) -> Result<
 }
 
 pub fn export(root: &Path) -> Result<String, String> {
+    let files = collect(root)?;
+    save_bundle(root, &Bundle { version: 1, files })
+}
+
+/// Every settings file on this PC, by its path under the KimDog folder.
+pub fn collect(root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut files = BTreeMap::new();
     for name in ROOT_FILES {
         add(root, name, &mut files)?;
@@ -231,7 +240,18 @@ pub fn export(root: &Path) -> Result<String, String> {
             }
         }
     }
-    save_bundle(root, &Bundle { version: 1, files })
+    Ok(files)
+}
+
+/// Queues these files to replace this PC's at the next start.
+pub fn stage(root: &Path, files: BTreeMap<String, String>) -> Result<(), String> {
+    let name = save_bundle(root, &Bundle { version: 1, files })?;
+    // Queuing reads it back, which checks every path and file first.
+    queue_restore(root, &name)
+}
+
+pub fn restore_pending(root: &Path) -> bool {
+    staged_file(root).is_file()
 }
 
 const ZIP_ENTRY: &str = "settings.json";
@@ -315,6 +335,9 @@ fn read_bundle(path: &Path) -> Result<Bundle, String> {
                 },
             )
             .map_err(|error| format!("{name}: {error}"))?;
+        } else if name.ends_with(".json") {
+            serde_json::from_str::<serde_json::Value>(contents)
+                .map_err(|error| format!("{name}: {error}"))?;
         } else if !contents.contains("<Game_Config>") {
             return Err("The bundle contains an invalid game configuration.".into());
         }
