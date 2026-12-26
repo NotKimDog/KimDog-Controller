@@ -134,7 +134,7 @@ Button mapping, shifter, pedals and handbrake feed a virtual device called **Kim
 
 <div align="center">
 
-Made by [NotKimDog](https://github.com/NotKimDog) · [KimDog Studios](https://kimdog-logistics.com)
+Made by [NotKimDog](https://github.com/NotKimDog) · [KimDog Studios](https://kimdog-logistics.com) · built with help from [Claude](https://claude.com/claude-code)
 
 <sub>MOZA, Thrustmaster, Logitech and all game names belong to their owners, as do the device pictures and cover art. KimDog Controller is not affiliated with or endorsed by any of them.</sub>
 
