@@ -13,6 +13,7 @@ const ROOT_FILES: &[&str] = &[
     "haptics.json",
     "wheel-lighting.json",
     "telemetry-forward.json",
+    "themes.json",
 ];
 const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 
@@ -29,6 +30,12 @@ pub struct Preferences {
     pub close_to_tray: bool,
     pub minimize_to_tray: bool,
     pub performance_mode: bool,
+    /// "dark", "light", "oled" or "system".
+    pub theme: String,
+    /// The accent colour, as #rrggbb.
+    pub accent: String,
+    /// "normal", "bold" or "black".
+    pub text_weight: String,
 }
 
 impl Default for Preferences {
@@ -44,6 +51,9 @@ impl Default for Preferences {
             close_to_tray: false,
             minimize_to_tray: true,
             performance_mode: false,
+            theme: "dark".into(),
+            accent: "#9d6bff".into(),
+            text_weight: "normal".into(),
         }
     }
 }
@@ -457,5 +467,29 @@ mod tests {
         assert!(preferences(&root).discord_rich_presence);
         assert_eq!(inventory(&root).snapshots.len(), 2);
         fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod appearance_tests {
+    use super::*;
+
+    #[test]
+    fn the_chosen_look_survives_a_save() {
+        let root = std::env::temp_dir().join(format!("kimdog-look-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let chosen = Preferences {
+            theme: "oled".into(),
+            accent: "#22c55e".into(),
+            ..Default::default()
+        };
+        save_preferences(&root, chosen.clone()).unwrap();
+        save_preferences(&root, chosen).unwrap();
+        let read = preferences(&root);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            (read.theme.as_str(), read.accent.as_str()),
+            ("oled", "#22c55e")
+        );
     }
 }

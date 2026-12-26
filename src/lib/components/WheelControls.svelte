@@ -79,7 +79,7 @@
 {/if}
 
 <style>
-  .panel { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); margin-bottom: 14px; }
+  .panel { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); margin-bottom: 14px; }
   .head, .lights { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .head span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kmd-warning); }
   h2 { font-size: 15px; }

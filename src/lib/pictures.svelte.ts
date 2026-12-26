@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 const KEY = "devicePictures";
 const ARTWORK = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/";
 
-export const CREDIT = "Device pictures are the property of their makers (Moza Racing, Logitech, Thrustmaster), who hold the copyright. " +
+export const CREDIT = "Device pictures are the property of their makers (Moza Racing, Logitech, Thrustmaster, Cammus, Fanatec, Heusinkveld, Simagic, Simsonn, VRS), who hold the copyright. " +
   "KimDog Controller is not affiliated with or endorsed by any of them.";
 
 /** Logitech's names for the pictures G HUB ships, matched against what Windows calls a device. */
@@ -46,6 +46,16 @@ const THRUSTMASTER: [RegExp, string][] = [
   [/\btx\b/i, "tx"],
 ];
 
+/** Makers whose gear is recognised only. A picture is used if the CDN has one. */
+const OTHER_MAKERS = ["Ascher", "Asetek", "Cammus", "Conspit", "Cube Controls", "Gomez", "Hori", "VNM", "Fanatec", "FFBeast", "Heusinkveld", "Leo Bodnar", "Lite Star", "MMOS", "Oddor",
+  "OpenFFBoard", "PXN", "SHH", "Simagic", "Simgrade", "SimJack", "Sim-Lab", "Simnet", "SimRuito", "Simsonn", "Simtrecs",
+  "Simucube", "SimXperience", "Turtle Beach", "VRS"];
+
+/** The maker to letter on the drawing when there is no picture. */
+export function makerMark(name: string): string | undefined {
+  return OTHER_MAKERS.find((maker) => name.startsWith(`${maker} `));
+}
+
 /** Where the CDN keeps a picture of a MOZA device, for PCs without Pit House. */
 export function cdnPicture(name: string) {
   if (name.startsWith("Logitech ")) {
@@ -55,6 +65,11 @@ export function cdnPicture(name: string) {
   if (name.startsWith("Thrustmaster ")) {
     const file = THRUSTMASTER.find(([pattern]) => pattern.test(name))?.[1];
     return file ? `${ARTWORK}Thrustmaster/${file}.png` : "";
+  }
+  const other = makerMark(name);
+  if (other) {
+    const file = name.slice(other.length + 1).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return `${ARTWORK}${other.replace(/ /g, "-")}/${file}.png`;
   }
   if (!name.startsWith("MOZA ")) return "";
   const slug = name.slice(5).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").replace(/s$/, "");
@@ -97,28 +112,94 @@ export function oemPicture(name: string): string | undefined {
   return official[name] ?? (unavailable[name] ? undefined : cdnPicture(name) || undefined);
 }
 
+/** Whether there is a photo to show, the maker's or the user's own. */
+export function hasPicture(name: string) {
+  return !!(oemPicture(name) ?? pictures[name]);
+}
+
 const asked = new Set<string>();
 let waiting: string[] = [];
 
 /** Asks Pit House once per device name, gathering the names of one render. */
 export function findPicture(name: string) {
-  if (!name || asked.has(name) || /^(Logitech|Thrustmaster) /.test(name)) return;
+  if (!name || asked.has(name) || /^(Logitech|Thrustmaster) /.test(name) || makerMark(name)) return;
   asked.add(name);
   if (!waiting.length) {
     queueMicrotask(async () => {
       const names = waiting;
       waiting = [];
-      try { Object.assign(official, await invoke<Record<string, string>>("get_device_pictures", { names })); }
+      try {
+        const found = await invoke<Record<string, { picture: string; sharp: string | null }>>("get_device_pictures", { names });
+        for (const [device, { picture, sharp }] of Object.entries(found)) {
+          official[device] = picture;
+          void (sharp ? sharpen(picture, sharp) : larger(picture, cdnPicture(device)))
+            .then((better) => (official[device] = better)).catch(() => {});
+        }
+      }
       catch { /* The drawing stays. */ }
     });
   }
   waiting.push(name);
 }
 
-/** Shrinks the photo to card size before keeping it. */
+async function load(source: string) {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  return image;
+}
+
+/** The CDN's enlarged copy of the same picture, where Pit House only has a small one. */
+async function larger(picture: string, url: string) {
+  const [small, copy] = await Promise.all([load(picture), load(url)]);
+  const sameShape = Math.abs(copy.naturalWidth / copy.naturalHeight - small.naturalWidth / small.naturalHeight) < 0.01;
+  return sameShape && copy.naturalWidth > small.naturalWidth ? url : picture;
+}
+
+/** The part of a picture that is not empty border. */
+function drawn(image: HTMLImageElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  let left = canvas.width, top = canvas.height, right = 0, bottom = 0;
+  for (let at = 3, pixel = 0; at < data.length; at += 4, pixel++) {
+    if (data[at] <= 12) continue;
+    const x = pixel % canvas.width, y = (pixel / canvas.width) | 0;
+    left = Math.min(left, x); right = Math.max(right, x + 1);
+    top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
+  }
+  if (right <= left) throw new Error("empty picture");
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/**
+ * Redraws a card picture from a larger one of the same shot. The border and the
+ * size of the device within it stay as they were, so nothing moves on screen.
+ */
+async function sharpen(picture: string, sharp: string) {
+  const [small, large] = await Promise.all([load(picture), load(sharp)]);
+  const into = drawn(small), from = drawn(large);
+  // Never enlarged past what the large picture really holds.
+  const scale = Math.min(3, Math.max(1, from.width / into.width, from.height / into.height));
+  const fit = Math.min((into.width * scale) / from.width, (into.height * scale) / from.height);
+  const width = from.width * fit, height = from.height * fit;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(small.naturalWidth * scale);
+  canvas.height = Math.round(small.naturalHeight * scale);
+  const context = canvas.getContext("2d")!;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(large, from.x, from.y, from.width, from.height,
+    (into.x + into.width / 2) * scale - width / 2, (into.y + into.height / 2) * scale - height / 2, width, height);
+  return canvas.toDataURL("image/webp", 0.95);
+}
+
+/** Shrinks the photo to a sharp card size before keeping it. */
 export async function setPicture(name: string, file: File) {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, 400 / image.width, 280 / image.height);
+  const scale = Math.min(1, 1000 / image.width, 700 / image.height);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));

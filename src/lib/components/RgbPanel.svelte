@@ -504,16 +504,16 @@
 <style>
   .sides { display: flex; align-items: center; gap: 8px; }
   .sides span { margin-inline-end: auto; font-size: 13.5px; }
-  .sides button.chosen { border-color: transparent; background: linear-gradient(135deg, #a855f7, #6d28d9); color: #fff; }
+  .sides button.chosen { border-color: transparent; background: linear-gradient(135deg, var(--kmd-accent-1), var(--kmd-accent-3)); color: #fff; }
   .studio { display: grid; gap: 16px; }
-  .stage { padding: 16px 20px 26px; border-radius: var(--radius-lg); border: 1px solid var(--kmd-stroke); background: radial-gradient(70% 120% at 50% 110%, rgba(139, 92, 246, 0.12), transparent 70%), var(--panel); box-shadow: var(--shadow); display: grid; gap: 22px; }
+  .stage { padding: 16px 20px 26px; border-radius: var(--radius-lg); border: 1px solid var(--kmd-stroke); background: radial-gradient(70% 120% at 50% 110%, color-mix(in srgb, var(--kmd-glow) 12%, transparent), transparent 70%), var(--panel); box-shadow: var(--shadow); display: grid; gap: 22px; }
   .stage-head, .stage-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
   .stage-head .pill { white-space: normal; }
   .count input { width: 72px; }
   .count, .power { color: var(--kmd-muted); }
   .bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding: 18px 22px; border-radius: 99px; background: #040508; box-shadow: inset 0 0 0 1px var(--kmd-stroke); min-height: 60px; }
   .bar span { justify-self: center; width: 100%; max-width: 44px; height: 24px; border-radius: 8px; background: var(--led); box-shadow: 0 0 20px -2px var(--led); }
-  .segments { justify-self: start; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--kmd-stroke); }
+  .segments { justify-self: start; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); border: 1px solid var(--kmd-stroke); }
   .segments button { background: transparent; border-color: transparent; box-shadow: none; color: var(--kmd-muted); padding: 7px 16px; }
   .segments button.chosen { background: var(--ember); color: var(--kmd-accent-ink); }
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }

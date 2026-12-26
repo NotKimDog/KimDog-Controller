@@ -46,6 +46,7 @@
   const base = $derived(rig.find((device) => device.kind === "wheelbase"));
   const rim = $derived(rig.find((device) => device.kind === "wheel"));
   const pedalDevice = $derived(rig.find((device) => device.kind === "pedals"));
+  const wheelAway = $derived(!base?.connected || (!!rim && !rim.connected));
   const locked = $derived(!base?.connected || !wheelbase?.can_update || saving);
   // The live wheel keeps the last real id while the base is away.
   let baseId = $state("");
@@ -165,13 +166,13 @@
     <div class="cockpit">
       <section class="card wheel">
         <div class="card-head"><h2>{rim?.name ?? "Steering wheel"}{#if rim && !rim.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("steering-wheel")}>More</button></div>
-        <LiveWheel {baseId} rimName={rim?.name} range={wheelbase?.values.maximumSteeringAngle ?? null} />
-        <div class="centre">
-          <button onclick={center} disabled={centring || !base.connected} aria-busy={centring}>Center wheel</button>
+        <LiveWheel {baseId} rimName={rim?.name} range={wheelbase?.values.maximumSteeringAngle ?? null} away={wheelAway} />
+        <div class="centre" class:gone={wheelAway}>
+          <button onclick={center} disabled={centring || wheelAway} aria-busy={centring}>Center wheel</button>
           {#if centred}<span role="status">{centred}</span>{/if}
         </div>
         {#if wheelbase}
-          <div class="range">
+          <div class="range" class:gone={wheelAway} inert={wheelAway}>
             <label class="slider">
               <span>Maximum steering angle<output>{values.maximumSteeringAngle}°</output></span>
               <input type="range" min="90" max="2700" step="10" bind:value={values.maximumSteeringAngle}
@@ -191,8 +192,8 @@
         <section class="card">
           <div class="card-head"><h2>{base.name}{#if !base.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("wheelbase")}>More</button></div>
           <div class="split">
-            <div class="picture"><DeviceArt kind="wheelbase" name={base.name} /></div>
-            <div class="controls">
+            <div class="picture"><DeviceArt kind="wheelbase" name={base.name} away={!base.connected} /></div>
+            <div class="controls" class:gone={!base.connected} inert={!base.connected}>
               {#if wheelbase}
                 <label class="slider">
                   <span>Game force feedback<output>{values.gameForceFeedbackStrength}%</output></span>
@@ -211,9 +212,10 @@
         <section class="card">
           <div class="card-head"><h2>{pedalDevice?.name ?? "Pedals"}{#if pedalDevice && !pedalDevice.connected}<span class="pill off"><i class="state-dot disconnected"></i>Disconnected</span>{/if}</h2><button onclick={() => onNavigate("pedals")}>More</button></div>
           <div class="split">
-            <div class="picture"><DeviceArt kind="pedals" name={pedalDevice?.name ?? ""} /></div>
-            <div class="controls">
-              {#each meters as meter (meter.name)}
+            <div class="picture"><DeviceArt kind="pedals" name={pedalDevice?.name ?? ""} away={!!pedalDevice && !pedalDevice.connected} /></div>
+            <div class="controls" class:gone={!!pedalDevice && !pedalDevice.connected}>
+              <!-- Listed as the pedals sit: clutch on the left, throttle on the right. -->
+              {#each [...meters].reverse() as meter (meter.name)}
                 <div class="pedal">
                   <span>{meter.name}<output>{meter.value === null ? "—" : `${Math.round(meter.value)}%`}</output></span>
                   <div class="bar"><i style:width={`${meter.value ?? 0}%`}></i></div>
@@ -234,7 +236,7 @@
         {@const state = !device.connected ? "disconnected" : why ? "attention" : "connected"}
         <li class:off={!device.connected}>
           <button class="open" aria-label={`Details for ${device.name}`} onclick={() => { if (device.connected) selected.id = device.id; onNavigate("devices"); }}></button>
-          <div class="art"><DeviceArt kind={device.kind} name={device.name} /></div>
+          <div class="art"><DeviceArt kind={device.kind} name={device.name} away={!device.connected} /></div>
           <span class="corner"><Star list="devices" name={device.name} /></span>
           <span class="pill {state}"><i class="state-dot {state}"></i>{why || (device.connected ? "Connected" : "Disconnected")}</span>
           <strong>{device.name}</strong>
@@ -244,7 +246,6 @@
     </ul>
   {:else}
     <div class="card empty">
-      <div class="ghosts"><DeviceArt kind="wheelbase" /><DeviceArt kind="wheel" /><DeviceArt kind="pedals" /></div>
       <h2>{devices === null ? "Looking for your hardware…" : "No devices connected"}</h2>
       <p>Plug in your gear and it appears here.</p>
     </div>
@@ -259,7 +260,7 @@
   .pill.connected { border-color: transparent; background: var(--kmd-live-subtle); color: var(--kmd-live); }
   .pill.attention { border-color: transparent; background: var(--kmd-warning-subtle); color: var(--kmd-warning); }
   .card-head h2 .pill { margin-left: 10px; vertical-align: middle; }
-  .rig li.off .art { opacity: 0.4; filter: grayscale(1); }
+  .rig li.off strong, .rig li.off small, .gone { opacity: 0.35; filter: grayscale(1); }
   .heading, .tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .tools button { display: inline-flex; align-items: center; gap: 9px; }
   p, small { color: var(--kmd-muted); }
@@ -279,13 +280,11 @@
   .open:active:not(:disabled) { transform: none; filter: none; }
   .rig li { position: relative; cursor: pointer; display: grid; justify-items: start; gap: 6px; padding: 16px 18px 18px; border-radius: var(--radius); border: 1px solid var(--kmd-stroke); background: var(--panel); box-shadow: var(--shadow); transition: transform 0.18s ease, border-color 0.18s ease; }
   .rig li:hover { transform: translateY(-3px); border-color: var(--kmd-stroke-hover); }
-  .corner { position: absolute; z-index: 2; top: 8px; right: 8px; border-radius: 99px; background: rgba(5, 6, 10, 0.75); }
+  .corner { position: absolute; z-index: 2; top: 8px; right: 8px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); }
   .art { width: 100%; aspect-ratio: 4 / 3; min-height: 0; margin-bottom: 6px; }
   .rig strong { font-size: 15px; }
   .rig small { text-transform: capitalize; font-size: 12px; }
   .empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding-block: 30px; }
-  .ghosts { display: flex; gap: 20px; height: 90px; opacity: 0.45; filter: grayscale(1); margin-bottom: 8px; }
-  .ghosts :global(svg) { width: 130px; }
 
   .cockpit { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
   @media (max-width: 1100px) { .cockpit { grid-template-columns: minmax(0, 1fr); } }
@@ -309,6 +308,6 @@
   .chips button { min-width: 54px; padding: 4px 0; font-size: 12.5px; font-family: var(--font-numeric); }
   .chips button.on { border-color: var(--kmd-accent); color: var(--kmd-accent); }
   .pedal { display: grid; gap: 7px; }
-  .bar { height: 8px; border-radius: 99px; overflow: hidden; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px var(--kmd-stroke); }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #6d28d9, #a855f7); }
+  .bar { height: 8px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--kmd-sink) 45%, transparent); box-shadow: inset 0 0 0 1px var(--kmd-stroke); }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--kmd-accent-3), var(--kmd-accent-1)); }
 </style>

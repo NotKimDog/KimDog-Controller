@@ -213,25 +213,25 @@
   .account-menu { position: relative; }
   .account { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 14px; background: transparent; box-shadow: none; color: var(--kmd-muted); text-align: start; }
   .face { display: grid; place-items: center; flex: none; width: 46px; height: 46px; overflow: hidden; border: 2px solid var(--kmd-stroke-hover); border-radius: 50%; background: var(--kmd-raised); }
-  .account:hover:not(:disabled) .face, .account.open .face { border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.25); }
-  .account.wide-row { justify-content: flex-start; padding: 5px; border-color: var(--kmd-stroke); background: rgba(255, 255, 255, 0.03); }
+  .account:hover:not(:disabled) .face, .account.open .face { border-color: var(--kmd-accent-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kmd-glow) 25%, transparent); }
+  .account.wide-row { justify-content: flex-start; padding: 5px; border-color: var(--kmd-stroke); background: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
   .wide-row .face { width: 40px; height: 40px; }
-  .wide-row:hover:not(:disabled), .wide-row.open { border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.1); }
+  .wide-row:hover:not(:disabled), .wide-row.open { border-color: color-mix(in srgb, var(--kmd-glow) 55%, transparent); background: color-mix(in srgb, var(--kmd-glow) 10%, transparent); }
   .named { display: grid; min-width: 0; line-height: 1.35; }
   .named strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--kmd-text); }
   .named small { font-size: 10.5px; white-space: nowrap; }
   img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-  .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, rgba(147, 51, 234, 0.28), transparent 42%), var(--kmd-surface); box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65); text-align: start; animation: unfold 0.18s ease-out; }
+  .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--kmd-glow) 28%, transparent), transparent 42%), var(--kmd-surface); box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65); text-align: start; animation: unfold 0.18s ease-out; }
   .who { display: flex; align-items: center; gap: 14px; }
   .who > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .who strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
   .who small { color: var(--kmd-muted); font-size: 12px; }
-  .large { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border: 2px solid #a855f7; border-radius: 50%; color: var(--kmd-muted); background: var(--kmd-raised); }
+  .large { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border: 2px solid var(--kmd-accent-1); border-radius: 50%; color: var(--kmd-muted); background: var(--kmd-raised); }
   .link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--kmd-accent); font-size: 12.5px; }
   .rows { display: grid; gap: 2px; }
   .rows:empty { display: none; }
   .rows button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; text-align: start; }
-  .rows button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+  .rows button:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-ink) 6%, transparent); }
   .wide { display: flex; align-items: center; justify-content: center; gap: 8px; }
   .card p { margin: 0; font-size: 12px; color: var(--kmd-muted); }
   @keyframes unfold { from { opacity: 0; transform: translateX(-8px); } }

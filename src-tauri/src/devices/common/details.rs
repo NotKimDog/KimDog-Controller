@@ -1,6 +1,6 @@
 //! Everything known about one device, for the Device Manager's details view.
 
-use super::{firmware, DeviceKind, DeviceSummary};
+use crate::devices::{firmware, DeviceKind, DeviceSummary};
 use crate::state::AppState;
 use serde::Serialize;
 

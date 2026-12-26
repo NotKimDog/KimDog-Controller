@@ -7,7 +7,7 @@
   import WheelControls from "./WheelControls.svelte";
   import { baseTemperatures, type BaseHealth } from "../temperatures";
   import Temperatures from "./Temperatures.svelte";
-  import { pictures, oemPicture, setPicture, clearPicture } from "../pictures.svelte";
+  import { pictures, oemPicture, setPicture, clearPicture, makerMark } from "../pictures.svelte";
   import { privacy } from "../privacy.svelte";
   import { every } from "../ui.svelte";
 
@@ -122,7 +122,7 @@
         <label class="pick">Change picture
           <input type="file" accept="image/png,image/jpeg,image/webp" onchange={(event) => choosePicture(event.currentTarget)} />
         </label>
-        {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Use drawing</button>{/if}
+        {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove picture</button>{/if}
       </div>
     {/if}
   </div>
@@ -143,6 +143,13 @@
 </div>
 
 {#if adjustable}<DeviceSettings id={device.id} />{/if}
+
+{#if makerMark(device.name)}
+  <section class="panel">
+    <h2>Recognised</h2>
+    <p>KimDog Controller shows this device and its live inputs. Change its own settings in {maker}'s software.</p>
+  </section>
+{/if}
 
 {#if device.kind === "wheelbase" && (device.manufacturer === "Logitech" || device.manufacturer === "Thrustmaster")}
   <WheelControls id={device.id} maker={device.manufacturer} />
@@ -193,7 +200,7 @@
   .pick { cursor: pointer; padding: 8px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; font-size: 13px; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-bottom: 14px; }
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); }
+  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); }
   h2 { font-size: 15px; margin-bottom: 12px; }
   dl { margin: 0; display: grid; gap: 9px; }
   dl div { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; }
@@ -202,10 +209,10 @@
   .axes { display: grid; gap: 8px; }
   .axes li { display: grid; grid-template-columns: 150px 1fr 46px 60px; align-items: center; gap: 12px; font-size: 13px; }
   .axes output, .axes small { text-align: end; font-variant-numeric: tabular-nums; }
-  .bar { height: 8px; border-radius: 4px; overflow: hidden; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px var(--kmd-stroke); }
+  .bar { height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--kmd-sink) 45%, transparent); box-shadow: inset 0 0 0 1px var(--kmd-stroke); }
   .bar i { display: block; height: 100%; background: var(--ember); }
   .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; }
   .buttons li { display: grid; place-items: center; height: 30px; border-radius: 6px; border: 1px solid var(--kmd-stroke); font-size: 11px; color: var(--kmd-muted); }
-  .buttons li.down { background: var(--ember); color: var(--kmd-accent-ink); border-color: transparent; box-shadow: 0 0 10px rgba(139, 92, 246, 0.8); }
+  .buttons li.down { background: var(--ember); color: var(--kmd-accent-ink); border-color: transparent; box-shadow: 0 0 10px color-mix(in srgb, var(--kmd-glow) 80%, transparent); }
   .error { color: var(--kmd-warning); margin-bottom: 10px; }
 </style>

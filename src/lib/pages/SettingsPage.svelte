@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { applyAppearance } from "../appearance";
+  import ThemeSettings from "../components/ThemeSettings.svelte";
   import ServiceStatus from "../components/ServiceStatus.svelte";
   import Spinner from "../components/Spinner.svelte";
   import Icon from "../components/Icon.svelte";
@@ -9,12 +11,13 @@
   import { invoke } from "@tauri-apps/api/core";
 
   type Info = {name:string;version:string;stage:string;platform:string};
-  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean};
+  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced";
+  type Section = "General" | "Appearance" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced";
   const sections: { id: Section; hint: string; icon: string }[] = [
-    { id: "General", hint: "Startup, tray and appearance", icon: "settings" },
+    { id: "General", hint: "Startup, tray and privacy", icon: "settings" },
+    { id: "Appearance", hint: "Theme, colour and density", icon: "density" },
     { id: "Controller", hint: "Presets and keyboard output", icon: "steering-wheel" },
     { id: "Backups", hint: "Save, move and restore", icon: "backup" },
     { id: "Updates", hint: "Versions and channel", icon: "refresh" },
@@ -99,7 +102,7 @@
   });
 
   // Each switch saves as it is flipped: on this PC first, then to the account.
-  async function set(key: keyof Preferences, value: boolean) {
+  async function set<K extends keyof Preferences>(key: K, value: Preferences[K]) {
     if (!preferences) return;
     preferences[key] = value;
     const settings = $state.snapshot(preferences);
@@ -109,6 +112,7 @@
       await invoke("save_application_settings", { settings });
       privacy.enabled = settings.privacy_mode;
       onPreferences(settings);
+      applyAppearance(settings.theme, settings.accent, settings.text_weight);
       await syncNow();
     } catch (reason) { sync = ""; error = String(reason); }
   }
@@ -131,7 +135,7 @@
   </label>
 {/snippet}
 
-{#snippet pref(key: keyof Preferences, icon: string, title: string, hint: string)}
+{#snippet pref(key: Exclude<keyof Preferences, "theme" | "accent" | "text_weight">, icon: string, title: string, hint: string)}
   {#if preferences}{@render row(icon, title, hint, preferences[key], (value) => void set(key, value))}{/if}
 {/snippet}
 
@@ -169,9 +173,7 @@
         </section>
         <div class="pair">
         <section class="card">
-          {@render heading("density", "Appearance and performance", "How it looks and how hard it works.")}
-          {@render pref("compact_sidebar", "sidebar", "Compact navigation", "Start with the side menu narrowed.")}
-          {@render pref("compact_density", "density", "Compact density", "Fit more on small rig monitors.")}
+          {@render heading("bolt", "Performance", "How hard it works.")}
           {@render pref("performance_mode", "bolt", "Performance Mode", "Refresh readouts twice a second while KimDog is in the background. Game output is unaffected.")}
         </section>
         <section class="card">
@@ -186,6 +188,14 @@
         </section>
         </div>
         <p class="hint">Shortcuts: Ctrl+1 to Ctrl+9 switch pages in sidebar order, Ctrl+, opens Settings.</p>
+      {:else if section === "Appearance" && preferences}
+        <ThemeSettings theme={preferences.theme || "dark"} accent={preferences.accent} weight={preferences.text_weight}
+          onSet={set} />
+        <section class="card">
+          {@render heading("sidebar", "Layout", "How much fits on screen.")}
+          {@render pref("compact_sidebar", "sidebar", "Compact navigation", "Start with the side menu narrowed.")}
+          {@render pref("compact_density", "density", "Compact density", "Fit more on small rig monitors.")}
+        </section>
       {:else if section === "Controller" && info}
         <section class="card">
           {@render heading("steering-wheel", "Controller", "These two stay on this PC.")}
@@ -265,7 +275,7 @@
 </div>
 
 <style>
-  .badge { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--kmd-muted); transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; }
+  .badge { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); color: var(--kmd-muted); transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; }
   .badge.big { width: 44px; height: 44px; border-radius: 13px; }
   .badge.big, .row-setting.on .badge, nav button[aria-current] .badge { background: var(--kmd-accent-subtle); color: var(--kmd-accent); box-shadow: inset 0 0 0 1px rgba(157, 107, 255, 0.35); }
   .heading { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
@@ -284,7 +294,7 @@
   .content { display: grid; gap: 14px; }
   .card { display: grid; gap: 4px; }
   .row-setting { display: flex; align-items: center; gap: 14px; margin: 0 -10px; padding: 12px 10px; background: linear-gradient(var(--kmd-stroke), var(--kmd-stroke)) 10px 0 / calc(100% - 20px) 1px no-repeat; border-radius: 10px; cursor: pointer; transition: background-color 0.15s ease; }
-  .row-setting:hover { background-color: rgba(255, 255, 255, 0.03); }
+  .row-setting:hover { background-color: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
   .row-setting.off { opacity: 0.55; cursor: default; }
   .row-setting small, .hint { color: var(--kmd-muted); font-size: 12.5px; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }

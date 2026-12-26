@@ -206,8 +206,8 @@
   .head p { color: var(--kmd-muted); font-size: 12.5px; margin-top: 4px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .caps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
-  .cap { display: grid; justify-items: center; gap: 8px; padding: 14px 4px 10px; border-radius: var(--radius); background: rgba(0, 0, 0, 0.3); }
-  .cap i { width: 46px; height: 46px; max-width: 100%; border-radius: 50%; background: var(--cap); border: 3px solid #05060a; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14), 0 0 22px -2px var(--cap), inset 0 6px 10px rgba(255, 255, 255, 0.28); }
+  .cap { display: grid; justify-items: center; gap: 8px; padding: 14px 4px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--kmd-sink) 30%, transparent); }
+  .cap i { width: 46px; height: 46px; max-width: 100%; border-radius: 50%; background: var(--cap); border: 3px solid #05060a; box-shadow: 0 0 0 2px color-mix(in srgb, var(--kmd-ink) 14%, transparent), 0 0 22px -2px var(--cap), inset 0 6px 10px color-mix(in srgb, var(--kmd-ink) 28%, transparent); }
   .cap span { font-family: var(--font-numeric); font-size: 13px; color: var(--kmd-muted); }
   .cap.selected { border-color: var(--kmd-accent); background: var(--kmd-accent-subtle); }
   .cap.selected span { color: var(--kmd-text); }

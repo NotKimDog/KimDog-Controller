@@ -1,6 +1,7 @@
 <script lang="ts">
   // What is stored on the pedals, handbrake or shifter itself, next to live input.
   import { onMount } from "svelte";
+  import { keep, recall } from "../page-cache";
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
   import { repeat } from "../ui.svelte";
@@ -23,6 +24,13 @@
   let device = $state<Device | null>(null);
   let found = $state<Found | null>(null);
   let looked = $state(false);
+  // What this page showed last time.
+  // svelte-ignore state_referenced_locally (each page has its own panel, of one kind)
+  const last = recall<{ device: Device; found: Found }>(`panel:${kind}`);
+  if (last) { device = last.device; found = last.found; looked = true; }
+  $effect(() => { if (device && found) keep(`panel:${kind}`, { device, found }); });
+  // Kept settings are shown first, then read again from the device once.
+  let stale = !!last;
   let busy = $state(false);
   let calibrating = $state("");
   let error = $state("");
@@ -31,7 +39,7 @@
   let peak = $state(0);
 
   const sections = $derived(kind === "pedals"
-    ? [["Throttle", "throttle", 0], ["Brake", "brake", 1], ["Clutch", "clutch", 2]] as const
+    ? [["Clutch", "clutch", 2], ["Brake", "brake", 1], ["Throttle", "throttle", 0]] as const
     : kind === "handbrake" ? [["Handbrake", "", 0]] as const : []);
 
   const get = (key: string) => found?.settings.find((setting) => setting.key === key && setting.value !== null);
@@ -43,9 +51,25 @@
   async function read() {
     if (!device) return;
     busy = true; error = "";
-    try { found = await invoke<Found>("read_device_settings", { id: device.id }); }
+    try {
+      found = await invoke<Found>("read_device_settings", { id: device.id });
+      await defaultSensorMix(device.name);
+    }
     catch (reason) { error = String(reason); }
     finally { busy = false; }
+  }
+
+  // A pedal set starts at an even mix of angle and load cell. Set once, so a
+  // later choice is left alone.
+  async function defaultSensorMix(name: string) {
+    const share = get("brakeSensor");
+    const done = `sensorMixSet:${name}`;
+    if (kind !== "pedals" || !share || localStorage.getItem(done)) return;
+    if (share.value !== 50) {
+      if (!await write("brakeSensor", 50)) return;
+      message = "Brake sensor mix set to 50/50, the starting point. Change it under Brake.";
+    }
+    localStorage.setItem(done, "yes");
   }
 
   async function find() {
@@ -54,7 +78,11 @@
       const devices = await invoke<Device[]>("list_devices");
       const next = devices.find((item) => item.kind === kind && item.manufacturer === "MOZA" && item.connected) ?? null;
       looked = true;
-      if (next?.id === device?.id) return;
+      if (next?.id === device?.id) {
+        if (stale && next) { stale = false; await read(); }
+        return;
+      }
+      stale = false;
       device = next; found = null; error = ""; message = ""; peak = 0; history = [];
       await read();
     } catch (reason) { error = String(reason); }
@@ -137,7 +165,7 @@
       {#each colours as colour, index}<path d={trace(index)} style="stroke:{colour}" />{/each}
     </svg>
     <figcaption>
-      {#each names as name, index}
+      {#each [...names.entries()].reverse() as [index, name]}
         <span><i style="background:{colours[index]}"></i>{name} <b>{live[index] === null || live[index] === undefined ? "—" : `${Math.round(live[index]!)}%`}</b></span>
       {/each}
       <span class="span">Last 5 seconds</span>
@@ -148,7 +176,7 @@
 <div class="panel {kind}">
 {#if !device}
   <div class="card empty">
-    {#if !looked}<Spinner label="Looking for the device…" />{:else}<p>No MOZA {kind} connected.</p>{/if}
+    {#if !looked}<Spinner label="Looking for the device…" />{:else}<Spinner size={28} label={`No MOZA ${kind} connected. Waiting for it to be plugged in…`} />{/if}
   </div>
 {:else}
   <section class="card top">
@@ -205,7 +233,12 @@
             <div class="curve">
               <h4>Response curve</h4>
               <DeviceCurve label={title} values={curve as number[]} live={position} disabled={busy || !!calibrating}
-                onCommit={(ys) => change(ys.map((y, at) => [named(prefix, `Y${at + 1}`), y]))} />
+                storageKey={`curveShape:${device.name}:${title}`}
+                min={get(named(prefix, "Min"))?.value ?? 0} max={get(named(prefix, "Max"))?.value ?? 100}
+                onCommit={(ys, [from, to]) => change([
+                  [named(prefix, "Min"), from], [named(prefix, "Max"), to],
+                  ...ys.map((y, at): [string, number] => [named(prefix, `Y${at + 1}`), y]),
+                ])} />
             </div>
           {/if}
           <div class="options">
@@ -317,6 +350,8 @@
   @media (min-width: 1100px) {
     .handbrake, .shifter { grid-template-columns: minmax(300px, 2fr) 3fr; align-items: start; }
     .handbrake :global(.wide), .shifter :global(.wide) { grid-column: 1 / -1; }
+    /* A message between the two cards would push the second one underneath. */
+    .handbrake .saved, .handbrake .error, .shifter .saved, .shifter .error { order: -1; }
     .handbrake .top, .shifter .top { flex-direction: column; text-align: center; grid-row: span 1; }
     .handbrake .about, .shifter .about { justify-items: center; }
     .shifter .art { width: 100%; height: 340px; }

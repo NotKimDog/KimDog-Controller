@@ -30,3 +30,6 @@ Thumbs.db
 .vscode/
 *.swp
 *~
+
+# Pictures waiting to be checked (scripts/device-pictures.py)
+device-pictures/

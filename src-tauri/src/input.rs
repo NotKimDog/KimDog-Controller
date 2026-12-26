@@ -844,6 +844,7 @@ mod windows_input {
                     &format!("{:?}", entry.guidInstance),
                     // The product GUID starts with the USB product and vendor numbers.
                     (entry.guidProduct.data1 & 0xffff) as u16,
+                    (entry.guidProduct.data1 >> 16) as u16,
                     entry.dwDevType,
                     name.trim_end_matches('\0'),
                 )

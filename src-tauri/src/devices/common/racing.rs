@@ -1,25 +1,54 @@
 //! Gear with no serial port, found among Windows' game controllers. Which
 //! device is what is decided in each maker's own file.
 
-use super::{logitech, thrustmaster, DeviceKind, DeviceSummary};
+use crate::devices::{brands, logitech, thrustmaster, DeviceKind, DeviceSummary};
 
 /// The low byte of DirectInput's device type for steering controls.
 const DRIVING: u32 = 0x16;
 
 /// What one game controller adds to the device list. A base brings its pedals
 /// with it, since they plug into it rather than into the PC.
-pub fn describe(id: &str, vendor: u16, device_type: u32, name: &str) -> Vec<DeviceSummary> {
+pub fn describe(
+    id: &str,
+    vendor: u16,
+    product: u16,
+    device_type: u32,
+    name: &str,
+) -> Vec<DeviceSummary> {
     let lower = name.to_ascii_lowercase();
     let driving = device_type & 0xff == DRIVING;
     let (maker, kind) = match vendor {
         logitech::VENDOR => (logitech::NAME, logitech::kind(&lower, driving)),
         thrustmaster::VENDOR => (thrustmaster::NAME, thrustmaster::kind(&lower, driving)),
-        _ => return Vec::new(),
+        _ => {
+            return brands::find(vendor, product, name, driving)
+                .map(|(maker, model, kind)| vec![summary(format!("game:{id}"), kind, maker, model)])
+                .unwrap_or_default();
+        }
     };
     let Some(kind) = kind else {
         return Vec::new();
     };
-    let entry = |id: String, kind: DeviceKind, model: String| DeviceSummary {
+    let model = if lower.starts_with(&maker.to_ascii_lowercase()) {
+        name.to_owned()
+    } else {
+        format!("{maker} {name}")
+    };
+    let base = kind == DeviceKind::Wheelbase;
+    let mut found = vec![summary(format!("game:{id}"), kind, maker, model)];
+    if base {
+        found.push(summary(
+            format!("game:{id}:pedals"),
+            DeviceKind::Pedals,
+            maker,
+            format!("{maker} Base Pedals"),
+        ));
+    }
+    found
+}
+
+fn summary(id: String, kind: DeviceKind, maker: &str, model: String) -> DeviceSummary {
+    DeviceSummary {
         id,
         name: model.clone(),
         kind,
@@ -28,22 +57,7 @@ pub fn describe(id: &str, vendor: u16, device_type: u32, name: &str) -> Vec<Devi
         model,
         firmware: None,
         port: None,
-    };
-    let model = if lower.starts_with(&maker.to_ascii_lowercase()) {
-        name.to_owned()
-    } else {
-        format!("{maker} {name}")
-    };
-    let base = kind == DeviceKind::Wheelbase;
-    let mut found = vec![entry(format!("game:{id}"), kind, model)];
-    if base {
-        found.push(entry(
-            format!("game:{id}:pedals"),
-            DeviceKind::Pedals,
-            format!("{maker} Base Pedals"),
-        ));
     }
-    found
 }
 
 #[cfg(test)]
@@ -51,7 +65,7 @@ mod tests {
     use super::*;
 
     fn kinds(vendor: u16, device_type: u32, name: &str) -> Vec<DeviceKind> {
-        describe("a", vendor, device_type, name)
+        describe("a", vendor, 0, device_type, name)
             .into_iter()
             .map(|device| device.kind)
             .collect()
@@ -69,6 +83,13 @@ mod tests {
     fn separate_gear_is_listed_on_its_own() {
         assert_eq!(kinds(0x044f, 0x14, "T-LCM Pedals"), [DeviceKind::Pedals]);
         assert_eq!(kinds(0x044f, 0x14, "TH8A Shifter"), [DeviceKind::Shifter]);
+    }
+
+    #[test]
+    fn another_makers_base_brings_no_pedals() {
+        let found = describe("a", 0x16d0, 0x0d60, 0x16, "Simucube 2 Pro");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].manufacturer, "Simucube");
     }
 
     #[test]

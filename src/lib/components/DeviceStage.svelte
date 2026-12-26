@@ -138,12 +138,12 @@
   .toggles { display: flex; justify-content: flex-end; gap: 18px; font-size: 13px; }
   .toggles label { display: flex; align-items: center; gap: 8px; }
   svg { display: block; width: 100%; }
-  polyline { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-width: calc(var(--unit) * 0.12); }
+  polyline { fill: none; stroke: color-mix(in srgb, var(--kmd-ink) 35%, transparent); stroke-width: calc(var(--unit) * 0.12); }
   polyline.on, polyline.pointer { stroke: var(--kmd-accent); }
-  .dot { fill: rgba(255, 255, 255, 0.6); }
+  .dot { fill: color-mix(in srgb, var(--kmd-ink) 60%, transparent); }
   .dot.on { fill: var(--kmd-accent); }
-  .number circle { fill: #2b2f45; stroke: rgba(255, 255, 255, 0.45); stroke-width: calc(var(--unit) * 0.08); }
-  .arrow { fill: rgba(255, 255, 255, 0.55); }
+  .number circle { fill: #2b2f45; stroke: color-mix(in srgb, var(--kmd-ink) 45%, transparent); stroke-width: calc(var(--unit) * 0.08); }
+  .arrow { fill: color-mix(in srgb, var(--kmd-ink) 55%, transparent); }
   .number.on circle { fill: var(--kmd-accent); stroke: #fff; }
   text { fill: #fff; font-weight: 700; text-anchor: middle; font-family: var(--font-numeric); }
   .lamp circle, .lamp rect { fill: var(--kmd-accent); }

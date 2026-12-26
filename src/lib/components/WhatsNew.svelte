@@ -79,9 +79,9 @@
 <style>
   dialog { margin: auto; width: min(600px, 92vw); max-height: 92vh; padding: 0; overflow: hidden; border: 1px solid var(--kmd-stroke-hover); border-radius: 20px; background: var(--kmd-surface); color: var(--kmd-text); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); outline: none; }
   dialog[open] { display: flex; flex-direction: column; animation: rise 0.28s ease-out; }
-  dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
-  header { display: flex; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--kmd-stroke-hover); background: linear-gradient(135deg, rgba(147, 51, 234, 0.28), transparent 70%); }
-  .badge { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, #a855f7, #6d28d9); color: #fff; box-shadow: 0 8px 24px rgba(147, 51, 234, 0.45); }
+  dialog::backdrop { background: color-mix(in srgb, var(--kmd-sink) 70%, transparent); }
+  header { display: flex; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--kmd-stroke-hover); background: linear-gradient(135deg, color-mix(in srgb, var(--kmd-glow) 28%, transparent), transparent 70%); }
+  .badge { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, var(--kmd-accent-1), var(--kmd-accent-3)); color: #fff; box-shadow: 0 8px 24px color-mix(in srgb, var(--kmd-glow) 45%, transparent); }
   h2 { margin: 0; font-size: 22px; }
   header p { margin: 4px 0 0; color: var(--kmd-muted); font-size: 13px; }
   header strong { color: var(--kmd-text); }
@@ -89,8 +89,8 @@
   h3 { margin: 12px 0 8px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--kmd-accent); }
   h3 small { margin-left: 8px; letter-spacing: 0; text-transform: none; color: var(--kmd-muted); font-weight: 400; }
   ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 12px; background: rgba(255, 255, 255, 0.03); font-size: 13.5px; line-height: 1.5; animation: rise 0.3s ease-out backwards; }
-  li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: rgba(168, 85, 247, 0.16); color: var(--kmd-accent); }
+  li { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--kmd-ink) 6%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--kmd-ink) 3%, transparent); font-size: 13.5px; line-height: 1.5; animation: rise 0.3s ease-out backwards; }
+  li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); color: var(--kmd-accent); }
   footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 28px; border-top: 1px solid var(--kmd-stroke-hover); }
   footer small { color: var(--kmd-muted); }
   footer button { min-width: 110px; }

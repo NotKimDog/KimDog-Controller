@@ -10,6 +10,7 @@
   import { baseTemperatures, type BaseHealth } from "../temperatures";
   import { every } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
+  import { keep, recall } from "../page-cache";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -35,21 +36,24 @@
   // Shown on the other tabs, from the preset.
   const IN_PRESET = /^(softStrength$|eq\d|curve|game)/;
 
-  let devices = $state<Base[]>([]);
+  type Kept = { devices: Base[]; baseId: string; settings: Settings | null; presets: Presets | null; health: BaseHealth | null };
+  const last = recall<Kept>("wheelbase");
+
+  let devices = $state<Base[]>(last?.devices ?? []);
   let bases = $derived(devices.filter((item) => item.kind === "wheelbase"));
   let rim = $derived(devices.find((item) => item.kind === "wheel"));
-  let baseId = $state("");
+  let baseId = $state(last?.baseId ?? "");
   let base = $derived(bases.find((item) => item.id === baseId) ?? bases[0]);
   let moza = $derived(base?.manufacturer === "MOZA");
-  let settings = $state<Settings | null>(null);
-  let presets = $state<Presets | null>(null);
-  let values = $state<Record<string, number>>({});
-  let health = $state<BaseHealth | null>(null);
+  let settings = $state<Settings | null>(last?.settings ?? null);
+  let presets = $state<Presets | null>(last?.presets ?? null);
+  let values = $state<Record<string, number>>({ ...last?.settings?.values });
+  let health = $state<BaseHealth | null>(last?.health ?? null);
   let hardware = $state<ApplyStatus | null>(null);
   let tab = $state<(typeof TABS)[number][0]>("basic");
   let linked = $state(localStorage.getItem("linkSteeringRange") !== "false");
   let saving = $state(false);
-  let loading = $state(true);
+  let loading = $state(!last);
   let error = $state("");
   let message = $state("");
   let live = $state("");
@@ -65,6 +69,8 @@
     profile.category === "wheelbase" || profile.id === settings?.profile_id) ?? []);
   let temperatures = $derived(baseTemperatures(health));
   let followed = $derived(presets?.followed ?? null);
+
+  $effect(() => keep<Kept>("wheelbase", { devices, baseId, settings, presets, health }));
 
   // What the base was last sent, so only real changes go to it.
   let sent: Record<string, number> | null = null;
@@ -100,7 +106,7 @@
 
   async function initialize() {
     try {
-      devices = await invoke<Base[]>("scan_devices");
+      devices = await invoke<Base[]>(last ? "list_devices" : "scan_devices");
       await refreshPresets();
       await load();
       health = await invoke<BaseHealth | null>("get_base_health");
@@ -291,7 +297,7 @@
           {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
         </select>
       {/if}
-      <div class="art"><DeviceArt kind="wheelbase" name={base?.name ?? "Wheelbase"} /></div>
+      <div class="art"><DeviceArt kind="wheelbase" name={base?.name ?? "Wheelbase"} away={!loading && !base} /></div>
       {#if base}<LiveWheel baseId={base.id} rimName={rim?.name} range={values.maximumSteeringAngle ?? null} />{/if}
       {#if moza}<button onclick={centre} disabled={saving}>Center wheel</button>{/if}
       {#if temperatures.length}
@@ -302,7 +308,7 @@
     </aside>
 
     {#if settings && presets}
-      <div class="main">
+      <div class="main" class:gone={!base} inert={!base}>
         <section class="toolbar" aria-label="Preset">
           <PresetMenu presets={listed} selected={settings.profile_id} active={presets.active_by_category.wheelbase}
             bindings={presets.assignments_by_category.wheelbase ?? {}}
@@ -375,6 +381,7 @@
   .art { width: 170px; aspect-ratio: 4 / 3; }
   .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; list-style: none; margin: 0; padding: 0; width: 100%; }
   .temps li { display: grid; justify-items: center; padding: 6px; border: 1px solid var(--kmd-stroke); border-radius: 8px; }
+  .main.gone { opacity: 0.35; filter: grayscale(1); }
   .main { display: grid; gap: 14px; min-width: 0; }
   .toolbar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .toolbar { justify-content: space-between; background: var(--kmd-surface); padding: 12px 16px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }

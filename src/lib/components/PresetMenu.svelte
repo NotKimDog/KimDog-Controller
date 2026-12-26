@@ -318,7 +318,7 @@
   .filter[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 14px; }
   ul { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; display: grid; gap: 6px; align-content: start; }
-  li { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 2px; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: rgba(255, 255, 255, 0.018); }
+  li { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 2px; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); }
   li.looking { border-color: var(--kmd-accent); background: var(--kmd-raised); }
   .pick { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 3px; text-align: start; background: transparent; border: 0; box-shadow: none; padding: 9px 6px; }
   .pick:hover:not(:disabled) { background: transparent; }
@@ -331,7 +331,7 @@
   li:hover .hover, li.looking .hover, .hover:focus-visible { opacity: 1; }
   .delete:hover:not(:disabled) { color: #ff5470; }
   .none { padding: 12px; color: var(--kmd-muted); font-size: 13px; }
-  .preview { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: rgba(0, 0, 0, 0.18); }
+  .preview { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: color-mix(in srgb, var(--kmd-sink) 18%, transparent); }
   .scroll { flex: 1; overflow-y: auto; padding: 16px; display: grid; gap: 14px; align-content: start; }
   footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--kmd-stroke); }
   p { color: var(--kmd-muted); font-size: 13px; margin-top: 6px; }
@@ -340,8 +340,8 @@
   figure { margin: 0; display: grid; justify-items: center; align-content: space-between; gap: 6px; padding: 10px; border: 1px solid var(--kmd-stroke); border-radius: 10px; }
   figcaption { font-size: 11px; color: var(--kmd-muted); }
   svg { width: 100%; max-width: 170px; aspect-ratio: 1; }
-  .grid { fill: none; stroke: rgba(255, 255, 255, 0.07); stroke-width: 0.8; }
-  polygon { fill: rgba(139, 92, 246, 0.16); }
+  .grid { fill: none; stroke: color-mix(in srgb, var(--kmd-ink) 7%, transparent); stroke-width: 0.8; }
+  polygon { fill: color-mix(in srgb, var(--kmd-glow) 16%, transparent); }
   polyline { fill: none; stroke: var(--kmd-accent); stroke-width: 2.5; }
   .was { stroke: var(--kmd-muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
   .bars { display: flex; gap: 8px; height: 170px; align-self: stretch; justify-content: center; }

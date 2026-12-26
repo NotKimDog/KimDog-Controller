@@ -192,7 +192,7 @@
       <form onsubmit={save}>
         <fieldset disabled={saving}>
           {#if !axes.length}<p class="card">No physical axes with a reported range are available. Connect a pedal set to see live readings.</p>{/if}
-          {#each pedals as pedal, index (pedal.label)}
+          {#each [...pedals.entries()].reverse() as [index, pedal] (pedal.label)}
             {@const binding = draft.axes[index]}
             {@const axis = axes.find((item) => item.id === binding.source)}
             {@const travel = axis ? (binding.invert ? 1 - fraction(axis) : fraction(axis)) : null}

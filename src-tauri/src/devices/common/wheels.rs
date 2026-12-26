@@ -5,7 +5,7 @@
 //! bytes are the ones the Linux drivers new-lg4ff and hid-tmff2 send, and the
 //! maker's own Windows software can override them.
 
-use super::{logitech, thrustmaster};
+use crate::devices::{logitech, thrustmaster};
 use crate::{
     state::AppState,
     telemetry::{FeedState, TelemetryStatus},

@@ -1,6 +1,6 @@
 //! Thrustmaster wheels, bases and add-ons.
 
-use super::{
+use crate::devices::{
     wheels::{Control, Model, Report},
     DeviceKind,
 };

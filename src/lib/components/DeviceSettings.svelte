@@ -107,7 +107,7 @@
 </section>
 
 <style>
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); margin-bottom: 14px; }
+  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); margin-bottom: 14px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   h2 { font-size: 15px; }
   p { color: var(--kmd-muted); margin: 8px 0; font-size: 13px; }

@@ -1,14 +1,11 @@
-pub mod details;
-pub mod firmware;
-pub mod logitech;
-pub mod moza;
-pub mod protocol;
-pub mod racing;
-pub mod settings;
-pub mod thrustmaster;
+mod brands;
+mod common;
+
+pub use brands::moza::{firmware, protocol, settings};
+pub use brands::{logitech, moza, thrustmaster};
 #[cfg(windows)]
-mod usb_names;
-pub mod wheels;
+use common::usb_names;
+pub use common::{details, racing, wheels};
 
 use protocol::led_packet;
 use serde::{Deserialize, Serialize};

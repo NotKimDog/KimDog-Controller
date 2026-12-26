@@ -32,7 +32,7 @@
 </section>
 
 <style>
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); }
+  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); }
   h2 { font-size: 15px; margin-bottom: 12px; }
   dl { margin: 0; display: grid; gap: 9px; }
   dl div { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 13px; }

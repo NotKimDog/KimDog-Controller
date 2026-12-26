@@ -184,7 +184,7 @@
   li { position: relative; }
   .none { padding: 14px; font-size: 12.5px; color: var(--kmd-muted); }
   li > button { display: grid; gap: 3px; width: 100%; padding: 10px 38px 10px 12px; text-align: start; background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: 10px; }
-  li > button.looking { background: rgba(139, 92, 246, 0.16); border-color: var(--kmd-accent); }
+  li > button.looking { background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); border-color: var(--kmd-accent); }
   .corner { position: absolute; z-index: 1; top: 8px; right: 6px; }
   .settings { align-self: stretch; display: grid; gap: 12px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kmd-stroke); }
   .settings :global(label) { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 13.5px; }

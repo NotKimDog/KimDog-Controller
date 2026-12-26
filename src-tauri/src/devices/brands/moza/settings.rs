@@ -4,7 +4,7 @@
 //! offered for writing unless the device first answered with a value inside the
 //! expected range, and every write is read back.
 
-use super::{protocol::response_device, DeviceKind};
+use crate::devices::{protocol::response_device, DeviceKind};
 use crate::{state::AppState, wheelbase_apply::Session};
 use serde::Serialize;
 use std::{

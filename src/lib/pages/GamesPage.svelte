@@ -372,7 +372,7 @@
   .tile { position: relative; height: 100%; width: 100%; display: grid; overflow: hidden; text-align: start; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--panel); color: var(--kmd-text); }
   .tile-main { display: grid; grid-template-rows: auto 1fr; text-align: start; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
   .tile-main:hover:not(:disabled) { background: none; }
-  .tile-star { position: absolute; z-index: 2; top: 6px; right: 6px; border-radius: 99px; background: rgba(5, 6, 10, 0.75); }
+  .tile-star { position: absolute; z-index: 2; top: 6px; right: 6px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); }
   .tile:hover, .tile:focus-within { border-color: var(--kmd-accent); }
   .tile.running { border-color: var(--kmd-live); }
   .cover { display: grid; place-items: center; aspect-ratio: 460 / 215; position: relative; overflow: hidden; background: linear-gradient(128deg, var(--kmd-navigation), var(--kmd-raised)); }
@@ -408,12 +408,12 @@
   .hero img.logo { object-fit: contain; padding: 18px 18px 64px; }
   .hero-text { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 6px; padding: 30px 20px 14px; background: linear-gradient(transparent, rgba(5, 6, 10, 0.92)); }
   .hero-text h2 { margin: 0; font-size: 22px; color: #fff; }
-  .close { position: absolute; z-index: 1; top: 10px; right: 10px; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border-radius: 99px; background: rgba(5, 6, 10, 0.75); color: #fff; }
+  .close { position: absolute; z-index: 1; top: 10px; right: 10px; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); color: #fff; }
   .body { display: grid; gap: 12px; padding: 16px 20px 20px; }
   .game-details { display: grid; gap: 8px; margin: 0; }
   .game-details div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: baseline; }
   .game-details dd { margin: 0; font-size: 12px; }
-  .card { display: grid; gap: 8px; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: rgba(255, 255, 255, 0.018); padding: 14px 16px; }
+  .card { display: grid; gap: 8px; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); padding: 14px 16px; }
   .folder { display: grid; gap: 4px; justify-self: stretch; }
   .done { color: var(--kmd-live); }
   .setup-steps { padding-inline-start: 1.35rem; margin: 10px 0; color: var(--kmd-muted); }

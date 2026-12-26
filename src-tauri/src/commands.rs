@@ -969,7 +969,7 @@ pub async fn get_device_art(name: String) -> Result<Option<crate::pithouse::Art>
 #[tauri::command]
 pub async fn get_device_pictures(
     names: Vec<String>,
-) -> Result<std::collections::HashMap<String, String>, String> {
+) -> Result<std::collections::HashMap<String, crate::pithouse::Picture>, String> {
     tauri::async_runtime::spawn_blocking(move || crate::pithouse::pictures(&names))
         .await
         .map_err(|error| error.to_string())

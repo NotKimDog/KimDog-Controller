@@ -269,12 +269,12 @@
 
 <style>
   .boot { position: relative; height: 100%; overflow: auto; display: grid; place-items: center; padding: 18px; background: var(--kmd-canvas); }
-  .aura { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(620px 480px at 24% 38%, rgba(139, 92, 246, 0.2), transparent 70%), radial-gradient(700px 520px at 92% 96%, rgba(74, 98, 255, 0.1), transparent 70%); animation: breathe 6s ease-in-out infinite alternate; }
+  .aura { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(620px 480px at 24% 38%, color-mix(in srgb, var(--kmd-glow) 20%, transparent), transparent 70%), radial-gradient(700px 520px at 92% 96%, rgba(74, 98, 255, 0.1), transparent 70%); animation: breathe 6s ease-in-out infinite alternate; }
   .frame { position: relative; display: grid; grid-template-columns: 280px minmax(0, 580px); gap: 36px; align-items: center; justify-content: center; width: 100%; animation: rise 0.45s ease both; }
 
   .hero { display: grid; justify-items: center; text-align: center; }
   .emblem { position: relative; width: 190px; height: 190px; display: grid; place-items: center; margin-bottom: 22px; }
-  .emblem img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 0 18px rgba(139, 92, 246, 0.55)); animation: float 3.2s ease-in-out infinite; }
+  .emblem img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--kmd-glow) 55%, transparent)); animation: float 3.2s ease-in-out infinite; }
   .ring { position: absolute; inset: 18px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 35%, var(--kmd-accent) 85%, #e9ddff 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: turn 1.4s linear infinite; }
   .emblem.done .ring { animation: none; background: var(--kmd-accent); }
   .wave { position: absolute; inset: 18px; border-radius: 50%; border: 1px solid var(--kmd-accent); opacity: 0; animation: wave 2.4s ease-out infinite; }
@@ -286,7 +286,7 @@
   .headline { font-size: 13px; font-weight: 600; margin: 0 0 10px; min-height: 1.4em; }
   .headline.flagged { color: var(--kmd-warning); }
   .bar { width: 100%; height: 5px; border-radius: 5px; background: var(--kmd-stroke); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #6d28d9, #c4a5fd); transform-origin: left; transition: transform 0.45s ease; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--kmd-accent-3), #c4a5fd); transform-origin: left; transition: transform 0.45s ease; }
   button { margin-top: 18px; border: 1px solid var(--kmd-accent); border-radius: var(--radius-sm); padding: 9px 18px; background: var(--kmd-accent); color: #fff; font-weight: 600; }
   button:hover { background: var(--kmd-accent-hover); }
   /* The app's reset clears every margin, which is what centres a dialog. */
@@ -310,7 +310,7 @@
   li strong { font-size: 13px; }
   li p { margin: 1px 0 0; font-size: 12px; color: var(--kmd-muted); }
   .mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--kmd-stroke); font-size: 12px; font-weight: 800; }
-  .running .mark { border-color: rgba(139, 92, 246, 0.25); border-top-color: var(--kmd-accent); animation: turn 0.7s linear infinite; }
+  .running .mark { border-color: color-mix(in srgb, var(--kmd-glow) 25%, transparent); border-top-color: var(--kmd-accent); animation: turn 0.7s linear infinite; }
   .ready .mark { border-color: var(--kmd-live); color: var(--kmd-live); animation: pop 0.35s ease; }
   .attention .mark { border-color: var(--kmd-warning); color: var(--kmd-warning); animation: pop 0.35s ease; }
   .idle .mark { color: var(--kmd-muted); }

@@ -26,6 +26,7 @@ mod stalks;
 mod state;
 mod support;
 mod telemetry;
+mod themes;
 mod updates;
 mod web_server;
 mod wheelbase;
@@ -373,6 +374,8 @@ pub fn run() {
             devices::settings::read_device_settings,
             devices::settings::write_device_setting,
             devices::settings::calibrate_device,
+            themes::get_themes,
+            themes::save_themes,
             commands::save_ambient_preset,
             commands::set_follow_game,
             commands::get_telemetry_forwards,

@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import DeviceStage from "../components/DeviceStage.svelte";
+  import { keep, recall } from "../page-cache";
   import RgbPanel from "../components/RgbPanel.svelte";
   import { privacy } from "../privacy.svelte";
 
@@ -14,7 +15,8 @@
   let tab = $state("general");
   // Lighting is KimDog's own; the rest is stored on the wheel.
   let view = $state<"lighting" | "wheel">("wheel");
-  let wheel = $state<Wheel | null>(null);
+  let wheel = $state<Wheel | null>(recall<Wheel>("wheel") ?? null);
+  $effect(() => keep("wheel", wheel));
   let problem = $state("");
   let message = $state("");
   let failed = $state(false);
@@ -157,7 +159,7 @@
   .actions { display: flex; align-items: center; gap: 10px; }
   .views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }
   .views button { border: 0; background: transparent; box-shadow: none; color: var(--kmd-muted); }
-  .views button.chosen { background: linear-gradient(135deg, #a855f7, #6d28d9); color: #fff; }
+  .views button.chosen { background: linear-gradient(135deg, var(--kmd-accent-1), var(--kmd-accent-3)); color: #fff; }
   .layout { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(320px, 7fr); gap: 16px; align-items: start; }
   .settings { display: grid; gap: 14px; justify-items: start; }
   .settings .card { width: 100%; }

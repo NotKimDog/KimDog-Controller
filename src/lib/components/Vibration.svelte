@@ -53,7 +53,7 @@
 </section>
 
 <style>
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); margin-bottom: 14px; }
+  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); margin-bottom: 14px; }
   h2 { font-size: 15px; }
   p, small { color: var(--kmd-muted); font-size: 13px; }
   p { margin: 8px 0; }

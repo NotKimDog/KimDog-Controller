@@ -162,7 +162,7 @@
             </h2>
             <p class="status {state}"><i class="state-dot {state}"></i>{why || (device ? "Connected" : gone ? "Disconnected" : "Not set up")}</p>
           </header>
-          <div class="art"><DeviceArt {kind} name={device?.name ?? gone?.name ?? ""} /></div>
+          <div class="art"><DeviceArt {kind} name={device?.name ?? gone?.name ?? ""} away={!!gone} /></div>
           <footer>
             {#if device}
               <p>Manufacturer: {makerOf(device)}</p>
@@ -213,10 +213,10 @@
   .open:active:not(:disabled) { transform: none; filter: none; }
   /* The whole card opens the device. */
   .open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: 8px; }
-  .device-card:not(.absent):hover { border-color: var(--kmd-accent); cursor: pointer; transform: translateY(-3px); box-shadow: 0 18px 34px -20px rgba(139, 92, 246, 0.9); }
+  .device-card:not(.absent):hover { border-color: var(--kmd-accent); cursor: pointer; transform: translateY(-3px); box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--kmd-glow) 90%, transparent); }
   .device-card { animation: card-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes card-in { from { opacity: 0; transform: scale(0.96); } }
-  .device-card { position: relative; display: flex; align-items: center; gap: 28px; padding: 16px 24px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: rgba(255, 255, 255, 0.018); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+  .device-card { position: relative; display: flex; align-items: center; gap: 28px; padding: 16px 24px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
   .device-card:hover { border-color: var(--kmd-stroke-hover); }
   .device-card header { width: 250px; flex-shrink: 0; }
   h2 { font-size: 17px; font-weight: 600; }
@@ -227,7 +227,7 @@
   .device-card.attention { border-color: color-mix(in srgb, var(--kmd-warning) 45%, transparent); }
   .device-card.disconnected { border-color: color-mix(in srgb, var(--kmd-danger) 45%, transparent); }
   .forget { padding: 4px 10px; font-size: 12px; }
-  .device-card.disconnected .art { opacity: 0.55; }
+  .device-card.disconnected h2, .device-card.disconnected footer p { opacity: 0.4; }
   .absent h2 { color: var(--kmd-muted); }
   .art { position: relative; width: 240px; height: 150px; flex-shrink: 0; }
   .absent .art { opacity: 0.3; filter: grayscale(1); }

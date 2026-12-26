@@ -48,12 +48,12 @@
   .dial { position: relative; width: 300px; max-width: 100%; aspect-ratio: 300 / 262; flex-shrink: 0; }
   svg { display: block; width: 100%; height: 100%; overflow: visible; }
   path { fill: none; }
-  .track { stroke: rgba(255, 255, 255, 0.07); stroke-width: 14; stroke-linecap: round; }
+  .track { stroke: color-mix(in srgb, var(--kmd-ink) 7%, transparent); stroke-width: 14; stroke-linecap: round; }
   .zone { stroke: var(--kmd-danger); stroke-width: 3; opacity: 0.8; }
-  .tick { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.5; }
-  .tick.major { stroke: rgba(255, 255, 255, 0.42); stroke-width: 2.5; }
+  .tick { stroke: color-mix(in srgb, var(--kmd-ink) 16%, transparent); stroke-width: 1.5; }
+  .tick.major { stroke: color-mix(in srgb, var(--kmd-ink) 42%, transparent); stroke-width: 2.5; }
   .tick.lit { stroke: var(--kmd-text); }
-  .value { stroke: url(#revs); stroke-width: 14; stroke-linecap: round; filter: drop-shadow(0 0 9px rgba(139, 92, 246, 0.65)); }
+  .value { stroke: url(#revs); stroke-width: 14; stroke-linecap: round; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--kmd-glow) 65%, transparent)); }
   .redline .value { stroke: var(--kmd-danger); }
   .centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
   .gear { font-size: 82px; font-weight: 700; line-height: 1; }

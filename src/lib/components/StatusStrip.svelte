@@ -13,14 +13,12 @@
     active_game: string | null; connected: boolean;
     rpm: number | null; max_rpm: number | null; speed_kmh: number | null; gear: number | null;
   };
-  type Alert = { control: string; kind: string; message: string };
 
   let { onNavigate }: { onNavigate: (page: string) => void } = $props();
   let devices = $state<Device[] | null>(null);
   let health = $state<BaseHealth | null>(null);
   let telemetry = $state<Telemetry | null>(null);
   let paused = $state<boolean | null>(null);
-  let alerts = $state<Alert[]>([]);
   let error = $state("");
 
   const base = $derived(devices?.some((device) => device.kind === "wheelbase"));
@@ -67,11 +65,6 @@
     } catch { telemetry = null; }
   }
 
-  async function refreshAlerts() {
-    try { alerts = await invoke<Alert[]>("get_input_alerts"); }
-    catch { alerts = []; }
-  }
-
   async function toggleLights() {
     if (paused === null) return;
     error = "";
@@ -82,7 +75,7 @@
   onMount(() => {
     void refresh();
     void refreshGame();
-    const stops = [every(2000, refresh), every(250, refreshGame), every(500, refreshAlerts), every(4000, () => turn++)];
+    const stops = [every(2000, refresh), every(250, refreshGame), every(4000, () => turn++)];
     for (const event of ["focus", "blur"]) window.addEventListener(event, rest);
     document.addEventListener("visibilitychange", rest);
     return () => {
@@ -93,12 +86,6 @@
   });
 </script>
 
-{#if alerts.length}
-  <div class="alerts" role="alert">
-    {#each alerts as alert (alert.control + alert.kind)}<span>{alert.message}</span>{/each}
-    <button onclick={() => onNavigate("pedals")}>Check pedals</button>
-  </div>
-{/if}
 <footer aria-label="Rig status">
   <button class="cell" title={devices?.map((device) => device.name).join("\n") || "No devices connected"} onclick={() => onNavigate("devices")}>
     <i class="state-dot" class:connected={!!devices?.length}></i>
@@ -140,15 +127,15 @@
 </footer>
 
 <style>
-  footer { display: flex; flex-shrink: 0; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; background: linear-gradient(90deg, rgba(147, 51, 234, 0.14), transparent 30%), var(--kmd-navigation); border-top: 1px solid var(--kmd-stroke); }
-  .cell { display: flex; align-items: center; gap: 9px; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--kmd-stroke); border-radius: 11px; background: rgba(255, 255, 255, 0.025); box-shadow: none; color: var(--kmd-muted); text-align: start; white-space: nowrap; }
-  .cell:hover:not(:disabled) { border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.1); }
+  footer { display: flex; flex-shrink: 0; align-items: center; gap: 6px; min-width: 0; padding: 6px 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--kmd-glow) 14%, transparent), transparent 30%), var(--kmd-navigation); border-top: 1px solid var(--kmd-stroke); }
+  .cell { display: flex; align-items: center; gap: 9px; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--kmd-stroke); border-radius: 11px; background: color-mix(in srgb, var(--kmd-ink) 2.5%, transparent); box-shadow: none; color: var(--kmd-muted); text-align: start; white-space: nowrap; }
+  .cell:hover:not(:disabled) { border-color: color-mix(in srgb, var(--kmd-glow) 55%, transparent); background: color-mix(in srgb, var(--kmd-glow) 10%, transparent); }
   .cell :global(svg) { flex: none; color: var(--kmd-accent); }
   .cell > span, em { display: grid; min-width: 0; line-height: 1.25; }
   small { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kmd-muted); }
   b { overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--kmd-text); font-family: var(--font-numeric); }
   .state-dot { width: 8px; height: 8px; }
-  .cell b.tone, .cell b.tone + * { color: var(--tone); }
+  .cell b.tone { color: var(--tone); }
   /* Wide enough for the longest name, so the bar does not shift as they take turns. */
   .temperature { min-width: 9.5rem; }
   .game { margin-inline-end: auto; gap: 12px; }
@@ -156,8 +143,8 @@
   em { position: relative; justify-items: center; min-width: 42px; font-style: normal; }
   em b { font-size: 14px; }
   .revs { min-width: 74px; }
-  u { position: absolute; inset: auto 0 -3px; height: 3px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.08); text-decoration: none; }
-  s { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #6d28d9, #c084fc); text-decoration: none; }
+  u { position: absolute; inset: auto 0 -3px; height: 3px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--kmd-ink) 8%, transparent); text-decoration: none; }
+  s { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, var(--kmd-accent-3), #c084fc); text-decoration: none; }
   s.limit { background: var(--kmd-danger); }
   /* The colour says what a click does: red stops, green starts. */
   .lights { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 38px; padding: 0 14px; border: 1px solid var(--kmd-danger); border-radius: 11px; background: color-mix(in srgb, var(--kmd-danger) 16%, transparent); box-shadow: none; color: var(--kmd-danger); font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -166,7 +153,5 @@
   .lights.stopped:hover:not(:disabled) { border-color: var(--kmd-live); background: var(--kmd-live); color: #04130c; }
   /* A narrow window drops the extras before anything is cut off. */
   @media (max-width: 1150px) { .cell small { display: none; } em small { display: block; } }
-  .alerts { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 7px 16px; background: var(--kmd-warning-subtle); color: var(--kmd-warning); border-top: 1px solid var(--kmd-warning); font-size: 13px; }
-  .alerts button { margin-inline-start: auto; padding: 3px 10px; }
   .error { color: var(--kmd-warning); font-size: 12px; }
 </style>

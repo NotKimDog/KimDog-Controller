@@ -1,88 +1,77 @@
 <script lang="ts">
+  // One controller's buttons, lit as they are pressed.
   import { repeat } from "../ui.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { ordered } from "../favourites.svelte";
 
   type Controller = { id: string; name: string; button_count: number };
   type Mapped = { device: string; button: number; key: string; name: string; virtual_button: number | null };
-  let { controllers, bindings, onPick }: {
+  let { controllers, bindings, current, picked, onController, onPick }: {
     controllers: Controller[];
     bindings: Mapped[];
-    onPick: (controller: Controller, button: number) => void;
+    current: Controller | undefined;
+    picked: number | null;
+    onController: (id: string) => void;
+    onPick: (button: number) => void;
   } = $props();
 
-  const usable = $derived(ordered("devices",
-    controllers.filter((item) => item.button_count > 0 && !/vjoy/i.test(item.name)), (item) => item.name));
-  let chosen = $state("");
-  let follow = $state(false);
   let held = $state<number[]>([]);
-  // The controller with the most maps, otherwise the one with the most buttons.
-  const selected = $derived(usable.find((item) => item.id === chosen)
-    ?? [...usable].sort((a, b) =>
-      bindings.filter((x) => x.device === b.id).length - bindings.filter((x) => x.device === a.id).length
-      || b.button_count - a.button_count)[0]);
-  const mapped = $derived(new Map(bindings.filter((item) => item.device === selected?.id).map((item) => [item.button, item])));
+  const mapped = $derived(new Map(bindings.filter((item) => item.device === current?.id).map((item) => [item.button, item])));
+  const count = (id: string) => bindings.filter((item) => item.device === id).length;
 
   onMount(() => {
     let running = false;
     const timer = repeat(async () => {
-      const id = selected?.id;
+      const id = current?.id;
       if (!id || running) return;
       running = true;
       try {
-        const inputs = await invoke<{ held: number[] } | null>("get_device_inputs", { controller: id });
-        const next = inputs?.held ?? [];
-        const fresh = next.find((button) => !held.includes(button));
-        held = next;
-        if (follow && fresh && selected) onPick(selected, fresh);
-      } finally { running = false; }
+        held = (await invoke<{ held: number[] } | null>("get_device_inputs", { controller: id }))?.held ?? [];
+      } catch { held = []; }
+      finally { running = false; }
     }, 90);
     return () => timer?.();
   });
 
-  function describe(item: Mapped) {
-    return [item.name, item.key, item.virtual_button ? `output button ${item.virtual_button}` : ""].filter(Boolean).join(" · ");
-  }
+  const sends = (item: Mapped) => item.name || item.key.replace(/^(Key|Digit)/, "") || `vJoy ${item.virtual_button}`;
 </script>
 
 <section class="card">
-  <div class="head">
-    <h2>Live buttons</h2>
-    <label>Controller
-      <select value={selected?.id ?? ""} onchange={(event) => { chosen = event.currentTarget.value; held = []; }}>
-        {#each usable as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-      </select>
-    </label>
-    <label><input type="checkbox" bind:checked={follow} /> Press a button on the wheel to map it</label>
-  </div>
-  {#if selected}
-    <p>Buttons light up as you press them. Click one to give it a name and an output.</p>
-    <div class="grid">
-      {#each { length: Math.min(selected.button_count, 128) } as _, index (index)}
-        {@const number = index + 1}
-        {@const item = mapped.get(number)}
-        <button type="button" class:mapped={!!item} class:held={held.includes(number)}
-          title={item ? `Button ${number}: ${describe(item)}` : `Button ${number}: not mapped`}
-          onclick={() => selected && onPick(selected, number)}>
-          <b>{number}</b>
-          {#if item}<small>{item.name || item.key || `→ ${item.virtual_button}`}</small>{/if}
+  {#if current}
+    <div class="controllers" role="tablist" aria-label="Controller">
+      {#each controllers as item (item.id)}
+        <button type="button" role="tab" aria-selected={item.id === current.id} onclick={() => { held = []; onController(item.id); }}>
+          {item.name}{#if count(item.id)}<span>{count(item.id)}</span>{/if}
         </button>
       {/each}
     </div>
-  {:else}<p>Connect a wheelbase or other controller to see its buttons.</p>{/if}
+    <div class="grid">
+      {#each { length: Math.min(current.button_count, 128) } as _, index (index)}
+        {@const number = index + 1}
+        {@const item = mapped.get(number)}
+        <button type="button" class:mapped={!!item} class:picked={picked === number} class:held={held.includes(number)}
+          title={item ? `Button ${number}: ${sends(item)}` : `Button ${number}: does nothing yet`}
+          onclick={() => onPick(number)}>
+          <b>{number}</b>
+          {#if item}<small>{sends(item)}</small>{/if}
+        </button>
+      {/each}
+    </div>
+  {:else}<p>Connect a wheel base or another controller to see its buttons.</p>{/if}
 </section>
 
 <style>
-  .card { margin-top: 10px; }
-  .head { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
-  .head h2 { margin: 0; margin-inline-end: auto; }
-  label { display: flex; align-items: center; gap: 8px; }
-  p { color: var(--kmd-muted); margin: 6px 0 10px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; max-height: 330px; overflow-y: auto; }
-  .grid button { display: grid; place-content: center; justify-items: center; min-width: 0; height: 46px; padding: 2px 4px; }
-  .grid small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .68rem; color: var(--kmd-muted); }
+  .card { margin: 0; min-width: 0; }
+  .controllers { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .controllers button { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .controllers button[aria-selected="true"] { border-color: var(--kmd-accent); color: var(--kmd-accent); }
+  .controllers span { min-width: 18px; border-radius: 99px; background: var(--kmd-accent); color: #fff; font-size: 11px; }
+  p { color: var(--kmd-muted); margin: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; padding: 2px; }
+  .grid button { display: grid; place-content: center; justify-items: center; min-width: 0; height: 54px; padding: 2px 4px; }
+  .grid small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .68rem; color: var(--kmd-accent); }
   .grid button.mapped { border-color: var(--kmd-accent); }
+  .grid button.picked { outline: 2px solid var(--kmd-text); outline-offset: 0; }
   .grid button.held { background: var(--kmd-accent); color: #fff; box-shadow: 0 0 12px var(--kmd-accent); }
   .grid button.held small { color: #fff; }
 </style>

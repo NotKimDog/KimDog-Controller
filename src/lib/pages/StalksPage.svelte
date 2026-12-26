@@ -109,7 +109,7 @@
   label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .seconds { display: flex; align-items: center; gap: 8px; }
   .keys label { padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; }
-  .keys label.active { border-color: var(--kmd-accent); background: rgba(139, 92, 246, 0.14); }
+  .keys label.active { border-color: var(--kmd-accent); background: color-mix(in srgb, var(--kmd-glow) 14%, transparent); }
   .keys small { display: block; }
   input:not([type="checkbox"]) { width: 105px; }
   select { max-width: 320px; }

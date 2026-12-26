@@ -3,11 +3,12 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import DeviceArt from "./DeviceArt.svelte";
+  import { hasPicture } from "../pictures.svelte";
   import { every } from "../ui.svelte";
 
   type Axis = { name: string; axis: string | null; percent: number; raw: number };
   type Inputs = { held: number[]; axes: Axis[] };
-  let { baseId, rimName, range }: { baseId: string; rimName: string | undefined; range: number | null } = $props();
+  let { baseId, rimName, range, away = false }: { baseId: string; rimName: string | undefined; range: number | null; away?: boolean } = $props();
 
   let inputs = $state<Inputs | null>(null);
   let controller: string | null = null;
@@ -41,19 +42,21 @@
 </script>
 
 <div class="live">
-  <output class="degrees" aria-label="Steering angle">
-    {#if degrees !== null}{Math.round(degrees)}<small>°</small>
+  <output class="degrees" class:gone={away} aria-label="Steering angle">
+    {#if away}—
+    {:else if degrees !== null}{Math.round(degrees)}<small>°</small>
     {:else if steering}{Math.round(position * 100)}<small>%</small>
     {:else}—{/if}
   </output>
-  <div class="art" style:transform={`rotate(${turned}deg)`}>
-    <DeviceArt kind="wheel" name={rimName ?? ""} />
+  <div class="art" style:transform={!away && hasPicture(rimName ?? "") ? `rotate(${turned}deg)` : null}>
+    <DeviceArt kind="wheel" name={rimName ?? ""} {away} />
   </div>
 </div>
 
 <style>
   .live { display: grid; justify-items: center; gap: 12px; width: 100%; }
   .degrees { font-family: var(--font-numeric); font-size: clamp(44px, 5vw, 64px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .degrees.gone { opacity: 0.3; }
   .degrees small { font-size: .5em; color: var(--kmd-accent); }
-  .art { width: min(240px, 80%); aspect-ratio: 1; transition: transform 40ms linear; filter: drop-shadow(0 14px 30px rgba(139, 92, 246, .28)); }
+  .art { width: min(240px, 80%); aspect-ratio: 1; transition: transform 40ms linear; filter: drop-shadow(0 14px 30px color-mix(in srgb, var(--kmd-glow) 28%, transparent)); }
 </style>

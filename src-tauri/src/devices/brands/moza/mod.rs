@@ -1,6 +1,10 @@
 //! MOZA gear: found by its serial ports and USB vendor number.
 
-use super::DeviceKind;
+pub mod firmware;
+pub mod protocol;
+pub mod settings;
+
+use crate::devices::DeviceKind;
 
 pub const VENDOR: u16 = 0x346e;
 

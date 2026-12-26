@@ -211,17 +211,103 @@ pub fn art(name: &str) -> Option<Art> {
     })
 }
 
-/// A picture as a data URL for each name Pit House recognises.
-pub fn pictures(names: &[String]) -> HashMap<String, String> {
+/// A much larger picture of the very same shot, where Pit House has one. Each
+/// pair was compared by eye: other large files are drawings, have blank screens
+/// or show a different model.
+fn sharp_file(image: &str) -> Option<&'static str> {
+    let code = image.strip_prefix("img_")?.split('@').next()?;
+    Some(match code.to_ascii_lowercase().as_str() {
+        "d11_r21" => "img_d11_r21@2x.png",
+        "r16_wheel_base" => "img_r16_orange@3x.png",
+        "r16_black_wheel_base" => "img_r16_black@3x.png",
+        "r21_wheel_base" => "img_r21_black@3x.png",
+        "r9_wheel_base" => "img_r9_black@3x.png",
+        "r9white_wheel_base" => "img_r9_white@3x.png",
+        "d05_wheel_base" => "img_r5_black@3x.png",
+        "r3_wheel_base" => "img_r3_black.png",
+        "r12_wheel_base" => "img_r12_black.png",
+        "d12_r16" => "img_r16_ultra.png",
+        "d12_r16s" => "img_r16s_ultra.png",
+        "d13_r5s" => "img_r5s_pro.png",
+        "d14" => "img_r12_pro.png",
+        "d01_pedal" => "img_pedal_d01@3x.png",
+        "pedal" => "img_pedal@3x.png",
+        "p02_pedal" => "img_pedal_p02@3x.png",
+        "d05_pedal" => "img_pedal_d05@3x.png",
+        "p01_pedal_v2" => "p01v2_new01.png",
+        "hbp" => "img_handbrake_min.png",
+        "hgp" => "img_h_shifter_min.png",
+        "sgp" => "img_s_shifter_min.png",
+        "e_stop" => "img_e-stop.png",
+        "hub" => "img_hub.png",
+        "s07" => "img_s07.png",
+        "m00" => "img_m00_wheel.png",
+        "j00" => "s14_right_rod_mh16.png",
+        "j01" => "s14_right_rod_ma3x.png",
+        "j03" => "s14_right_rod_mhg.png",
+        "rs_alcantara_d" => "img_rs_alcantara_d_wheel@3x.png",
+        "rs_nappa_d" => "img_rs_nappa_d_wheel@3x.png",
+        "w00" => "img_rs_v2_wheel.png",
+        "w01" => "img_w01_wheel.png",
+        "cs" => "img_cs_wheel@3x.png",
+        "gs" => "img_gs_wheel@3x.png",
+        "frs" => "img_fs_wheel@3x.png",
+        "d05" => "img_es_wheel@3x.png",
+        "d06_xbox" => "img_es_xbox.png",
+        "w04_v30" => "img_w04v2_wheel.png",
+        "w10" => "img_w10_wheel.png",
+        "w14" => "img_w14_wheel.png",
+        _ => return None,
+    })
+}
+
+/// A card picture, and the larger one the app redraws it from.
+#[derive(serde::Serialize)]
+pub struct Picture {
+    picture: String,
+    sharp: Option<String>,
+}
+
+/// The pictures for each name Pit House recognises.
+pub fn pictures(names: &[String]) -> HashMap<String, Picture> {
     let Some(catalogue) = catalogue() else {
         return HashMap::new();
     };
-    names
+    let found: Vec<(&String, &Entry)> = names
         .iter()
-        .filter_map(|name| {
-            let entry = find(&catalogue.entries, name)?;
+        .filter_map(|name| Some((name, find(&catalogue.entries, name)?)))
+        .collect();
+    let wanted: Vec<&str> = found
+        .iter()
+        .filter_map(|(_, entry)| sharp_file(&entry.image))
+        .collect();
+    // Unpacked once for the whole page, and only the files asked for.
+    let large: HashMap<String, Vec<u8>> = bundle_path(ARTWORK)
+        .filter(|_| !wanted.is_empty())
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|data| {
+            unpack_where(&data, |file| {
+                wanted.iter().any(|name| file.eq_ignore_ascii_case(name))
+            })
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(file, body)| (file.to_ascii_lowercase(), body))
+        .collect();
+    found
+        .into_iter()
+        .filter_map(|(name, entry)| {
             let image = catalogue.files.get(&format!("{}.png", entry.image))?;
-            Some((name.clone(), data_url(image)))
+            let sharp = sharp_file(&entry.image)
+                .and_then(|file| large.get(file))
+                .map(|body| data_url(body));
+            Some((
+                name.clone(),
+                Picture {
+                    picture: data_url(image),
+                    sharp,
+                },
+            ))
         })
         .collect()
 }
@@ -268,8 +354,22 @@ mod tests {
         .map(String::from);
         let found = pictures(&names);
         for name in &names {
-            println!("{name}: {:?}", found.get(name).map(String::len));
+            println!(
+                "{name}: {:?}",
+                found
+                    .get(name)
+                    .map(|found| (found.picture.len(), found.sharp.as_ref().map(String::len)))
+            );
         }
         assert_eq!(found.len(), names.len());
+    }
+
+    /// Needs Pit House V1 installed.
+    #[test]
+    #[ignore = "reads the installed Pit House"]
+    fn finds_the_sharp_pictures() {
+        let names = ["MOZA R12 Base", "MOZA CRP Pedals", "MOZA HBP Handbrake"].map(String::from);
+        let found = pictures(&names);
+        assert!(names.iter().all(|name| found[name].sharp.is_some()));
     }
 }

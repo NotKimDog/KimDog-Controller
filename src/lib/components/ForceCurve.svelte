@@ -79,10 +79,10 @@
   .shapes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .shapes button { padding: 5px 10px; font-size: 12px; }
   .shapes button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
-  svg { display: block; width: 100%; max-width: 400px; aspect-ratio: 1; margin: 0 auto; touch-action: none; background: rgba(0, 0, 0, 0.28); border-radius: 8px; }
-  line { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .guide { stroke: rgba(255, 255, 255, 0.18); stroke-dasharray: 3 3; fill: none; vector-effect: non-scaling-stroke; }
-  polygon { fill: rgba(139, 92, 246, 0.14); }
+  svg { display: block; width: 100%; max-width: 400px; aspect-ratio: 1; margin: 0 auto; touch-action: none; background: color-mix(in srgb, var(--kmd-sink) 28%, transparent); border-radius: 8px; }
+  line { stroke: color-mix(in srgb, var(--kmd-ink) 7%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .guide { stroke: color-mix(in srgb, var(--kmd-ink) 18%, transparent); stroke-dasharray: 3 3; fill: none; vector-effect: non-scaling-stroke; }
+  polygon { fill: color-mix(in srgb, var(--kmd-glow) 14%, transparent); }
   polyline { fill: none; stroke: var(--kmd-accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
   circle { fill: #fff; stroke: var(--kmd-accent); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: grab; }
   circle:focus-visible { fill: var(--kmd-accent); outline: none; }

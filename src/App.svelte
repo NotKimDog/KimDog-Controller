@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { applyAppearance, setThemes, type CustomTheme } from "./lib/appearance";
   import { notify } from "./lib/notifications.svelte";
   import { privacy } from "./lib/privacy.svelte";
   import { onMount } from "svelte";
@@ -40,7 +41,7 @@
   import { rest, ui } from "./lib/ui.svelte";
 
   type NavItem = { id: string; label: string; icon: string; section?: string | null };
-  type Preferences = { compact_sidebar: boolean; privacy_mode: boolean; developer_mode: boolean; compact_density: boolean; performance_mode: boolean };
+  type Preferences = { compact_sidebar: boolean; privacy_mode: boolean; developer_mode: boolean; compact_density: boolean; performance_mode: boolean; theme: string; accent: string; text_weight: string };
   type AppInfo = { name: string; version: string; stage: string; platform: string; safe_mode: boolean };
 
   let currentPage = $state("overview");
@@ -138,6 +139,8 @@
     developerMode = prefs.developer_mode;
     ui.compactDensity = prefs.compact_density;
     ui.performanceMode = prefs.performance_mode;
+    applyAppearance(prefs.theme, prefs.accent, prefs.text_weight);
+    void invoke<CustomTheme[]>("get_themes").then(setThemes).catch(() => {});
   }
 
   // Web page habits that make no sense in a desktop app. Reload stays available in development.
@@ -335,7 +338,7 @@
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow);
   }
-  .logo { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 0 12px rgba(139, 92, 246, 0.35)); }
+  .logo { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--kmd-glow) 35%, transparent)); }
   .subtitle {
     font-size: 12px;
     color: var(--kmd-muted);
@@ -362,6 +365,6 @@
   .veil { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; pointer-events: none; background: var(--kmd-canvas); opacity: 0; visibility: hidden; animation: veil 0.45s ease; }
   /* Hidden once faded, or its spinner would turn unseen for as long as the page is open. */
   @keyframes veil { 0%, 55% { opacity: 1; visibility: visible; } 99% { visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
-  .content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; background: radial-gradient(900px 520px at 85% -8%, rgba(139, 92, 246, 0.11), transparent 70%), radial-gradient(800px 600px at -10% 105%, rgba(74, 98, 255, 0.07), transparent 70%), var(--kmd-canvas); }
+  .content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; background: radial-gradient(900px 520px at 85% -8%, color-mix(in srgb, var(--kmd-glow) 11%, transparent), transparent 70%), radial-gradient(800px 600px at -10% 105%, rgba(74, 98, 255, 0.07), transparent 70%), var(--kmd-canvas); }
   .content.compact { zoom: 0.88; }
 </style>

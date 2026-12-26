@@ -177,7 +177,7 @@
 </dialog>
 
 <style>
-  dialog { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 0; margin: auto; color: var(--kmd-text); background: var(--panel); border: 1px solid rgba(168, 85, 247, 0.45); border-radius: 16px; }
+  dialog { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 0; margin: auto; color: var(--kmd-text); background: var(--panel); border: 1px solid color-mix(in srgb, var(--kmd-glow) 45%, transparent); border-radius: 16px; }
   dialog[open] { display: flex; flex-direction: column; animation: open 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
   dialog::backdrop { background: #000b; }
   @keyframes open { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
