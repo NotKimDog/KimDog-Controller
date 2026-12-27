@@ -68,6 +68,13 @@ pub struct AppState {
     pub rgb_stop: std::sync::atomic::AtomicBool,
     pub shutdown_complete: std::sync::atomic::AtomicBool,
     pub ambient_stopped: std::sync::atomic::AtomicBool,
+    pub rgb_bridge: parking_lot::RwLock<crate::lighting::bridge::Bridge>,
+    /// How many room lights are being driven, so the preview can show as many.
+    pub ambient_lights: std::sync::atomic::AtomicUsize,
+    /// This PC's own Bluetooth lights, and whether each is connected.
+    pub local_lights: parking_lot::RwLock<Vec<(u64, bool)>>,
+    /// A light asked to flash, so you can see which one it is.
+    pub identify_light: parking_lot::RwLock<Option<(String, std::time::Instant)>>,
     pub input_stopped: std::sync::atomic::AtomicBool,
     pub wheelbase_stopped: std::sync::atomic::AtomicBool,
     pub rgb_restored: std::sync::atomic::AtomicBool,
@@ -168,6 +175,10 @@ impl AppState {
             rgb_stop: std::sync::atomic::AtomicBool::new(false),
             shutdown_complete: std::sync::atomic::AtomicBool::new(false),
             ambient_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),
+            rgb_bridge: Default::default(),
+            ambient_lights: Default::default(),
+            local_lights: Default::default(),
+            identify_light: Default::default(),
             input_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),
             wheelbase_stopped: std::sync::atomic::AtomicBool::new(false),
             rgb_restored: std::sync::atomic::AtomicBool::new(false),

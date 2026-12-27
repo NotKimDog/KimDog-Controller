@@ -72,6 +72,14 @@ fn send_frame(port: &mut Serial, pixels: &[[u8; 3]]) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn a_light_glides_to_its_new_colour_and_can_snap() {
+        let mut from = Vec::new();
+        assert_eq!(glide(&mut from, &[[0, 0, 0]], 1.), [[0, 0, 0]]);
+        assert_eq!(glide(&mut from, &[[200, 100, 0]], 0.5), [[100, 50, 0]]);
+        assert_eq!(glide(&mut from, &[[200, 100, 0]], 1.), [[200, 100, 0]]);
+    }
+
+    #[test]
     fn black_frame_keeps_all_wheel_leds_under_external_control() {
         let commands = frame_commands(&[[0; 3]; 10]);
         assert_eq!(commands.len(), 3);
@@ -624,9 +632,31 @@ fn wheel(state: Weak<AppState>) {
     }
 }
 
+/// How quickly a light catches up with its effect.
+const GLIDE_SECONDS: f64 = 0.09;
+
+/// Moves each light `blend` of the way to the frame, 1 being all the way.
+fn glide(from: &mut Vec<[f64; 3]>, frame: &[[u8; 3]], blend: f64) -> Vec<[u8; 3]> {
+    if from.len() != frame.len() {
+        *from = frame.iter().map(|pixel| pixel.map(f64::from)).collect();
+    }
+    from.iter_mut()
+        .zip(frame)
+        .map(|(now, to)| {
+            for (value, target) in now.iter_mut().zip(to) {
+                *value += (f64::from(*target) - *value) * blend;
+            }
+            now.map(|value| value.round() as u8)
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 async fn ambient(state: Weak<AppState>) {
-    use super::bluetooth::{Discovery, Lamp};
+    use super::{
+        bluetooth::{Discovery, Lamp},
+        bridge,
+    };
     use std::collections::{BTreeMap, BTreeSet};
     let mut lamps: BTreeMap<u64, Arc<Lamp>> = BTreeMap::new();
     let mut automatic = BTreeSet::new();
@@ -642,6 +672,16 @@ async fn ambient(state: Weak<AppState>) {
     let mut dialing = BTreeSet::new();
     let mut writes = tokio::task::JoinSet::new();
     let mut writing = BTreeSet::new();
+    // Lights reached through the bridge server, sent to alongside our own.
+    let client = bridge::client();
+    let mut remote_writes = tokio::task::JoinSet::new();
+    let mut remote_writing = BTreeSet::new();
+    let mut remote_last: BTreeMap<String, ([u8; 3], Instant)> = BTreeMap::new();
+    let mut remote_check: Option<tokio::task::JoinHandle<()>> = None;
+    let mut remote_checked = Instant::now() - Duration::from_secs(5);
+    let mut had_lights = false;
+    let mut eased: Vec<[f64; 3]> = Vec::new();
+    let mut eased_at = Instant::now();
     while let Some(app) = state.upgrade() {
         if app.rgb_stop.load(Ordering::Acquire) {
             drop(discovery);
@@ -654,6 +694,19 @@ async fn ambient(state: Weak<AppState>) {
             let mut blackout = tokio::task::JoinSet::new();
             for lamp in lamps.into_values() {
                 blackout.spawn(async move { lamp.send([0, 0, 0]).await });
+            }
+            remote_writes.shutdown().await;
+            let (config, ready) = {
+                let server = app.rgb_bridge.read();
+                (server.config.clone(), server.ready())
+            };
+            if let Some(config) = config.filter(|_| app.rgb.read().ambient.settings.enabled) {
+                for id in ready {
+                    let (client, config) = (client.clone(), config.clone());
+                    blackout.spawn(async move {
+                        bridge::colour(&client, &config, &id, [0, 0, 0]).await
+                    });
+                }
             }
             let result = tokio::time::timeout(Duration::from_secs(2), async {
                 while let Some(result) = blackout.join_next().await {
@@ -748,6 +801,16 @@ async fn ambient(state: Weak<AppState>) {
             }
             automatic.clear();
         }
+        // A light the bridge server holds is left to the server, even if its
+        // address is also listed here: this PC would only count it twice.
+        let held: BTreeSet<u64> = app
+            .rgb_bridge
+            .read()
+            .lights
+            .iter()
+            .filter(|light| light.enabled || light.connected)
+            .filter_map(|light| super::bluetooth_address(&light.id))
+            .collect();
         let mut devices: BTreeSet<_> = settings
             .devices
             .split([',', '\n'])
@@ -762,7 +825,80 @@ async fn ambient(state: Weak<AppState>) {
             }
         }
 
+        let (server, remote, server_problem) = {
+            let server = app.rgb_bridge.read();
+            (
+                server.config.clone(),
+                server.ready(),
+                server.problem.clone(),
+            )
+        };
+        // Ask the server what it holds every few seconds, without waiting on it.
+        if let Some(config) = &server {
+            if remote_checked.elapsed() >= Duration::from_secs(5)
+                && remote_check.as_ref().is_none_or(|task| task.is_finished())
+            {
+                remote_checked = Instant::now();
+                let (client, config, app) = (client.clone(), config.clone(), app.clone());
+                remote_check = Some(tokio::spawn(async move {
+                    let answer = bridge::status(&client, &config).await;
+                    let mut server = app.rgb_bridge.write();
+                    // It may have been changed or forgotten while we asked.
+                    if server.config.as_ref().map(|now| &now.address) != Some(&config.address) {
+                        return;
+                    }
+                    server.online = answer.is_ok();
+                    match answer {
+                        Ok(lights) => {
+                            server.lights = lights;
+                            server.problem.clear();
+                        }
+                        Err(problem) => server.problem = problem,
+                    }
+                }));
+            }
+        }
+        while let Some(result) = remote_writes.try_join_next() {
+            if let Ok((id, pixel, result)) = result {
+                remote_writing.remove(&id);
+                match result {
+                    Ok(()) => {
+                        remote_last.insert(id, (pixel, Instant::now()));
+                    }
+                    // Stop sending until the next check says it is back.
+                    Err(problem) => {
+                        let mut server = app.rgb_bridge.write();
+                        server.online = false;
+                        server.problem = problem;
+                        remote_last.clear();
+                    }
+                }
+            }
+        }
+        remote_last.retain(|id, _| remote.contains(id));
+
+        devices.retain(|address| !held.contains(address));
+
+        *app.local_lights.write() = if settings.enabled {
+            devices
+                .iter()
+                .map(|address| (*address, lamps.contains_key(address)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        app.ambient_lights.store(
+            if settings.enabled {
+                lamps.len() + remote.len()
+            } else {
+                0
+            },
+            Ordering::Relaxed,
+        );
+
         if !settings.enabled {
+            had_lights = false;
+            remote_last.clear();
             lamps.clear();
             retry.clear();
             failures.clear();
@@ -775,8 +911,15 @@ async fn ambient(state: Weak<AppState>) {
             writing.clear();
             app.rgb.write().ambient.boot = None;
             app.rgb.write().ambient.status = "Ambient RGB output is off".into();
-        } else if devices.is_empty() {
-            app.rgb.write().ambient.status = if settings.auto_connect_lights {
+        } else if devices.is_empty() && remote.is_empty() {
+            had_lights = false;
+            app.rgb.write().ambient.status = if server.is_some() {
+                if server_problem.is_empty() {
+                    "Waiting for lights on the bridge server".into()
+                } else {
+                    format!("Bridge server unavailable: {server_problem}")
+                }
+            } else if settings.auto_connect_lights {
                 discovery_error.as_ref().map_or_else(
                     || "Scanning for compatible Bluetooth lights".into(),
                     |error| format!("Bluetooth discovery unavailable: {error}"),
@@ -789,7 +932,6 @@ async fn ambient(state: Weak<AppState>) {
             last.retain(|address, _| devices.contains(address));
             retry.retain(|address, _| devices.contains(address));
             failures.retain(|address, _| devices.contains(address));
-            let was_empty = lamps.is_empty();
             while let Some(result) = dial.try_join_next() {
                 if let Ok((address, result)) = result {
                     dialing.remove(&address);
@@ -855,7 +997,10 @@ async fn ambient(state: Weak<AppState>) {
                     .and_then(|watcher| watcher.address_type(address));
                 dial.spawn(async move { (address, Lamp::connect(address, kind).await) });
             }
-            if was_empty && !lamps.is_empty() {
+            let has_lights = !lamps.is_empty() || !remote.is_empty();
+            let came_on = has_lights && !had_lights;
+            had_lights = has_lights;
+            if came_on {
                 let now = Instant::now();
                 let mut rgb = app.rgb.write();
                 let delay = if settings.synchronize_startup && rgb.wheel.settings.enabled {
@@ -874,22 +1019,65 @@ async fn ambient(state: Weak<AppState>) {
                 boot = Some(0.);
             }
             let lights_paused = app.lights_paused.load(Ordering::Acquire);
+            let total = devices.len() + remote.len();
+            // A menu's frame goes over whatever the lights were doing.
+            let trial = super::LightTrial::fresh(&app.light_trial.read().room)
+                .filter(|shown| !shown.is_empty());
             let frame = if lights_paused {
-                vec![[0; 3]; devices.len()]
+                vec![[0; 3]; total]
+            } else if let Some(shown) = trial {
+                (0..total).map(|index| shown[index % shown.len()]).collect()
             } else {
-                effects::render(
-                    &settings,
-                    elapsed,
-                    boot,
-                    Some(&app.telemetry.read()),
-                    devices.len(),
-                )
+                effects::render(&settings, elapsed, boot, Some(&app.telemetry.read()), total)
             };
-            for (index, &address) in devices.iter().enumerate() {
+            // Idle effects glide from one step to the next. Anything that has to
+            // snap, such as a flash or an indicator, is left as it was drawn.
+            let glides = !lights_paused
+                && !matches!(
+                    settings.effect.as_str(),
+                    "Police Lights" | "Lightning" | "Sparkle" | "Confetti" | "Triple Flash"
+                )
+                && matches!(
+                    effects::mode(&settings, boot, Some(&app.telemetry.read())),
+                    effects::Mode::Standby
+                );
+            let blend = if glides {
+                1. - (-eased_at.elapsed().as_secs_f64() / GLIDE_SECONDS).exp()
+            } else {
+                1.
+            };
+            eased_at = Instant::now();
+            let frame = glide(&mut eased, &frame, blend);
+            // Effects run along the lights in the order you gave them.
+            let mut slots: Vec<String> = devices
+                .iter()
+                .map(|address| bridge::address_text(*address))
+                .chain(remote.iter().cloned())
+                .collect();
+            app.rgb_bridge.read().prefs.sort(&mut slots);
+            let flashing = app
+                .identify_light
+                .read()
+                .clone()
+                .filter(|(_, since)| since.elapsed() < Duration::from_secs(3));
+            let shown = |id: &str| match &flashing {
+                Some((wanted, since)) if wanted == id && !lights_paused => {
+                    if since.elapsed().as_millis() / 300 % 2 == 0 {
+                        [255, 255, 255]
+                    } else {
+                        [0, 0, 0]
+                    }
+                }
+                _ => {
+                    let at = slots.iter().position(|slot| slot == id).unwrap_or(0);
+                    frame[at.min(frame.len() - 1)]
+                }
+            };
+            for &address in &devices {
                 let Some(lamp) = lamps.get(&address) else {
                     continue;
                 };
-                let pixel = frame[index.min(frame.len() - 1)];
+                let pixel = shown(&bridge::address_text(address));
                 if last.get(&address) == Some(&pixel) || writing.contains(&address) {
                     continue;
                 }
@@ -898,18 +1086,44 @@ async fn ambient(state: Weak<AppState>) {
                 writes.spawn(async move { (address, pixel, lamp.send(pixel).await) });
             }
 
-            app.rgb.write().ambient.status = if lights_paused && !lamps.is_empty() {
+            // The server's lights follow on from our own, one frame in flight each.
+            if let Some(config) = &server {
+                for id in &remote {
+                    let pixel = shown(id);
+                    // An unchanged colour is repeated now and then, in case the
+                    // strip missed it or came back after losing power.
+                    let recent = remote_last.get(id).is_some_and(|(sent, at)| {
+                        let wait = if *sent == pixel { 2000 } else { 35 };
+                        at.elapsed() < Duration::from_millis(wait)
+                    });
+                    if recent || remote_writing.contains(id) {
+                        continue;
+                    }
+                    remote_writing.insert(id.clone());
+                    let (client, config, id) = (client.clone(), config.clone(), id.clone());
+                    remote_writes.spawn(async move {
+                        let result = bridge::colour(&client, &config, &id, pixel).await;
+                        (id, pixel, result)
+                    });
+                }
+            }
+
+            let connected = lamps.len() + remote.len();
+            app.rgb.write().ambient.status = if lights_paused && connected > 0 {
                 "Ambient RGB · paused".into()
-            } else if lamps.is_empty() {
+            } else if connected == 0 {
                 failures.values().next().map_or_else(
                     || "Waiting for Bluetooth lights to reconnect".into(),
                     |error| format!("Bluetooth RGB unavailable: {error} · retrying"),
                 )
             } else {
                 format!(
-                    "Ambient RGB · {} of {} lights connected{}",
-                    lamps.len(),
-                    devices.len(),
+                    "Ambient RGB · {connected} of {total} lights connected{}{}",
+                    if remote.is_empty() {
+                        ""
+                    } else {
+                        " · through the bridge server"
+                    },
                     failures
                         .values()
                         .next()
@@ -918,6 +1132,6 @@ async fn ambient(state: Weak<AppState>) {
             };
         }
         drop(app);
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }

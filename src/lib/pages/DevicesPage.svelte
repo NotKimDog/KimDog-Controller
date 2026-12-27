@@ -7,6 +7,7 @@
   import DeviceArt from "../components/DeviceArt.svelte";
   import { CREDIT } from "../pictures.svelte";
   import DeviceDetails from "../components/DeviceDetails.svelte";
+  import RoomLights, { type RoomLight } from "../components/RoomLights.svelte";
   import { selected } from "../selected-device.svelte";
   import { concern, forget, keyOf, known, remember, watchTrouble, type Known } from "../device-status.svelte";
   import { onMount } from "svelte";
@@ -73,7 +74,45 @@
   }
 
   const opened = $derived(devices.find((device) => device.id === selected.id));
+  // Room lights share one card: they are Bluetooth, so Windows lists none of them.
+  const LIGHTS = "room-lights";
+  let lights = $state<RoomLight[]>([]);
+  const lit = $derived(lights.filter((light) => light.connected).length);
+  const lightsOpen = $derived(selected.id === LIGHTS);
+  type Portable = { id: string; name: string; apple: boolean };
+  let handsets = $state<Portable[]>([]);
+  const isTablet = (name: string) => /pad|tab/i.test(name);
+  async function findHandsets() {
+    try { handsets = await invoke<Portable[]>("get_portable_devices"); }
+    catch { handsets = []; }
+  }
   const makerOf = (device: Device) => MAKERS[device.manufacturer] ?? device.manufacturer;
+
+  // The grid holds two rows; anything more goes on further pages.
+  let width = $state(window.innerWidth);
+  const perPage = $derived((width > 1200 ? 4 : width > 960 ? 3 : 2) * 2);
+  type Tile =
+    | { key: string; card: Card; handset?: undefined }
+    | { key: string; card?: undefined; handset: Portable }
+    | { key: string; card?: undefined; handset?: undefined };
+  const tiles = $derived<Tile[]>([
+    ...cards.map((card) => ({ key: card.key, card })),
+    ...handsets.map((handset) => ({ key: handset.id, handset })),
+    ...(lights.length ? [{ key: LIGHTS }] : []),
+  ]);
+  const pages = $derived(layout === "grid" ? Math.max(1, Math.ceil(tiles.length / perPage)) : 1);
+  let wanted = $state(0);
+  // Unplugging gear can take the last page away.
+  const page = $derived(Math.min(wanted, pages - 1));
+  const onPage = $derived(layout === "grid" ? tiles.slice(page * perPage, (page + 1) * perPage) : tiles);
+  const turn = (to: number) => wanted = Math.max(0, Math.min(pages - 1, to));
+
+  function arrows(event: KeyboardEvent) {
+    const typing = event.target instanceof Element && event.target.closest("input, textarea, select, dialog");
+    if (opened || lightsOpen || pages < 2 || typing) return;
+    if (event.key === "ArrowLeft") turn(page - 1);
+    else if (event.key === "ArrowRight") turn(page + 1);
+  }
 
   let reading = false;
 
@@ -84,6 +123,7 @@
       const discovered = await invoke<Device[]>("list_devices");
       if (!scanning) devices = discovered.filter((device) => device.connected);
       remember(discovered);
+      lights = await invoke<RoomLight[]>("get_room_lights");
     } catch (reason) {
       if (!scanning) error = String(reason);
     } finally {
@@ -96,8 +136,10 @@
     if (safeMode) { loading = false; return; }
     void load();
     const timer = every(1000, load);
+    void findHandsets();
+    const handsetTimer = every(3000, findHandsets);
     const stop = watchTrouble();
-    return () => { timer(); stop(); };
+    return () => { timer(); handsetTimer(); stop(); };
   });
 
   async function scan() {
@@ -120,8 +162,12 @@
   }
 </script>
 
-<div class="page wide" class:manager={!opened} class:opened>
-  {#if opened}
+<svelte:window bind:innerWidth={width} onkeydown={arrows} />
+
+<div class="page wide" class:manager={!opened && !lightsOpen} class:opened={opened || lightsOpen}>
+  {#if lightsOpen}
+    <RoomLights onBack={() => selected.id = null} {onNavigate} />
+  {:else if opened}
     {#key opened.id}
       <DeviceDetails device={opened} maker={makerOf(opened)} onBack={() => selected.id = null} {onNavigate} />
     {/key}
@@ -148,7 +194,9 @@
     <Spinner label="Loading devices…" />
   {:else}
     <div class="list" class:grid={layout === "grid"}>
-      {#each cards as { key, kind, label, device, gone } (key)}
+      {#each onPage as tile (tile.key)}
+        {#if tile.card}
+        {@const { kind, label, device, gone } = tile.card}
         {@const why = device ? concern(device) : ""}
         {@const state = device ? (why ? "attention" : "connected") : gone ? "disconnected" : ""}
         <article class="device-card {state}" class:absent={!device}>
@@ -172,8 +220,51 @@
             {/if}
           </footer>
         </article>
+        {:else if tile.handset}
+        {@const handset = tile.handset}
+        <article class="device-card connected">
+          <header>
+            <h2>{handset.name}</h2>
+            <p class="status connected"><i class="state-dot connected"></i>Plugged In</p>
+          </header>
+          <div class="art bulbs" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              {#if isTablet(handset.name)}<path d="M5 3h14v18H5zM11 18h2" />{:else}<path d="M8 3h8v18H8zM11 18h2" />{/if}
+            </svg>
+          </div>
+          <footer>
+            <p>{handset.apple ? "Apple" : ""} {isTablet(handset.name) ? "Tablet" : "Phone or Tablet"}</p>
+            <p>Connected by USB</p>
+          </footer>
+        </article>
+        {:else}
+        {@const state = lit === lights.length ? "connected" : "attention"}
+        <article class="device-card {state}">
+          <header>
+            <h2><button class="open" onclick={() => selected.id = LIGHTS}>Room Lights</button></h2>
+            <p class="status {state}"><i class="state-dot {state}"></i>{lit} of {lights.length} Connected</p>
+          </header>
+          <div class="art bulbs" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.7.7 1 1.500 1 2.500h6c0-1 .3-1.800 1-2.500A6 6 0 0 0 12 3z" /></svg>
+          </div>
+          <footer>
+            <p>{lights.length} Bluetooth light{lights.length === 1 ? "" : "s"}</p>
+            {#if lights.some((light) => light.server)}<p>Through the bridge server</p>{/if}
+          </footer>
+        </article>
+        {/if}
       {/each}
     </div>
+    {#if pages > 1}
+      <nav class="pager" aria-label="Device Pages">
+        <button aria-label="Previous Page" disabled={page === 0} onclick={() => turn(page - 1)}>‹</button>
+        {#each { length: pages } as _, at (at)}
+          <button class="dot" class:chosen={at === page} aria-label={`Page ${at + 1}`} aria-current={at === page ? "page" : undefined} onclick={() => turn(at)}></button>
+        {/each}
+        <button aria-label="Next Page" disabled={page === pages - 1} onclick={() => turn(page + 1)}>›</button>
+        <span role="status">Page {page + 1} of {pages}</span>
+      </nav>
+    {/if}
   {/if}
 
   <p class="credit">{CREDIT}</p>
@@ -219,6 +310,8 @@
   .absent h2 { color: var(--kmd-muted); }
   .art { position: relative; width: 240px; height: 150px; flex-shrink: 0; }
   .absent .art { opacity: 0.3; filter: grayscale(1); }
+  .bulbs { display: grid; place-items: center; }
+  .bulbs svg { width: min(120px, 60%); height: 100%; max-height: 120px; fill: color-mix(in srgb, var(--kmd-glow) 18%, transparent); stroke: var(--kmd-accent); stroke-width: 1.2; stroke-linecap: round; filter: drop-shadow(0 0 14px var(--kmd-glow)); }
   footer { flex: 1; min-width: 0; display: grid; justify-items: end; gap: 6px; font-size: 13px; color: var(--kmd-muted); }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .grid .device-card { flex-direction: column; align-items: stretch; gap: 10px; padding: 20px; min-height: 0; overflow: hidden; }
@@ -231,6 +324,11 @@
   .grid footer { flex: none; justify-items: center; text-align: center; min-height: 40px; align-content: start; }
   @media (max-width: 1200px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+  .pager button { min-width: 40px; padding: 4px 12px; font-size: 20px; line-height: 1.2; }
+  .pager .dot { min-width: 0; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--kmd-ink) 22%, transparent); }
+  .pager .dot.chosen { width: 26px; background: var(--ember); }
+  .pager span { margin-inline-start: 6px; font-size: 12.5px; color: var(--kmd-muted); }
   .credit { margin-top: 10px; font-size: 11.5px; color: var(--kmd-muted); }
   .msg { margin-top: 16px; font-size: 13px; color: var(--kmd-accent); }
   .err { margin-top: 12px; font-size: 13px; color: var(--kmd-warning); }

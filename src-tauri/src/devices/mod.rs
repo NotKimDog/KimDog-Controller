@@ -1,5 +1,6 @@
 mod brands;
 mod common;
+pub mod portable;
 
 pub use brands::moza::{bluetooth, firmware, protocol, settings};
 pub use brands::{logitech, moza, thrustmaster};

@@ -6,6 +6,14 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: Device Manager splits into pages, with arrows, when your gear no longer fits.
+- New: A phone or tablet on a USB cable shows in Device Manager.
+- Improved: Ambient RGB effects run much more smoothly, especially through the bridge server.
+- New: Room lights have their own card in Device Manager, where you can rename, reorder and identify them.
+- Bug Fix: Picking a startup animation with “Use This” did nothing.
+- Improved: Indicator, redline and startup previews, and effect menus, play on your lights.
+- Improved: Ambient RGB changes reach your lights and are saved as you make them.
+- New: Ambient RGB can drive Bluetooth lights through a KimDog RGB Bridge server, for PCs without Bluetooth.
 - Improved: Games shows your own hardware and exactly what each game supports.
 - Improved: Every page uses the whole window.
 - Improved: Device pages share one header, named like the card you clicked, without a second picture of the device.

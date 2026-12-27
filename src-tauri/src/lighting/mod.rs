@@ -8,6 +8,7 @@ use std::time::Instant;
 pub mod alerts;
 #[cfg(windows)]
 mod bluetooth;
+pub mod bridge;
 pub mod buttons;
 pub mod effects;
 pub mod indicators;
@@ -79,6 +80,8 @@ pub(crate) const INDICATOR_GREEN: [u8; 3] = [0, 255, 0];
 pub struct LightTrial {
     pub rim: Option<(Vec<[u8; 3]>, std::time::Instant)>,
     pub buttons: Option<(Vec<[u8; 3]>, std::time::Instant)>,
+    /// The room lights.
+    pub room: Option<(Vec<[u8; 3]>, std::time::Instant)>,
 }
 
 impl LightTrial {

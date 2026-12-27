@@ -8,11 +8,12 @@
   import EffectPicker from "./EffectPicker.svelte";
   import * as info from "../effect-info";
   import Star from "./Star.svelte";
+  import RgbBridge from "./RgbBridge.svelte";
   import { ordered } from "../favourites.svelte";
   import type { Rule } from "../lighting";
   import type { Settings, Options } from "../lighting";
   import { invoke } from "@tauri-apps/api/core";
-  type View = {settings:Settings;effects:string[];startup:string[];status:string};
+  type View = {settings:Settings;effects:string[];startup:string[];status:string;lights:number};
   let { ambient, hardwareAvailable = true }: { ambient: boolean; hardwareAvailable?: boolean } = $props();
   let view = $state<View | null>(null);
   let draft = $state<Settings | null>(null);
@@ -21,12 +22,16 @@
   let presetName = $state("");
   let pixels = $state<number[][]>([]);
   let error = $state("");
+  // Why a preview could not be shown on the hardware.
+  let tryProblem = $state("");
   let message = $state("");
   let saving = $state(false);
   let playing = $state(true);
   let previewVersion = 0;
   let bootStart = $state<number | null>(null);
   let ambientPreviewCount = $state<number | undefined>(6);
+  // As many lights as are connected; the number typed only when none are.
+  const roomCount = $derived(view?.lights || Math.min(32, Math.max(1, Math.round(ambientPreviewCount ?? 6))));
   let previewRpm = $state<number | null>(null);
   let previewStart = 0;
   let pending = false;
@@ -57,7 +62,7 @@
     ["Indicators", "Indicators", "Turn signals", "M9 6l-6 6 6 6zM15 6l6 6-6 6z"],
     ...(ambient ? [] : [["Effects", "Telemetry Effects", "Flags, warnings and lamps", "M13 3L5 13h6l-1 8 8-11h-6z"]]),
     ["LED Colours", ambient ? "Light Colours" : "RPM Colours", "A colour for each light", "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"],
-    ...(ambient ? [["Bluetooth Devices", "Bluetooth Devices", "Connect your strips", "M7 8l10 8-5 5V3l5 5L7 16"]] : []),
+    ...(ambient ? [["Bluetooth Devices", "Bluetooth Devices", "Strips, here or on a server", "M7 8l10 8-5 5V3l5 5L7 16"]] : []),
     ...(buttons ? [["Buttons", "Buttons", "Colours and animation", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"]] : []),
   ]);
   const QUICK = ["#FF2D3D", "#FF7A00", "#FFD400", "#22D060", "#00DDFF", "#2F6BFF", "#8B5CF6", "#FF2FB0", "#FFFFFF"];
@@ -67,6 +72,31 @@
   const stable = (value: object) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item)
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
   const dirty = $derived(!!draft && !!view && stable(draft) !== stable(view.settings));
+
+  // The room lights take every change as it is made, so there is nothing to
+  // press. A dragged slider is sent a few times a second on the way.
+  let sent = "";
+  let liveTimer: number | undefined;
+  const wanted = $derived(draft ? stable(draft) : "");
+  function saveLive() {
+    window.clearTimeout(liveTimer);
+    liveTimer = undefined;
+    applying = applying.then(async () => {
+      if (!draft || !view) return;
+      const settings = $state.snapshot(draft);
+      const next = stable(settings);
+      if (next === sent || next === stable(view.settings)) return;
+      sent = next;
+      try {
+        await invoke("save_rgb", { settings, ambient, replay: false });
+        view.settings = settings;
+        error = "";
+      } catch (reason) { sent = ""; error = String(reason); }
+    });
+  }
+  $effect(() => {
+    if (ambient && wanted && dirty && liveTimer === undefined) liveTimer = window.setTimeout(saveLive, 150);
+  });
 
   async function findButtons() {
     if (ambient || buttonsBusy) return;
@@ -99,7 +129,11 @@
     const optionsTimer = repeat(() => { if (tab === "Effects") void loadOptions(); }, 1500);
     void findButtons();
     const buttonTimer = repeat(findButtons, 2000);
-    return () => { statusTimer?.(); previewTimer?.(); buttonTimer?.(); optionsTimer?.(); };
+    return () => {
+      statusTimer?.(); previewTimer?.(); buttonTimer?.(); optionsTimer?.();
+      // Leaving the page must not lose the last change.
+      if (liveTimer !== undefined) saveLive();
+    };
   });
 
   async function load() {
@@ -127,8 +161,17 @@
       if (previewEffect && setRules) settings.telemetry_effects = $state.snapshot(setRules);
       const frame = await invoke<number[][]>("preview_rgb", {settings, boot: bootStart !== null,
         seconds, ambient,
-        count: ambient ? Math.min(32, Math.max(1, Math.round(ambientPreviewCount ?? 6))) : 10, previewRpm, previewSignal, previewEffect});
-      if (playing && version === previewVersion) { pixels = frame; buttonPixels = caps; }
+        count: ambient ? roomCount : 10, previewRpm, previewSignal, previewEffect});
+      if (playing && version === previewVersion) {
+        pixels = frame;
+        buttonPixels = caps;
+        // Something being tried out plays on the hardware as well as here.
+        const starting = bootStart !== null && now - bootStart < (startupLength(own.startup) + 1) * 1000;
+        const flashing = previewRpm !== null && now - previewStart < 6000;
+        if (starting || flashing || previewSignal !== null) {
+          await onWheel(frame, starting ? caps : []).then(() => tryProblem = "", (reason) => tryProblem = String(reason));
+        }
+      }
     } catch (reason) { error = String(reason); }
     finally { pending = false; }
   }
@@ -168,7 +211,7 @@
   function lights(change: Partial<Settings>, seconds: number, extra: Record<string, unknown> = {}) {
     return invoke<number[][]>("preview_rgb", {
       settings: { ...$state.snapshot(draft!), ...change, ...FULL }, seconds, ambient, boot: false,
-      count: ambient ? Math.min(32, Math.max(1, Math.round(ambientPreviewCount ?? 6))) : 10,
+      count: ambient ? roomCount : 10,
       previewRpm: null, previewSignal: null, previewEffect: null, ...extra,
     });
   }
@@ -189,10 +232,11 @@
       seconds: seconds % startupLength(String(value)), colours: $state.snapshot(buttons!.colours), boot: true,
     });
 
-  // Menus show on the wheel what they draw. The room lights have no wheel.
-  const onWheel = $derived(ambient ? undefined
+  // Menus show on the hardware what they draw.
+  const onWheel = $derived(ambient
+    ? (frame: number[][]) => invoke("show_on_lights", { frame })
     : (rim: number[][], buttons: number[][]) => invoke("show_on_wheel", { rim: rim.length ? rim : null, buttons: buttons.length ? buttons : null }));
-  const WHEEL_NOTE = "This is playing on your wheel too. Nothing changes until you choose it.";
+  const WHEEL_NOTE = $derived(`This is playing on your ${ambient ? "lights" : "wheel"} too. Nothing changes until you choose it.`);
 
   function pickStartup(change: Partial<typeof own>) {
     if (!draft) return;
@@ -242,6 +286,7 @@
     previewSignal = null;
     previewEffect = null;
     bootStart = null;
+    tryProblem = "";
     previewStart = performance.now();
   }
 
@@ -379,7 +424,7 @@
       <div class="stage-head">
         <span class="pill" class:live={draft.enabled && hardwareAvailable && !/unavailable/i.test(view.status)} class:warn={/unavailable/i.test(view.status)} role="status">{hardwareAvailable ? view.status : "Preview Only on This System"}</span>
         <div class="stage-actions">
-          {#if ambient}
+          {#if ambient && !view.lights}
             <label class="count">Lights <input type="number" min="1" max="32" step="1" bind:value={ambientPreviewCount}
               oninput={() => previewVersion += 1} /></label>
           {/if}
@@ -435,7 +480,7 @@
           <div class="cards">
             <section class="card">
               <h2>Effect</h2>
-              <EffectPicker label="Effect" title="Idle Effect" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
+              <EffectPicker label="Effect" title="Idle Effect" onShow={onWheel} note={WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
               <button onclick={resetPreview}>Play From the Start</button>
             </section>
             <section class="card">
@@ -463,7 +508,8 @@
             <section class="card">
               <h2>Animation</h2>
               <EffectPicker label="Animation" title="Startup Animation" value={own.startup} items={named(view.startup, info.STARTUP)} frame={startupFrame} below={buttons ? buttonStartupFrame : undefined}
-                onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} />
+                settings={startupSettings} onPick={(value) => pickStartup({ startup: String(value) })}
+                onShow={onWheel} note={WHEEL_NOTE} />
               <p class="note">{buttonsRim ? `Saved for your ${buttonsRim} wheel. The lights${buttons ? " and buttons" : ""} play it together, then hold green when all is well, amber or red if not.` : "It ends green when all is well, amber or red if not."}</p>
               {#if own.startup === "Custom Startup Sequence"}<label class="area">Sequence <textarea rows="3" bind:value={draft.startup_sequence} aria-label="Custom startup sequence"></textarea></label>{/if}
               {#if ambient}{@render option("Start With the Wheel", "Plays at the same time as the wheel’s startup.", draft.synchronize_startup, (on) => draft!.synchronize_startup = on)}{/if}
@@ -498,7 +544,7 @@
               {@render option("Flash at Redline", "", draft.redline_flash, (on) => draft!.redline_flash = on)}
               {#if draft.redline_flash}
                 {#if options}
-                  <EffectPicker label="Flash Style" title="Redline Flash" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
+                  <EffectPicker label="Flash Style" title="Redline Flash" onShow={onWheel} note={WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
                 {/if}
                 {#if draft.redline_style === 1}{@render colour("Flash Colour", "redline_colour")}{/if}
                 {@render level("Flash Speed", draft.flash_speed, 0.25, 3, 0.25, `${draft.flash_speed.toFixed(2)}×`, (value) => draft!.flash_speed = value)}
@@ -550,8 +596,9 @@
           </section>
         {:else if tab === "Bluetooth Devices"}
           <div class="cards">
+            <RgbBridge />
             <section class="card">
-              <h2>Bluetooth Lights</h2>
+              <h2>This PC’s Bluetooth</h2>
               {@render option("Connect Automatically", "Joins compatible Bluetooth lights when it finds them.", draft.auto_connect_lights, (on) => draft!.auto_connect_lights = on, !hardwareAvailable)}
               <label class="area">Extra Bluetooth Addresses
                 <textarea rows="4" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
@@ -593,15 +640,17 @@
       {/if}
     </div>
 
-    {#if dirty || message}
+    {#if message || (dirty && !ambient)}
       <footer class="savebar">
-        <span class:dirty role="status">{message || "Unsaved changes"}</span>
-        <button onclick={reloadSaved} disabled={saving || !dirty}>Discard</button>
-        <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save Changes</button>
+        <span class:dirty={dirty && !ambient} role="status">{message || "Unsaved changes"}</span>
+        {#if !ambient}
+          <button onclick={reloadSaved} disabled={saving || !dirty}>Discard</button>
+          <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save Changes</button>
+        {/if}
       </footer>
     {/if}
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error || tryProblem}<p class="error" role="alert">{error || tryProblem}</p>{/if}
 </div>
 
 <style>

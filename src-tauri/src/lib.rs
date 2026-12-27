@@ -332,6 +332,17 @@ pub fn run() {
             commands::list_rgb_profiles,
             commands::save_rgb_profile,
             commands::save_rgb,
+            commands::show_on_lights,
+            commands::get_room_lights,
+            commands::get_portable_devices,
+            commands::name_room_light,
+            commands::move_room_light,
+            commands::identify_room_light,
+            commands::get_rgb_bridge,
+            commands::set_rgb_bridge,
+            commands::find_rgb_bridge,
+            commands::scan_rgb_bridge,
+            commands::use_rgb_bridge_light,
             commands::preview_rgb,
             commands::preview_buttons,
             commands::test_button_rpm,
@@ -414,6 +425,10 @@ pub fn run() {
                 format!("{} · {} · v{}", info.name, info.platform, info.version)
             };
             app.manage(state);
+            app.state::<Arc<AppState>>()
+                .rgb_bridge
+                .write()
+                .load(app.path().app_local_data_dir()?.join("rgb-bridge.json"));
             let account =
                 account::Account::new(app.path().app_local_data_dir()?.join("account.dpapi"))?;
             app.manage(account.clone());

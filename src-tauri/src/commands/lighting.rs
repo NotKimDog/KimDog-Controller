@@ -138,6 +138,8 @@ pub struct RgbView {
     status: String,
     wheel_connected: bool,
     wheel_preview_active: bool,
+    /// Room lights being driven now; none for the wheel.
+    lights: usize,
 }
 
 #[tauri::command]
@@ -157,6 +159,13 @@ pub fn get_rgb(state: State<'_, Arc<AppState>>, ambient: bool) -> RgbView {
             .wheel_colour_preview
             .read()
             .is_some_and(|(_, until)| std::time::Instant::now() < until),
+        lights: if ambient {
+            state
+                .ambient_lights
+                .load(std::sync::atomic::Ordering::Relaxed)
+        } else {
+            0
+        },
     }
 }
 
@@ -182,6 +191,232 @@ pub fn save_rgb(
     Ok(())
 }
 
+#[derive(serde::Serialize)]
+pub struct BridgeView {
+    address: String,
+    configured: bool,
+    online: bool,
+    problem: String,
+    lights: Vec<crate::lighting::bridge::Light>,
+}
+
+fn bridge_view(state: &AppState) -> BridgeView {
+    let bridge = state.rgb_bridge.read();
+    BridgeView {
+        address: bridge
+            .config
+            .as_ref()
+            .map(|config| config.address.clone())
+            .unwrap_or_default(),
+        configured: bridge.config.is_some(),
+        online: bridge.online,
+        problem: bridge.problem.clone(),
+        lights: bridge.lights.clone(),
+    }
+}
+
+/// The token stays in the backend: the page only learns whether one is set.
+#[tauri::command]
+pub fn get_rgb_bridge(state: State<'_, Arc<AppState>>) -> BridgeView {
+    bridge_view(&state)
+}
+
+/// Connects to a bridge server, or forgets it when the address is empty.
+#[tauri::command]
+pub async fn set_rgb_bridge(
+    state: State<'_, Arc<AppState>>,
+    address: String,
+    token: String,
+) -> Result<BridgeView, String> {
+    use crate::lighting::bridge;
+    if address.trim().is_empty() {
+        state.rgb_bridge.write().save(None)?;
+        return Ok(bridge_view(&state));
+    }
+    let kept = state
+        .rgb_bridge
+        .read()
+        .config
+        .as_ref()
+        .map(|config| config.token.clone());
+    let token = match token.trim() {
+        "" => kept.ok_or("Paste the token from the server’s rgb_server.json file.")?,
+        typed => typed.to_string(),
+    };
+    let config = bridge::Config {
+        address: bridge::address(&address)?,
+        token,
+    };
+    let lights = bridge::status(&bridge::client(), &config).await?;
+    {
+        let mut bridge = state.rgb_bridge.write();
+        bridge.save(Some(config))?;
+        bridge.lights = lights;
+        bridge.online = true;
+    }
+    Ok(bridge_view(&state))
+}
+
+#[tauri::command]
+pub async fn find_rgb_bridge() -> Option<String> {
+    use crate::lighting::bridge;
+    bridge::find(&bridge::client()).await
+}
+
+/// Has the server look for lights, then reads back what it knows.
+#[tauri::command]
+pub async fn scan_rgb_bridge(state: State<'_, Arc<AppState>>) -> Result<BridgeView, String> {
+    use crate::lighting::bridge;
+    let config = state.rgb_bridge.read().config.clone();
+    let config = config.ok_or("No server is set up.")?;
+    let client = bridge::client();
+    bridge::scan(&client, &config).await?;
+    let lights = bridge::status(&client, &config).await?;
+    state.rgb_bridge.write().lights = lights;
+    Ok(bridge_view(&state))
+}
+
+#[tauri::command]
+pub async fn use_rgb_bridge_light(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    on: bool,
+) -> Result<BridgeView, String> {
+    use crate::lighting::bridge;
+    let config = state.rgb_bridge.read().config.clone();
+    let config = config.ok_or("No server is set up.")?;
+    let client = bridge::client();
+    bridge::enable(&client, &config, &id, on).await?;
+    let lights = bridge::status(&client, &config).await?;
+    state.rgb_bridge.write().lights = lights;
+    Ok(bridge_view(&state))
+}
+
+#[tauri::command]
+pub async fn get_portable_devices() -> Vec<crate::devices::portable::Portable> {
+    crate::devices::portable::connected().await
+}
+
+#[derive(serde::Serialize)]
+pub struct RoomLight {
+    id: String,
+    /// Yours if you gave it one, else what the light calls itself.
+    name: String,
+    connected: bool,
+    enabled: bool,
+    /// Held by the bridge server, not this PC's Bluetooth.
+    server: bool,
+}
+
+/// Every room light, in the order effects run along them.
+fn room_lights(state: &AppState) -> Vec<RoomLight> {
+    use crate::lighting::bridge::address_text;
+    let local = state.local_lights.read().clone();
+    let bridge = state.rgb_bridge.read();
+    let named = |id: &str, own: Option<&str>| {
+        bridge
+            .prefs
+            .names
+            .get(id)
+            .cloned()
+            .or_else(|| own.filter(|name| !name.is_empty()).map(str::to_owned))
+            .unwrap_or_else(|| "Bluetooth Light".into())
+    };
+    let mut lights: Vec<RoomLight> = local
+        .into_iter()
+        .map(|(address, connected)| {
+            let id = address_text(address);
+            RoomLight {
+                name: named(&id, None),
+                id,
+                connected,
+                enabled: true,
+                server: false,
+            }
+        })
+        .chain(bridge.lights.iter().map(|light| RoomLight {
+            id: light.id.clone(),
+            name: named(&light.id, light.name.as_deref()),
+            connected: bridge.online && light.connected,
+            enabled: light.enabled,
+            server: true,
+        }))
+        .collect();
+    let mut order: Vec<String> = lights.iter().map(|light| light.id.clone()).collect();
+    bridge.prefs.sort(&mut order);
+    lights.sort_by_key(|light| order.iter().position(|id| *id == light.id));
+    lights
+}
+
+#[tauri::command]
+pub fn get_room_lights(state: State<'_, Arc<AppState>>) -> Vec<RoomLight> {
+    room_lights(&state)
+}
+
+/// An empty name goes back to the light's own.
+#[tauri::command]
+pub fn name_room_light(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    name: String,
+) -> Result<Vec<RoomLight>, String> {
+    let name = name.trim();
+    if id.len() > 128 || name.chars().count() > 48 {
+        return Err("Keep the name under 48 characters.".into());
+    }
+    {
+        let mut bridge = state.rgb_bridge.write();
+        if name.is_empty() {
+            bridge.prefs.names.remove(&id);
+        } else {
+            bridge.prefs.names.insert(id, name.to_string());
+        }
+        bridge.save_prefs()?;
+    }
+    Ok(room_lights(&state))
+}
+
+/// Moves a light one place earlier or later along the effects.
+#[tauri::command]
+pub fn move_room_light(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    earlier: bool,
+) -> Result<Vec<RoomLight>, String> {
+    let mut order: Vec<String> = room_lights(&state)
+        .into_iter()
+        .map(|light| light.id)
+        .collect();
+    if let Some(at) = order.iter().position(|known| *known == id) {
+        let to = if earlier {
+            at.saturating_sub(1)
+        } else {
+            (at + 1).min(order.len() - 1)
+        };
+        order.swap(at, to);
+        let mut bridge = state.rgb_bridge.write();
+        bridge.prefs.order = order;
+        bridge.save_prefs()?;
+    }
+    Ok(room_lights(&state))
+}
+
+/// Flashes one light white for a few seconds.
+#[tauri::command]
+pub fn identify_room_light(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    if !state.rgb.read().ambient.settings.enabled {
+        return Err("Turn on “Send to Lights” in Ambient RGB first.".into());
+    }
+    if state
+        .lights_paused
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return Err("The lights are stopped. Press Start lights first.".into());
+    }
+    *state.identify_light.write() = Some((id, std::time::Instant::now()));
+    Ok(())
+}
+
 /// The buttons as one telemetry effect would light them, for its preview.
 #[tauri::command]
 pub fn preview_effect_buttons(
@@ -191,6 +426,25 @@ pub fn preview_effect_buttons(
 ) -> Vec<[u8; 3]> {
     let pixel = crate::lighting::alerts::flat(&rule, seconds.clamp(0.0, 86400.0), 1.);
     vec![pixel; count.min(32)]
+}
+
+/// Shows an open menu's frame on the room lights without saving anything.
+#[tauri::command]
+pub fn show_on_lights(state: State<'_, Arc<AppState>>, frame: Vec<[u8; 3]>) -> Result<(), String> {
+    if frame.len() > 32 {
+        return Err("That is more lights than can be driven.".into());
+    }
+    if !state.rgb.read().ambient.settings.enabled {
+        return Err("Turn on “Send to Lights” to see it on your lights.".into());
+    }
+    if state
+        .lights_paused
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return Err("The lights are stopped. Press Start lights to see it.".into());
+    }
+    state.light_trial.write().room = Some((frame, std::time::Instant::now()));
+    Ok(())
 }
 
 /// Shows an open menu's frame on the wheel without saving anything.
