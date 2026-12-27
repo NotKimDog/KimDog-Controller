@@ -20,7 +20,7 @@
   const sections: Section[] = ["General", "Appearance", "Controller", "Backups", "Updates", "Status", "Advanced", "About"];
   const links = [
     { title: "Website", url: "https://kimdog-logistics.com/controller" },
-    { title: "Help and support", url: "https://kimdog-logistics.com/support" },
+    { title: "Help and Support", url: "https://kimdog-logistics.com/support" },
     { title: "GitHub", url: "https://github.com/NotKimDog/KimDog-Controller" },
   ];
   async function visit(url: string) {
@@ -145,13 +145,13 @@
   <header class="top">
     <h1>Settings</h1>
     {#if sync}
-      <button class="sync-state" class:ok={sync === "synced"} class:warn={sync === "offline"} title="Check again"
+      <button class="sync-state" class:ok={sync === "synced"} class:warn={sync === "offline"} title="Check Again"
         disabled={sync === "saving"} onclick={() => void syncNow()}>
         <Icon name="cloud" size={16} /><span role="status">{syncText[sync]}</span><Icon name="refresh" size={14} />
       </button>
     {/if}
   </header>
-  <nav aria-label="Settings sections">
+  <nav aria-label="Settings Sections">
     {#each sections as item (item)}
       <button aria-current={section === item ? "page" : undefined} onclick={() => section = item}>{item}</button>
     {/each}
@@ -162,14 +162,14 @@
       {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
       {#if section === "General" && preferences}
         <section class="card">
-          {@render heading("power", "Startup and tray", "How KimDog opens, hides and closes.")}
+          {@render heading("power", "Startup and Tray", "How KimDog opens, hides and closes.")}
           {#if info?.platform === "Windows"}
             {@render row("power", "Start with Windows", "Open KimDog when you sign in.", autostart ?? false, (value) => void toggleAutostart(value), autostart === null || autostartPending)}
           {/if}
-          {@render pref("start_minimized", "minimise", "Start minimised", "Takes effect next time KimDog starts.")}
-          {@render row("bell", "Connection sounds", "A short tone when a device is plugged in or drops out.", sounds.connections, setConnectionSounds)}
-          {@render pref("minimize_to_tray", "tray", "Minimise to the system tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
-          {@render pref("close_to_tray", "close", "Close button hides to the tray", "Use Quit in the tray menu to exit.")}
+          {@render pref("start_minimized", "minimise", "Start Minimised", "Takes effect next time KimDog starts.")}
+          {@render row("bell", "Connection Sounds", "A short tone when a device is plugged in or drops out.", sounds.connections, setConnectionSounds)}
+          {@render pref("minimize_to_tray", "tray", "Minimise to the System Tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
+          {@render pref("close_to_tray", "close", "Close Button Hides to the Tray", "Use Quit in the tray menu to exit.")}
         </section>
         <div class="pair">
         <section class="card">
@@ -177,10 +177,10 @@
           {@render pref("performance_mode", "bolt", "Performance Mode", "Refresh readouts twice a second while KimDog is in the background. Game output is unaffected.")}
         </section>
         <section class="card">
-          {@render heading("games", "Privacy and games", "What is shown, shared and set up for you.")}
+          {@render heading("games", "Privacy and Games", "What is shown, shared and set up for you.")}
           {@render pref("privacy_mode", "eye-off", "Privacy Mode", "Hide names and folders on screen.")}
           {#if info?.platform === "Windows"}
-            {@render pref("automatic_telemetry_setup", "plug", "Set up game telemetry automatically", "Install and update the files for detected games. Games in use are updated after they close.")}
+            {@render pref("automatic_telemetry_setup", "plug", "Set Up Game Telemetry Automatically", "Install and update the files for detected games. Games in use are updated after they close.")}
           {/if}
           {#if info && ["Windows", "Linux", "macos"].includes(info.platform)}
             {@render pref("discord_rich_presence", "chat", "Discord Rich Presence", "Show the game or page you are on. Privacy Mode pauses it.")}
@@ -193,15 +193,15 @@
           onSet={set} />
         <section class="card">
           {@render heading("sidebar", "Layout", "How much fits on screen.")}
-          {@render pref("compact_density", "density", "Compact density", "Fit more on small rig monitors.")}
+          {@render pref("compact_density", "density", "Compact Density", "Fit more on small rig monitors.")}
         </section>
       {:else if section === "Controller" && info}
         <section class="card">
           {@render heading("steering-wheel", "Controller", "These two stay on this PC.")}
-          {@render row("profiles", "Follow game presets", "Switch preset when a game you have tied to one is running.", followGame, (enabled) => void run(async () => {
+          {@render row("profiles", "Follow Game Presets", "Switch preset when a game you have tied to one is running.", followGame, (enabled) => void run(async () => {
             await invoke("set_follow_game", { enabled }); followGame = enabled; return "Follow game updated.";
           }), busy)}
-          {@render row("mapping", "Send mapped keyboard input", info.platform === "Windows" ? "Turn button maps into key presses." : "Available on Windows.", keyboardOutput, (enabled) => void run(async () => {
+          {@render row("mapping", "Send Mapped Keyboard Input", info.platform === "Windows" ? "Turn button maps into key presses." : "Available on Windows.", keyboardOutput, (enabled) => void run(async () => {
             const view = await invoke<{ settings: Record<string, unknown> }>("get_input");
             await invoke("save_input", { settings: { ...view.settings, enabled } });
             keyboardOutput = enabled; return "Keyboard output updated.";
@@ -217,41 +217,41 @@
         <section class="card">
           {@render heading("wrench", "Troubleshooting", "For when something is not behaving.")}
           {@render pref("developer_mode", "debug", "Developer Mode", "Show the Debug Console in the sidebar, with live telemetry, input timings and diagnostic exports.")}
-          <div class="row"><button class="with-icon" onclick={onRunSetup}><Icon name="refresh" size={16} /> Run setup again</button></div>
+          <div class="row"><button class="with-icon" onclick={onRunSetup}><Icon name="refresh" size={16} /> Run Setup Again</button></div>
         </section>
   {:else if section === "Backups" && backups}
     <section class="card sync">
-      {@render heading("cloud", "Cloud sync", "Your settings, kept with your KimDog account.")}
+      {@render heading("cloud", "Cloud Sync", "Your settings, kept with your KimDog account.")}
       <p>Presets, lighting and telemetry effects, button maps, stalks and vibration are saved to your account as they change. A newer copy from another PC is loaded at the next start, after this PC's files are backed up.</p>
       <p role="status" class:success={cloud?.status === "synced"}>{cloud?.message ?? "Checking…"}</p>
       <div class="row">
         {#if cloud?.status === "conflict"}
-          <button class="primary" disabled={syncing} onclick={() => cloudSync("local")}>Keep this PC's settings</button>
+          <button class="primary" disabled={syncing} onclick={() => cloudSync("local")}>Keep This PC's Settings</button>
           <button disabled={syncing} onclick={() => {
             if (window.confirm("Replace this PC's settings with the cloud copy at the next start? KimDog backs up the current ones first.")) void cloudSync("cloud");
-          }}>Use the cloud copy</button>
+          }}>Use the Cloud Copy</button>
         {:else}
-          <button disabled={syncing} onclick={() => cloudSync()}>Sync now</button>
+          <button disabled={syncing} onclick={() => cloudSync()}>Sync Now</button>
         {/if}
       </div>
     </section>
     <section class="card sync">
-      {@render heading("backup", "Local backup and transfer", "Keep a copy, or move your setup to another PC.")}
+      {@render heading("backup", "Local Backup and Transfer", "Keep a copy, or move your setup to another PC.")}
       <p>Backups include mappings, stalk settings, presets, RGB and the game list. Keep the ZIP backup to move settings to another PC. Older JSON backups can still be imported.</p>
       <p class="path">{privacy.path(backups.root + "\\Backups")}</p>
       <button class="primary with-icon" onclick={() => run(async () => {
         selected = await invoke<string>("create_settings_backup"); return "Created " + selected;
-      })} disabled={busy}><Icon name="backup" size={16} /> Create settings backup</button>
+      })} disabled={busy}><Icon name="backup" size={16} /> Create Settings Backup</button>
       <div class="row">
-        <label>Backup file path <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={path} placeholder="C:\…\settings-backup.zip" /></label>
+        <label>Backup File Path <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={path} placeholder="C:\…\settings-backup.zip" /></label>
         <button disabled={busy || !path.trim()} onclick={() => run(async () => {
           selected = await invoke<string>("import_settings_backup",{path: path.trim().replace(/^"|"$/g,"")});
           return "Backup imported. Select Restore on restart to apply it.";
-        })}>Import bundle</button>
+        })}>Import Bundle</button>
       </div>
       <div class="row">
-        <label>Saved backup <select bind:value={selected}>
-          <option value="">Choose a backup</option>
+        <label>Saved Backup <select bind:value={selected}>
+          <option value="">Choose a Backup</option>
           {#each backups.snapshots as snapshot (snapshot)}<option value={snapshot}>{snapshot}</option>{/each}
         </select></label>
         <button disabled={busy || !selected} onclick={() => {
@@ -261,13 +261,13 @@
               return "Restore queued for the next launch.";
             });
           }
-        }}>Restore on restart</button>
+        }}>Restore on Restart</button>
       </div>
       {#if backups.restore_pending}<p class="success">A restore is queued for the next launch.</p>{/if}
     </section>
   {/if}
     </div>
-    <aside aria-label="About this app">
+    <aside aria-label="About This App">
       <img src="/kimdog.png" alt="" />
       <h2>KimDog Controller</h2>
       {#if info}<strong>V{info.version}</strong>{/if}
@@ -275,8 +275,8 @@
       {#each links as link (link.url)}
         <button class="link" onclick={() => visit(link.url)}>{link.title}</button>
       {/each}
-      <button class="link" onclick={() => section = "About"}>Credits and licences</button>
-      <button class="primary" onclick={() => section = "Updates"}>Check for updates</button>
+      <button class="link" onclick={() => section = "About"}>Credits and Licences</button>
+      <button class="primary" onclick={() => section = "Updates"}>Check for Updates</button>
     </aside>
   </div>
 </div>

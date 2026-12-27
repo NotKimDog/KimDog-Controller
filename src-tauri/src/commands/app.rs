@@ -102,13 +102,13 @@ pub fn get_navigation() -> Vec<NavItem> {
         },
         NavItem {
             id: "mapping".into(),
-            label: "Button map".into(),
+            label: "Button Map".into(),
             icon: "edit".into(),
             section: Some("configuration".into()),
         },
         NavItem {
             id: "share".into(),
-            label: "Share setup".into(),
+            label: "Share Setup".into(),
             icon: "library".into(),
             section: Some("configuration".into()),
         },
@@ -433,7 +433,7 @@ pub async fn begin_runtime(
             state.runtime_started.store(true, Ordering::Release);
             crate::games::detection::start(&state, state.documents.clone());
             let base = state.clone();
-            std::thread::spawn(move || crate::devices::settings::bluetooth_on_once(&base));
+            std::thread::spawn(move || crate::devices::settings::base_defaults_once(&base));
             crate::presets::import::start(&state);
             crate::wheelbase::apply::start(&state);
             crate::telemetry::start(&state, app.clone());

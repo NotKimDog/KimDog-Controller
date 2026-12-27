@@ -18,7 +18,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Min"),
                 $group,
-                "Range start",
+                "Range Start",
                 PEDAL_REGISTER,
                 &[$min],
                 2,
@@ -27,7 +27,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Max"),
                 $group,
-                "Range end",
+                "Range End",
                 PEDAL_REGISTER,
                 &[$max],
                 2,
@@ -36,7 +36,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Y1"),
                 $group,
-                "Curve at 20%",
+                "Curve At 20%",
                 PEDAL_REGISTER,
                 &[$y[0]],
                 4,
@@ -45,7 +45,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Y2"),
                 $group,
-                "Curve at 40%",
+                "Curve At 40%",
                 PEDAL_REGISTER,
                 &[$y[1]],
                 4,
@@ -54,7 +54,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Y3"),
                 $group,
-                "Curve at 60%",
+                "Curve At 60%",
                 PEDAL_REGISTER,
                 &[$y[2]],
                 4,
@@ -63,7 +63,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Y4"),
                 $group,
-                "Curve at 80%",
+                "Curve At 80%",
                 PEDAL_REGISTER,
                 &[$y[3]],
                 4,
@@ -72,7 +72,7 @@ macro_rules! pedal {
             item(
                 concat!($name, "Y5"),
                 $group,
-                "Curve at 100%",
+                "Curve At 100%",
                 PEDAL_REGISTER,
                 &[$y[4]],
                 4,
@@ -88,7 +88,7 @@ pub(super) static CLUTCH: [Item; 8] = pedal!("clutch", "Clutch", 7, 8, 9, [22, 2
 pub(super) static BRAKE_SENSOR: [Item; 1] = [item(
     "brakeSensor",
     "Brake",
-    "Load cell share",
+    "Load Cell Share",
     PEDAL_REGISTER,
     &[26],
     4,

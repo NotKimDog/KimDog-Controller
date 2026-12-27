@@ -42,7 +42,7 @@
 </script>
 
 <div class="live">
-  <output class="degrees" class:gone={away} aria-label="Steering angle">
+  <output class="degrees" class:gone={away} aria-label="Steering Angle">
     {#if away}—
     {:else if degrees !== null}{Math.round(degrees)}<small>°</small>
     {:else if steering}{Math.round(position * 100)}<small>%</small>

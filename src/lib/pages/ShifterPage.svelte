@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -22,7 +23,7 @@
   let tab = $state("device");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
-  const output = $derived(linux ? "Virtual controller" : "vJoy");
+  const output = $derived(linux ? "Virtual Controller" : "vJoy");
   const buttonLimit = $derived(linux ? 56 : 128);
   const gears = ["Reverse", "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5", "Gear 6", "Gear 7"];
   let view = $state<View | null>(null);
@@ -132,14 +133,14 @@
 {#snippet blipCard()}
   {#if draft && view}
     <section class="card blip">
-      <h2>Throttle blip</h2>
-      <label class="line"><span>Auto downshift throttle blip</span>
+      <h2>Throttle Blip</h2>
+      <label class="line"><span>Auto Downshift Throttle Blip</span>
         <span>{draft.blip ? "On" : "Off"} <input type="checkbox" checked={draft.blip} onchange={(event) => setBlip({ blip: event.currentTarget.checked })} /></span></label>
-      <label class="slider"><span class="line">Blip output<output>{blipPercent}%</output></span>
+      <label class="slider"><span class="line">Blip Output<output use:typed>{blipPercent}%</output></span>
         <input type="range" min="0" max="100" value={blipPercent} disabled={!draft.blip} style="--fill:{slid(blipPercent, 0, 100)}"
           oninput={(event) => draft && (draft.blip_percent = Number(event.currentTarget.value))}
           onchange={(event) => setBlip({ blip_percent: Number(event.currentTarget.value) })} /></label>
-      <label class="slider"><span class="line">Blip duration<output>{blipTime} ms</output></span>
+      <label class="slider"><span class="line">Blip Duration<output use:typed>{blipTime} ms</output></span>
         <input type="range" min="100" max="1000" step="10" value={blipTime} disabled={!draft.blip} style="--fill:{slid(blipTime, 100, 1000)}"
           oninput={(event) => draft && (draft.blip_ms = Number(event.currentTarget.value))}
           onchange={(event) => setBlip({ blip_ms: Number(event.currentTarget.value) })} /></label>
@@ -148,7 +149,7 @@
           <button type="button" disabled={!draft.blip} aria-pressed={blipTime === ms} onclick={() => setBlip({ blip_ms: ms })}>{name}</button>
         {/each}
       </div>
-      <p>Raises the {output} throttle for a moment when you drop one gear. It needs your gears captured on the {linux ? "Virtual output" : "vJoy output"} tab, {output} pedal output on and your game using that throttle. Some online games do not allow input assists.</p>
+      <p>Raises the {output} throttle for a moment when you drop one gear. It needs your gears captured on the {linux ? "Virtual Output" : "vJoy output"} tab, {output} pedal output on and your game using that throttle. Some online games do not allow input assists.</p>
     </section>
   {/if}
 {/snippet}
@@ -157,7 +158,7 @@
   <DeviceHeader title="Shifter" kind="shifter" />
   <div class="tabs" role="tablist">
     <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
-    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
+    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
   </div>
   {#if tab === "device"}
     <HardwarePanel kind="shifter" gear={view?.gear ?? null} extra={supported ? blipCard : undefined} />
@@ -167,33 +168,33 @@
     <form class="vjoy" onsubmit={save}>
       <div class="vjoy-cols two">
         <section class="card">
-          <div class="head"><h2>Gear output</h2></div>
+          <div class="head"><h2>Gear Output</h2></div>
           <output class="vjoy-big">{view.conflict ? "!" : view.gear === null ? "N" : view.gear === 0 ? "R" : view.gear}</output>
-          <p>{view.conflict ? "Conflicting inputs" : view.gear === null ? "Neutral or disconnected" : gears[view.gear]}</p>
-          <label class="vjoy-field">Physical shifter
+          <p>{view.conflict ? "Conflicting Inputs" : view.gear === null ? "Neutral or Disconnected" : gears[view.gear]}</p>
+          <label class="vjoy-field">Physical Shifter
             <select value={draft.device} onchange={(event) => selectDevice(event.currentTarget.value)}>
-              <option value="">Choose a connected controller</option>
+              <option value="">Choose a Connected Controller</option>
               {#if draft.device && !view.devices.some((device) => device.id === draft?.device)}
-                <option value={draft.device}>{draft.device_name || "Saved controller"} · disconnected</option>
+                <option value={draft.device}>{draft.device_name || "Saved Controller"} · disconnected</option>
               {/if}
               {#each ordered("devices", view.devices, (device) => device.name) as device (device.id)}<option value={device.id}>{device.name}</option>{/each}
             </select>
           </label>
-          <div class="vjoy-row"><button type="button" onclick={applyHgp}>Use MOZA HGP layout</button></div>
+          <div class="vjoy-row"><button type="button" onclick={applyHgp}>Use MOZA HGP Layout</button></div>
         </section>
 
         <section class="card">
-          <div class="head"><h2>Gear mapping</h2></div>
+          <div class="head"><h2>Gear Mapping</h2></div>
           <div class="gear-grid">
-            <strong>Gear</strong><strong>Physical button</strong><strong>{output} button</strong><span></span>
+            <strong>Gear</strong><strong>Physical Button</strong><strong>{output} button</strong><span></span>
             {#each gears as gear, index (gear)}
               <span class="gear" class:on={view.gear === index}>{gear}</span>
-              <input type="number" min="0" max="128" bind:value={draft.source_buttons[index]} aria-label={gear + " physical button"} />
+              <input type="number" min="0" max="128" bind:value={draft.source_buttons[index]} aria-label={gear + " Physical Button"} />
               <input type="number" min="0" max={buttonLimit} bind:value={draft.output_buttons[index]} aria-label={gear + " " + output + " button"} />
               <button type="button" disabled={!draft.device} onclick={() => {
                 after = view?.last_press?.sequence ?? 0;
                 binding = binding === index ? null : index;
-              }}>{binding === index ? "Cancel capture" : "Capture button"}</button>
+              }}>{binding === index ? "Cancel Capture" : "Capture Button"}</button>
             {/each}
           </div>
           {#if binding !== null}<p role="status">Return the shifter to neutral, then select {gears[binding]}.</p>{/if}
@@ -207,7 +208,7 @@
           {#if saved}<p role="status">{saved}</p>{/if}
           {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
         </div>
-        <button class="primary" disabled={busy}>Save shifter settings</button>
+        <button class="primary" disabled={busy}>Save Shifter Settings</button>
       </div>
     </form>
   {:else if !error}

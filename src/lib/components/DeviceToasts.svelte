@@ -64,7 +64,7 @@
       {#if toast.connected}<b aria-hidden="true">✓</b>{:else}<Spinner size={20} />{/if}
       <div>
         <strong>{toast.name}</strong>
-        <small>{toast.connected ? "Connected" : "Disconnected · waiting for it to come back"}</small>
+        <small>{toast.connected ? "Connected" : "Disconnected · Waiting for It to Come Back"}</small>
       </div>
     </li>
   {/each}

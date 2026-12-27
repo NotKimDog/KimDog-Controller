@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
   import Equaliser from "../components/Equaliser.svelte";
+  import InfoTip from "../components/InfoTip.svelte";
   import ForceCurve from "../components/ForceCurve.svelte";
   import LiveWheel from "../components/LiveWheel.svelte";
   import PresetMenu, { type Preset } from "../components/PresetMenu.svelte";
@@ -25,7 +27,7 @@
   };
   const REASONS = { binding: "your game binding", favourite: "your favourite", moza: "Moza Racing's preset" };
 
-  const TABS = [["basic", "Basic"], ["curve", "Curve & equaliser"], ["vibration", "Vibration"], ["base", "Base settings"]] as const;
+  const TABS = [["basic", "Basic"], ["curve", "Curve & Equaliser"], ["vibration", "Vibration"], ["base", "Base Settings"]] as const;
   // What the base itself accepts, where that is narrower than a preset can hold.
   const LIMITS: Record<string, [number, number]> = {
     maximumSteeringAngle: [90, 2700], maximumGameSteeringAngle: [90, 2700],
@@ -33,8 +35,21 @@
   };
   const SOFT_STOP: [string, number][] = [["Soft", 56], ["Middle", 78], ["Hard", 100]];
   const RANGES = ["maximumSteeringAngle", "maximumGameSteeringAngle"];
-  // Shown on the other tabs, from the preset.
-  const IN_PRESET = /^(softStrength$|eq\d|curve|game)/;
+  // What MOZA rates each base for, in newton metres.
+  const PEAK_TORQUE: Record<string, number> = { R3: 3.9, R5: 5.5, R9: 9, R12: 12, R16: 16, R21: 21, R25: 25 };
+  // The sliders that are a share of that.
+  const IN_TORQUE = ["gameForceFeedbackStrength", "maximumTorque"];
+  // Left off the Base settings tab, as the other tabs show them.
+  const ELSEWHERE = /^(softStrength|softStiffness|softRetain|temperatureStrategy|protection|protectionMode|wheelInertia|forceFeedback|road|interpolation|eq\d|curve.*|game.*)$/;
+  // Kept on the base, shown in the column each belongs to.
+  const BESIDE: Record<string, string[]> = {
+    softLimitStrength: ["temperatureStrategy", "softStiffness", "softRetain"],
+    Safety: ["forceFeedback", "protection", "protectionMode", "wheelInertia"],
+  };
+  type OnBase = {
+    key: string; label: string; min: number; max: number; step: number; unit: string;
+    choices: { label: string; value: number }[]; value: number | null; warning: string | null;
+  };
 
   type Kept = { devices: Base[]; baseId: string; settings: Settings | null; presets: Presets | null; health: BaseHealth | null };
   const last = recall<Kept>("wheelbase");
@@ -45,6 +60,8 @@
   let baseId = $state(last?.baseId ?? "");
   let base = $derived(bases.find((item) => item.id === baseId) ?? bases[0]);
   let moza = $derived(base?.manufacturer === "MOZA");
+  // Nothing for a base whose model is not known, rather than a guess.
+  let peak = $derived(moza ? PEAK_TORQUE[base?.name.match(/\bR\d+\b/)?.[0] ?? ""] : undefined);
   let settings = $state<Settings | null>(last?.settings ?? null);
   let presets = $state<Presets | null>(last?.presets ?? null);
   let values = $state<Record<string, number>>({ ...last?.settings?.values });
@@ -71,6 +88,28 @@
   let followed = $derived(presets?.followed ?? null);
 
   $effect(() => keep<Kept>("wheelbase", { devices, baseId, settings, presets, health }));
+
+  // These are kept on the base, not in presets, so they are read and written by themselves.
+  let onBase = $state<OnBase[]>([]);
+  const shownBase = $derived(moza && (tab === "basic" || tab === "curve") ? base?.id : undefined);
+  $effect(() => { if (shownBase) void readBase(shownBase); });
+
+  async function readBase(id: string) {
+    try { onBase = (await invoke<{ settings: OnBase[] }>("read_device_settings", { id })).settings; }
+    catch (reason) { onBase = []; error = String(reason); }
+  }
+
+  async function write(setting: OnBase, value: number) {
+    const id = base!.id;
+    // A refused or cancelled change puts the control back to what the base holds.
+    if (setting.warning && !window.confirm(setting.warning)) { await readBase(id); return; }
+    await run(async () => {
+      try {
+        setting.value = await invoke<number>("write_device_setting", { id, key: setting.key, value });
+        message = `${setting.label} saved on the base.`;
+      } catch (reason) { await readBase(id); throw reason; }
+    });
+  }
 
   // What the base was last sent, so only real changes go to it.
   let sent: Record<string, number> | null = null;
@@ -247,15 +286,42 @@
     const [low, high] = bounds(control);
     return `${Math.max(0, Math.min(1, (values[control.key] - low) / (high - low))) * 100}%`;
   };
+  // Soft stop strength is saved in presets as a steering value, and has its own column.
   const groups = (names: string[]) => names.map((title) =>
-    [title, settings?.controls.filter((control) => control.group === title) ?? []] as const);
+    [title, settings?.controls.filter((control) =>
+      control.key === "softLimitStrength" ? title === "Soft Stop" : control.group === title) ?? []] as const);
 </script>
+
+{#snippet kept(keys: string[])}
+  {#each keys as key (key)}
+    {@const setting = moza ? onBase.find((item) => item.key === key) : undefined}
+    {#if setting && setting.value !== null}
+      {@const on = setting.choices.find((choice) => choice.label === "On")}
+      {@const off = setting.choices.find((choice) => choice.label === "Off")}
+      <div class="field">
+        {#if setting.choices.length === 2 && on && off && key !== "forceFeedback"}
+          <label class="setting"><span>{setting.label}<InfoTip setting={key} label={setting.label} /></span>
+            <input type="checkbox" checked={setting.value === on.value} disabled={saving} onchange={(event) => write(setting, event.currentTarget.checked ? on.value : off.value)} /></label>
+        {:else if setting.choices.length}
+          <div class="setting"><span>{setting.label}<InfoTip setting={key} label={setting.label} /></span>
+            <div class="quick">{#each setting.choices as choice (choice.value)}<button aria-pressed={setting.value === choice.value} disabled={saving} onclick={() => write(setting, choice.value)}>{choice.label}</button>{/each}</div>
+          </div>
+        {:else}
+          <label class="setting" for={key}><span>{setting.label}<InfoTip setting={key} label={setting.label} /></span><output for={key} use:typed>{setting.value} {setting.unit}</output></label>
+          <input id={key} type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value} disabled={saving}
+            style="--fill:{(setting.value - setting.min) / (setting.max - setting.min) * 100}%"
+            oninput={(event) => setting.value = Number(event.currentTarget.value)} onchange={(event) => write(setting, Number(event.currentTarget.value))} />
+        {/if}
+      </div>
+    {/if}
+  {/each}
+{/snippet}
 
 {#snippet fields(names: string[])}
   <div class="panels">
     {#each groups(names) as [title, controls] (title)}
       <section class="panel">
-        <h2>{title === "Steering" ? "Steer settings" : title}</h2>
+        <h2>{title === "Steering" ? "Steer Settings" : title}</h2>
         {#if title === "Steering" && base}
           <div class="angle">
             <LiveWheel baseId={base.id} rimName={rim?.name} range={values.maximumSteeringAngle ?? null} numberOnly />
@@ -265,22 +331,24 @@
         {#each controls as control (control.key)}
           <div class="field">
             {#if control.key === "softLimitStrength"}
-              <div class="setting">{control.label}
+              <div class="setting"><span>{control.label}<InfoTip setting={control.key} label={control.label} /></span>
                 <div class="quick">{#each SOFT_STOP as [label, value] (label)}<button aria-pressed={values[control.key] === value} onclick={() => set(control.key, value)}>{label}</button>{/each}</div>
               </div>
             {:else if control.max === 1}
-              <label class="setting">{control.label}<input type="checkbox" checked={values[control.key] === 1} onchange={(event) => set(control.key, Number(event.currentTarget.checked))} /></label>
+              <label class="setting"><span>{control.label}<InfoTip setting={control.key} label={control.label} /></span><input type="checkbox" checked={values[control.key] === 1} onchange={(event) => set(control.key, Number(event.currentTarget.checked))} /></label>
             {:else}
-              <label class="setting" for={control.key}>{control.label}<output for={control.key}>{values[control.key]} {control.unit}</output></label>
+              <label class="setting" for={control.key}><span>{control.label}<InfoTip setting={control.key} label={control.label} />{#if peak && IN_TORQUE.includes(control.key)}<em class="torque">{(peak * values[control.key] / 100).toFixed(1)} N·m</em>{/if}</span><output for={control.key} use:typed>{values[control.key]} {control.unit}</output></label>
               <input id={control.key} type="range" min={bounds(control)[0]} max={bounds(control)[1]} value={values[control.key]}
                 oninput={(event) => set(control.key, Number(event.currentTarget.value))} style="--fill:{fill(control)}" />
               {#if control.key === "maximumSteeringAngle"}
-                <div class="quick">{#each [360, 540, 720, 900, 1080, 1440, 1800, 2700] as angle (angle)}<button aria-pressed={values[control.key] === angle} onclick={() => set(control.key, angle)}>{angle}°</button>{/each}</div>
-                <label class="setting link">Keep in-game range the same<input type="checkbox" checked={linked} onchange={(event) => link(event.currentTarget.checked)} /></label>
+                <div class="quick angles">{#each [360, 540, 720, 900, 1080, 1440, 1800, 2700] as angle (angle)}<button aria-pressed={values[control.key] === angle} onclick={() => set(control.key, angle)}>{angle}°</button>{/each}</div>
+                <label class="setting link">Keep In-Game Range the Same<input type="checkbox" checked={linked} onchange={(event) => link(event.currentTarget.checked)} /></label>
               {/if}
             {/if}
           </div>
+          {#if control.key === "softLimitStrength"}{@render kept(BESIDE.softLimitStrength)}{/if}
         {/each}
+        {@render kept(BESIDE[title] ?? [])}
       </section>
     {/each}
   </div>
@@ -299,7 +367,7 @@
     {/snippet}
     {#snippet actions()}
       {#if bases.length > 1}
-        <select aria-label="Connected base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
+        <select aria-label="Connected Base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
           {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
         </select>
       {/if}
@@ -312,12 +380,12 @@
           <PresetMenu presets={listed} selected={settings.profile_id} active={presets.active_by_category.wheelbase}
             bindings={presets.assignments_by_category.wheelbase ?? {}}
             deleted={presets.deleted} busy={saving} deviceId={base?.id ?? ""} {me} {account} onPick={pick} onDelete={remove} onRestore={restore} onRename={rename} onBind={bind} />
-          <label><input type="checkbox" checked={presets.follow_game} disabled={saving} onchange={(event) => follow(event.currentTarget.checked)} /> Follow game</label>
+          <label><input type="checkbox" checked={presets.follow_game} disabled={saving} onchange={(event) => follow(event.currentTarget.checked)} /> Follow Game</label>
           <div class="actions">
             <small role="status">{live || (modified ? "Unsaved changes" : "Saved")}</small>
             {#if modified}<button onclick={() => values = { ...settings!.values }} disabled={saving}>Undo</button>{/if}
             {#if settings.can_update}<button onclick={() => save()} disabled={saving || !modified}>Save</button>{/if}
-            <button class="primary" disabled={saving || !base} onclick={() => { name = ""; author = me; saveDialog.showModal(); }}>Save as new</button>
+            <button class="primary" disabled={saving || !base} onclick={() => { name = ""; author = me; saveDialog.showModal(); }}>Save as New</button>
           </div>
           {#if followed}<p class="following" role="status">{followed.game} is running: using {followed.id === presets.active_by_category.wheelbase ? REASONS[followed.reason] : "the preset you picked"}.</p>{/if}
         </section>
@@ -329,26 +397,27 @@
         </nav>
 
         {#if tab === "basic"}
-          {@render fields(["Steering", "Force feedback", "Game effects", "Mechanical effects"])}
+          {@render fields(["Steering", "Soft Stop", "Force Feedback", "Game Effects", "Mechanical Effects", ...(moza ? ["Safety"] : [])])}
         {:else if tab === "curve"}
           <div class="panels">
             <section class="panel">
-              <h2>Force feedback curve</h2>
+              <h2>Force Feedback Curve<InfoTip setting="forceCurve" label="Force Feedback Curve" /></h2>
               <ForceCurve bind:values />
               <p class="hint">Drag a point, or select it and use the arrow keys.</p>
             </section>
             <section class="panel">
-              <h2>Equaliser</h2>
+              <h2>Equaliser<InfoTip setting="equaliser" label="Equaliser" /></h2>
               <Equaliser bind:values />
               <p class="hint">The dashed line is 100%, which leaves a band as the game sends it.</p>
-              <button onclick={() => [100, 100, 100, 100, 100, 0].forEach((value, index) => values[`equalizerGain${index + 1}`] = value)}>Reset equaliser</button>
+              {@render kept(["road"])}
+              <button onclick={() => [100, 100, 100, 100, 100, 0].forEach((value, index) => values[`equalizerGain${index + 1}`] = value)}>Reset Equaliser</button>
             </section>
           </div>
         {:else if tab === "vibration"}
           <Vibration />
         {:else if base}
           <p class="hint">These are kept on the base itself, not in presets.</p>
-          {#key base.id}<DeviceSettings id={base.id} auto skip={IN_PRESET} />{/key}
+          <div class="misc">{#key base.id}<DeviceSettings id={base.id} auto skip={ELSEWHERE} />{/key}</div>
         {/if}
       </div>
     {:else if loading}<Spinner label="Loading preset settings…" />{/if}
@@ -356,9 +425,9 @@
 
 <dialog bind:this={saveDialog} aria-labelledby="save-title">
   <form onsubmit={(event) => { event.preventDefault(); void save(name); }}>
-    <h2 id="save-title">Save wheelbase preset</h2>
-    <label>Preset name <input required maxlength="128" bind:value={name} /></label>
-    <label>Author <input required maxlength="64" placeholder="Your name" bind:value={author} /></label>
+    <h2 id="save-title">Save Wheelbase Preset</h2>
+    <label>Preset Name <input required maxlength="128" bind:value={name} /></label>
+    <label>Author <input required maxlength="64" placeholder="Your Name" bind:value={author} /></label>
     <div class="actions">
       <button type="button" onclick={() => saveDialog.close()} disabled={saving}>Cancel</button>
       <button class="primary" disabled={saving || !name.trim() || !author.trim()}>Save</button>
@@ -384,15 +453,18 @@
   .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; align-items: stretch; }
   .panel { align-content: start; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); padding: 14px 16px; min-width: 0; }
   .panel h2 { margin-bottom: 8px; }
-  .field { display: grid; gap: 7px; padding: 10px 0; border-top: 1px solid var(--kmd-stroke); }
+  .field { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--kmd-stroke); }
   .setting { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .link { font-size: 13px; color: var(--kmd-muted); }
   output { color: var(--kmd-accent); font-family: var(--font-numeric); white-space: nowrap; }
   input[type="range"] { width: 100%; }
   .quick { display: flex; flex-wrap: wrap; gap: 5px; }
+  .angles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .quick button { padding: 4px 8px; font-size: 12px; }
   .quick button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
+  .torque { margin-inline-start: 10px; color: var(--kmd-muted); font-family: var(--font-numeric); font-size: 12.5px; font-style: normal; white-space: nowrap; }
   .hint { font-size: 12px; margin: 8px 0; }
+  .misc :global(fieldset) { max-width: 640px; }
   .note { margin-bottom: 10px; }
   .success { color: var(--kmd-live); }
   .error { color: var(--kmd-warning); }

@@ -15,19 +15,19 @@
   const windows = $derived(platform === "Windows");
   const linux = $derived(platform === "Linux");
   const supported = $derived(windows || linux);
-  const outputName = $derived(linux ? "Virtual controller" : "vJoy");
+  const outputName = $derived(linux ? "Virtual Controller" : "vJoy");
   const outputButtons = $derived(linux ? 56 : 128);
 
   /** The ways a key can be sent, in everyday words. */
   const MODES: [string, string, string][] = [
-    ["Pulse", "Tap once", "One quick key press each time you press the button."],
-    ["Hold", "Hold while pressed", "The key stays down for as long as the button does."],
-    ["Toggle", "On, then off", "One press holds the key down, the next lets it go."],
-    ["PulseBoth", "Tap on press and release", "One tap when you press and another when you let go."],
-    ["Press", "Tap once, ignore bounce", "For buttons that sometimes register twice."],
-    ["Switch", "Flip switch", "For switches that stay put: one tap each time it is flipped."],
-    ["Selector 1 sync", "Selector 1, follows the truck", "Keeps a switch in step with the game (ATS and ETS2)."],
-    ["Selector 2 sync", "Selector 2, follows the truck", "Keeps a switch in step with the game (ATS and ETS2)."],
+    ["Pulse", "Tap Once", "One quick key press each time you press the button."],
+    ["Hold", "Hold While Pressed", "The key stays down for as long as the button does."],
+    ["Toggle", "On, Then Off", "One press holds the key down, the next lets it go."],
+    ["PulseBoth", "Tap on Press and Release", "One tap when you press and another when you let go."],
+    ["Press", "Tap Once, Ignore Bounce", "For buttons that sometimes register twice."],
+    ["Switch", "Flip Switch", "For switches that stay put: one tap each time it is flipped."],
+    ["Selector 1 Sync", "Selector 1, Follows the Truck", "Keeps a switch in step with the game (ATS and ETS2)."],
+    ["Selector 2 Sync", "Selector 2, Follows the Truck", "Keeps a switch in step with the game (ATS and ETS2)."],
   ];
   const modes = $derived(MODES.filter(([mode]) => windows || !mode.startsWith("Selector")));
 
@@ -254,10 +254,10 @@
 <div class="page wide">
   <header>
     <div>
-      <h1>Button mapping</h1>
+      <h1>Button Mapping</h1>
       <p>Press a button on your rig, then choose what it does.</p>
     </div>
-    <button type="button" class="primary" onclick={listen} disabled={!settings || !supported}>Bind a button</button>
+    <button type="button" class="primary" onclick={listen} disabled={!settings || !supported}>Bind a Button</button>
   </header>
   {#if !supported && platform}<p>Button mapping is available on Windows and Linux.</p>{/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
@@ -265,7 +265,7 @@
   {#if keyboardOff || controllerOff}
     <p class="banner" role="status">
       {keyboardOff ? "Keyboard" : outputName} output is off, so those mappings do nothing.
-      <button onclick={() => settings && save({ ...settings, enabled: settings.enabled || keyboardOff, virtual_buttons_enabled: settings.virtual_buttons_enabled || controllerOff })}>Turn it on</button>
+      <button onclick={() => settings && save({ ...settings, enabled: settings.enabled || keyboardOff, virtual_buttons_enabled: settings.virtual_buttons_enabled || controllerOff })}>Turn It On</button>
     </p>
   {/if}
 
@@ -280,17 +280,17 @@
         <form class="card editor" onsubmit={saveDraft}>
           <div><h2>Button {draft.button}</h2><small>{draft.label}</small></div>
 
-          <div class="choices" role="group" aria-label="What this button sends">
-            <button type="button" aria-pressed={output === "keyboard"} onclick={() => choose("keyboard")}>Keyboard key</button>
+          <div class="choices" role="group" aria-label="What This Button Sends">
+            <button type="button" aria-pressed={output === "keyboard"} onclick={() => choose("keyboard")}>Keyboard Key</button>
             <button type="button" aria-pressed={output === "controller"} onclick={() => choose("controller")}>{outputName} button</button>
             <button type="button" aria-pressed={output === "both"} onclick={() => choose("both")}>Both</button>
           </div>
 
           {#if useKeyboard}
             <button type="button" class="key" onclick={() => draft && wantKey(draft.device, draft.label, draft.button)}>
-              {draft.key ? keyName(draft.key) : "Click to bind a key"}
+              {draft.key ? keyName(draft.key) : "Click to Bind a Key"}
             </button>
-            <label>How it presses
+            <label>How It Presses
               <select bind:value={draft.mode}>
                 {#if !modes.some(([mode]) => mode === draft?.mode)}<option value={draft.mode}>{draft.mode}</option>{/if}
                 {#each modes as [mode, title] (mode)}<option value={mode}>{title}</option>{/each}
@@ -305,12 +305,12 @@
             </label>
           {/if}
 
-          <label>Name, optional <input bind:value={draft.name} maxlength="32" placeholder="Horn" /></label>
+          <label>Name, Optional <input bind:value={draft.name} maxlength="32" placeholder="Horn" /></label>
 
           {#if useKeyboard}
             <details>
-              <summary>Fine tuning</summary>
-              <label>Press length in milliseconds <input type="number" min="25" max="1000" required bind:value={draft.milliseconds} /></label>
+              <summary>Fine Tuning</summary>
+              <label>Press Length in Milliseconds <input type="number" min="25" max="1000" required bind:value={draft.milliseconds} /></label>
             </details>
           {/if}
 
@@ -322,7 +322,7 @@
         </form>
       {:else}
         <section class="card editor prompt">
-          <h2>Press any button</h2>
+          <h2>Press Any Button</h2>
           <p>Or click one in the grid. It opens here.</p>
           {#if status}<p role="status">{status}</p>{/if}
         </section>
@@ -331,8 +331,8 @@
 
     {#if settings.bindings.length}
       <section class="card">
-        <div class="head"><h2>Your mappings</h2>
-          {#if settings.bindings.length > 8}<input type="search" bind:value={query} placeholder="Search" aria-label="Search mappings" />{/if}
+        <div class="head"><h2>Your Mappings</h2>
+          {#if settings.bindings.length > 8}<input type="search" bind:value={query} placeholder="Search" aria-label="Search Mappings" />{/if}
         </div>
         <ul>
           {#each listed as binding (binding.id)}
@@ -341,7 +341,7 @@
                 <strong>{binding.name || `Button ${binding.button}`}</strong>
                 <span>{binding.label}{binding.name ? ` · button ${binding.button}` : ""}</span>
                 <span>{describe(binding)}</span>
-                {#if outputsOf(binding).some((sent) => clashes.has(sent))}<span class="error">Another button sends this too</span>{/if}
+                {#if outputsOf(binding).some((sent) => clashes.has(sent))}<span class="error">Another Button Sends This Too</span>{/if}
               </button>
               <button type="button" onclick={() => remove(binding)}>Remove</button>
             </li>
@@ -351,23 +351,23 @@
     {/if}
 
     <details class="card">
-      <summary>Options and setup</summary>
+      <summary>Options and Setup</summary>
       <fieldset class="options" disabled={!supported}>
-        <label><input type="checkbox" checked={settings.enabled} onchange={(event) => settings && save({ ...settings, enabled: event.currentTarget.checked })} /> Send keyboard keys</label>
+        <label><input type="checkbox" checked={settings.enabled} onchange={(event) => settings && save({ ...settings, enabled: event.currentTarget.checked })} /> Send Keyboard Keys</label>
         <label><input type="checkbox" checked={settings.virtual_buttons_enabled} onchange={(event) => settings && save({ ...settings, virtual_buttons_enabled: event.currentTarget.checked })} /> Send {outputName} buttons</label>
         <label><input type="checkbox" checked={settings.game_only} onchange={(event) => settings && save({ ...settings, game_only: event.currentTarget.checked })} /> Only send keys while a game is in front</label>
-        <label>Game programs <input value={settings.games} placeholder="amtrucks, eurotrucks2" onchange={(event) => settings && save({ ...settings, games: event.currentTarget.value })} /></label>
+        <label>Game Programs <input value={settings.games} placeholder="amtrucks, eurotrucks2" onchange={(event) => settings && save({ ...settings, games: event.currentTarget.value })} /></label>
         {#if settings.virtual_buttons_enabled && view?.virtual_status}<p role="status">{view.virtual_status}</p>{/if}
         {#if linux && settings.enabled}<p role="status">{view?.keyboard_status}</p>{/if}
       </fieldset>
-      <h3>Copy a whole controller</h3>
+      <h3>Copy a Whole Controller</h3>
       <p>Gives every button on it its own {outputName} button. Keyboard mappings are kept.</p>
       <div class="actions start">
-        <select bind:value={mirrorSource} aria-label="Controller to copy">
-          <option value="">Choose a controller</option>
+        <select bind:value={mirrorSource} aria-label="Controller to Copy">
+          <option value="">Choose a Controller</option>
           {#each usable as device (device.id)}<option value={device.id}>{device.name} · {device.button_count} buttons</option>{/each}
         </select>
-        <button type="button" onclick={mirrorController} disabled={!supported || !mirrorSource || mirroring || changed}>{mirroring ? "Copying…" : "Copy buttons"}</button>
+        <button type="button" onclick={mirrorController} disabled={!supported || !mirrorSource || mirroring || changed}>{mirroring ? "Copying…" : "Copy Buttons"}</button>
       </div>
       {#if windows && view?.virtual_button_capacity != null && view.required_virtual_buttons > view.virtual_button_capacity}
         <p class="error">In Configure vJoy, set Device 1 to at least {view.required_virtual_buttons} buttons, then restart KimDog and the game.</p>
@@ -381,14 +381,14 @@
     <div class="panel">
       <i class="pulse" aria-hidden="true"></i>
       {#if !listening.button}
-        <h2>Press a button on your rig</h2>
+        <h2>Press a Button on Your Rig</h2>
         <p>Wheel, stalks, shifter or anything else with a button.</p>
       {:else}
         {@const old = boundTo(listening.button)}
-        <h2>Press a key</h2>
+        <h2>Press a Key</h2>
         <p>Button {listening.button.button} · {listening.button.label}</p>
         {#if old}<p class="error">Replaces: {describe(old)}</p>{/if}
-        <button type="button" onclick={() => bind({ virtual: true })}>Use a {outputName} button instead</button>
+        <button type="button" onclick={() => bind({ virtual: true })}>Use A {outputName} button instead</button>
       {/if}
       <button type="button" class="cancel" onclick={() => listening = null}>Cancel (Esc)</button>
     </div>

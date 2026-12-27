@@ -27,7 +27,7 @@ pub(super) static HANDBRAKE_ITEMS: &[Item] = &[
     item(
         "mode",
         "Lever",
-        "Acts as",
+        "Acts As",
         HANDBRAKE_REGISTER,
         &[11],
         2,
@@ -36,7 +36,7 @@ pub(super) static HANDBRAKE_ITEMS: &[Item] = &[
     item(
         "threshold",
         "Lever",
-        "Button trigger point",
+        "Button Trigger Point",
         HANDBRAKE_REGISTER,
         &[10],
         2,
@@ -45,7 +45,7 @@ pub(super) static HANDBRAKE_ITEMS: &[Item] = &[
     item(
         "min",
         "Lever",
-        "Range start",
+        "Range Start",
         HANDBRAKE_REGISTER,
         &[2],
         2,
@@ -54,7 +54,7 @@ pub(super) static HANDBRAKE_ITEMS: &[Item] = &[
     item(
         "max",
         "Lever",
-        "Range end",
+        "Range End",
         HANDBRAKE_REGISTER,
         &[3],
         2,

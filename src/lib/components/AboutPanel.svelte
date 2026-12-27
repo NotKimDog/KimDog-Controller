@@ -7,9 +7,9 @@
   let { version, platform, onUpdates }: { version: string; platform: string; onUpdates: () => void } = $props();
 
   const links = [
-    { title: "Website", hint: "Downloads and your account", icon: "cloud", url: "https://kimdog-logistics.com/controller" },
-    { title: "Help and support", hint: "Ask when something is not right", icon: "help", url: "https://kimdog-logistics.com/support" },
-    { title: "GitHub", hint: "Releases and source code", icon: "", url: "https://github.com/NotKimDog/KimDog-Controller" },
+    { title: "Website", hint: "Downloads and Your Account", icon: "cloud", url: "https://kimdog-logistics.com/controller" },
+    { title: "Help and Support", hint: "Ask when something is not right", icon: "help", url: "https://kimdog-logistics.com/support" },
+    { title: "GitHub", hint: "Releases and Source Code", icon: "", url: "https://github.com/NotKimDog/KimDog-Controller" },
   ];
   let error = $state("");
 
@@ -27,7 +27,7 @@
     <p>Made by <strong>KimDog Studios</strong></p>
     <div class="chips"><span>Version {version}</span><span>{platform}</span></div>
   </div>
-  <button class="primary" type="button" onclick={onUpdates}><Icon name="refresh" size={16} /> Updates and what's new</button>
+  <button class="primary" type="button" onclick={onUpdates}><Icon name="refresh" size={16} /> Updates and What's New</button>
 </section>
 
 <div class="links">

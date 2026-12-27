@@ -46,8 +46,8 @@
   const KINDS = [
     { prefix: "New: ", title: "New", colour: "var(--kmd-accent)" },
     { prefix: "Improved: ", title: "Improved", colour: "#3ea8ff" },
-    { prefix: "Bug Fix: ", title: "Bug fixes", colour: "#2fd28a" },
-    { prefix: "", title: "Also changed", colour: "var(--kmd-muted)" },
+    { prefix: "Bug Fix: ", title: "Bug Fixes", colour: "#2fd28a" },
+    { prefix: "", title: "Also Changed", colour: "var(--kmd-muted)" },
   ];
   const kindOf = (note: string) => KINDS.find((kind) => note.startsWith(kind.prefix))!;
   const grouped = (notes: string[]) => KINDS
@@ -70,7 +70,7 @@
     <header>
       <span class="badge"><Icon name="bolt" size={28} /></span>
       <div>
-        <h2 id="whats-new">What's new</h2>
+        <h2 id="whats-new">What's New</h2>
         <p>KimDog Controller has been updated to <strong>{current}</strong></p>
       </div>
       <ul class="totals">
@@ -102,7 +102,7 @@
     <footer>
       <small>You can read this again in Settings, under Updates.</small>
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="primary" autofocus onclick={close}>Got it</button>
+      <button class="primary" autofocus onclick={close}>Got It</button>
     </footer>
   </dialog>
 {/if}

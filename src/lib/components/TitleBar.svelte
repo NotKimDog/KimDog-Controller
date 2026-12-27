@@ -45,25 +45,25 @@
   <div class="tools">
     {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
     {#if onSearch}
-      <button class="search" title="Search pages and presets (Ctrl+K)" onclick={onSearch}>
+      <button class="search" title="Search Pages and Presets (Ctrl+K)" onclick={onSearch}>
         <Icon name="search" size={15} /><span>Search</span><kbd>Ctrl K</kbd>
       </button>
     {/if}
     <NotificationBell {onNavigate} />
-    <button class="tool" aria-label="Help on the KimDog website" title="Help and support"
+    <button class="tool" aria-label="Help on the KimDog Website" title="Help and Support"
       onclick={() => run(() => open(support))}><Icon name="help" /></button>
-    <button class="tool" aria-label="Open the project on GitHub" title="Open the project on GitHub"
+    <button class="tool" aria-label="Open the Project on GitHub" title="Open the Project on GitHub"
       onclick={() => run(() => open(repo))}><img src="/github-mark.png" alt="" /></button>
   </div>
-  <div class="caption" role="group" aria-label="Window controls">
-    <button title="Minimize" aria-label="Minimize window" onclick={() => run(() => window.minimize())}>
+  <div class="caption" role="group" aria-label="Window Controls">
+    <button title="Minimize" aria-label="Minimize Window" onclick={() => run(() => window.minimize())}>
       <span class="minimize" aria-hidden="true"></span>
     </button>
-    <button title={maximized ? "Restore" : "Maximize"} aria-label={maximized ? "Restore window" : "Maximize window"}
+    <button title={maximized ? "Restore" : "Maximize"} aria-label={maximized ? "Restore Window" : "Maximize Window"}
       onclick={() => run(async () => { if (await window.isMaximized()) await window.unmaximize(); else await window.maximize(); await refreshState(); })}>
       <span class={maximized ? "restore" : "maximize"} aria-hidden="true"></span>
     </button>
-    <button class="close-button" title="Close" aria-label="Close window" onclick={() => run(() => window.close())}>
+    <button class="close-button" title="Close" aria-label="Close Window" onclick={() => run(() => window.close())}>
       <span class="close" aria-hidden="true"></span>
     </button>
   </div>

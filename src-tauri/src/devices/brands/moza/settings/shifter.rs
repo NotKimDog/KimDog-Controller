@@ -26,7 +26,7 @@ pub(super) static SHIFTER_ITEMS: &[Item] = &[
     item(
         "paddleSync",
         "Sequential",
-        "Act as the paddle shifters",
+        "Act as the Paddle Shifters",
         SHIFTER_REGISTER,
         &[6],
         2,
@@ -35,7 +35,7 @@ pub(super) static SHIFTER_ITEMS: &[Item] = &[
     item(
         "lightBrightness",
         "Sequential",
-        "Button light brightness",
+        "Button Light Brightness",
         SHIFTER_REGISTER,
         &[3],
         2,
@@ -44,7 +44,7 @@ pub(super) static SHIFTER_ITEMS: &[Item] = &[
     item(
         "lightOne",
         "Sequential",
-        "First button colour",
+        "First Button Colour",
         SHIFTER_REGISTER,
         &[4],
         2,
@@ -53,7 +53,7 @@ pub(super) static SHIFTER_ITEMS: &[Item] = &[
     item(
         "lightTwo",
         "Sequential",
-        "Second button colour",
+        "Second Button Colour",
         SHIFTER_REGISTER,
         &[4],
         2,

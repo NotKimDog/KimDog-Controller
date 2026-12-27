@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { onMount } from "svelte";
@@ -13,7 +14,7 @@
     unit: string; choices: string[]; colour: boolean; value: number; held: boolean };
   type Wheel = { model: string; settings: Setting[] };
 
-  const TABS = [["general", "General"], ["indicator", "Indicator lights"], ["buttons", "Button lights"]];
+  const TABS = [["general", "General"], ["indicator", "Indicator Lights"], ["buttons", "Button Lights"]];
   let tab = $state("general");
   // Lighting is KimDog's own; the rest is stored on the wheel.
   let view = $state<"lighting" | "wheel">("wheel");
@@ -57,7 +58,7 @@
       const devices = await invoke<{ id: string; kind: string }[]>("list_devices");
       const id = devices.find((device) => device.kind === "wheel")?.id;
       if (!id) throw "The wheel is not connected.";
-      await invoke("calibrate_device", { id, name: "Clutch paddles", start });
+      await invoke("calibrate_device", { id, name: "Clutch Paddles", start });
       calibrating = start;
       if (!start) message = "Clutch paddle calibration saved.";
     } catch (reason) {
@@ -102,10 +103,10 @@
   <DeviceHeader title="Wheel" kind="wheel">
     {#snippet actions()}
       <div class="views" role="group" aria-label="Show">
-        <button class:chosen={view === "wheel"} aria-pressed={view === "wheel"} onclick={() => view = "wheel"}>Wheel settings</button>
+        <button class:chosen={view === "wheel"} aria-pressed={view === "wheel"} onclick={() => view = "wheel"}>Wheel Settings</button>
         <button class:chosen={view === "lighting"} aria-pressed={view === "lighting"} onclick={() => view = "lighting"}>Lighting</button>
       </div>
-      {#if view === "wheel"}<button onclick={load} disabled={busy}>Read again</button>{/if}
+      {#if view === "wheel"}<button onclick={load} disabled={busy}>Read Again</button>{/if}
     {/snippet}
   </DeviceHeader>
 
@@ -114,7 +115,7 @@
   {:else if wheel}
     <div class="layout">
       <div class="settings">
-        <div class="tabs" role="tablist" aria-label="Wheel settings">
+        <div class="tabs" role="tablist" aria-label="Wheel Settings">
           {#each TABS as [id, label] (id)}
             <button role="tab" aria-selected={tab === id} class:active={tab === id} onclick={() => tab = id}>{label}</button>
           {/each}
@@ -143,7 +144,7 @@
                     style="--fill:{fill(setting, setting.value)}"
                     oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(setting, Number(event.currentTarget.value)))}
                     onchange={(event) => change(setting, Number(event.currentTarget.value))} />
-                  <b>{reading(setting)}</b>
+                  <b use:typed>{reading(setting)}</b>
                 {/if}
               </label>
             {/each}
@@ -153,8 +154,8 @@
                   <span>Pull both clutch paddles all the way in, then let go.</span>
                   <button type="button" class="primary" disabled={busy} onclick={() => paddles(false)}>Done</button>
                 {:else}
-                  <span>Clutch paddle range</span>
-                  <button type="button" disabled={busy} onclick={() => paddles(true)}>Calibrate clutch paddles</button>
+                  <span>Clutch Paddle Range</span>
+                  <button type="button" disabled={busy} onclick={() => paddles(true)}>Calibrate Clutch Paddles</button>
                 {/if}
               </div>
             {/if}
@@ -168,7 +169,7 @@
 
         {#if tab !== "general"}
           <button class="primary" onclick={() => view = "lighting"}>
-            {tab === "buttons" ? "Button colours and animations" : "Telemetry effects and animations"}
+            {tab === "buttons" ? "Button Colours and Animations" : "Telemetry Effects and Animations"}
           </button>
         {/if}
         {#if message}<p class="message" class:failed role="status">{privacy.text(message)}</p>{/if}
@@ -176,7 +177,7 @@
       </div>
 
       <aside class="card hero">
-        <h2>Buttons and lights</h2>
+        <h2>Buttons and Lights</h2>
         <DeviceStage kind="wheel" name={`MOZA ${wheel.model} Wheel`} />
       </aside>
     </div>

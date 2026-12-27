@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // Settings stored on the hardware itself. Read only when asked.
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
   import Spinner from "./Spinner.svelte";
+  import InfoTip from "./InfoTip.svelte";
 
   type Setting = {
     key: string; group: string; label: string; min: number; max: number; step: number; unit: string;
@@ -72,8 +74,8 @@
 {#if !only || shown.length}
 <section class="panel">
   <div class="head">
-    <h2>Settings on the device</h2>
-    <button onclick={read} disabled={!!busy || !!calibrating} aria-busy={busy === "read"}>{found ? "Read again" : "Read settings"}</button>
+    <h2>Settings on the Device</h2>
+    <button onclick={read} disabled={!!busy || !!calibrating} aria-busy={busy === "read"}>{found ? "Read Again" : "Read Settings"}</button>
   </div>
   <p>These are stored on the hardware, so every game gets them. A change is written as soon as you make it.</p>
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
@@ -88,7 +90,7 @@
             <div class="running"><span>{how}</span>
               <button class="primary" onclick={() => calibrate(name, false)} disabled={!!busy}>Done</button></div>
           {:else}
-            <button onclick={() => calibrate(name, true, how)} disabled={!!busy || !!calibrating}>Calibrate {name.toLowerCase()}</button>
+            <button onclick={() => calibrate(name, true, how)} disabled={!!busy || !!calibrating}>Calibrate {name}</button>
           {/if}
         {/each}
       </div>
@@ -103,16 +105,16 @@
             {:else if setting.readonly}
               <p class="unknown"><span>{setting.label}</span><span>{setting.value ? "Connected" : "Nothing connected"}</span></p>
             {:else if setting.colour}
-              <label class="choice"><span>{setting.label}</span>
+              <label class="choice"><span>{setting.label}<InfoTip setting={setting.key} label={setting.label} /></span>
                 <input type="color" value={hex(setting.value)} onchange={(event) => write(setting, parseInt(event.currentTarget.value.slice(1), 16), event.currentTarget)} /></label>
             {:else if setting.choices.length}
-              <label class="choice"><span>{setting.label}</span>
+              <label class="choice"><span>{setting.label}<InfoTip setting={setting.key} label={setting.label} /></span>
                 <select value={String(setting.value)} onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)}>
                   {#each setting.choices as choice (choice.value)}<option value={String(choice.value)}>{choice.label}</option>{/each}
                 </select></label>
-              {#if setting.key === "startupTune"}<button type="button" onclick={preview} disabled={!!busy}>Play this tune</button>{/if}
+              {#if setting.key === "startupTune"}<button type="button" onclick={preview} disabled={!!busy}>Play This Tune</button>{/if}
             {:else}
-              <label class="slider"><span>{setting.label}<output>{setting.value}{setting.unit}</output></span>
+              <label class="slider"><span><span>{setting.label}<InfoTip setting={setting.key} label={setting.label} /></span><output use:typed>{setting.value}{setting.unit}</output></span>
                 <input type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value}
                   style="--fill:{fill(setting)}" onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)} /></label>
             {/if}
@@ -136,7 +138,7 @@
   fieldset { display: grid; gap: 12px; align-content: start; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; }
   legend { padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--kmd-muted); }
   label { display: grid; gap: 6px; font-size: 13px; }
-  .slider span, .unknown { display: flex; justify-content: space-between; gap: 10px; }
+  .slider > span, .unknown { display: flex; justify-content: space-between; gap: 10px; }
   .unknown { margin: 0; }
   output { font-family: var(--font-numeric); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // The six force feedback bands. 100% leaves a band as the game sends it.
   let { values = $bindable() }: { values: Record<string, number> } = $props();
   const BANDS = [10, 15, 25, 40, 60, 100];
@@ -9,7 +10,7 @@
   {#each BANDS as hz, index (hz)}
     {@const key = `equalizerGain${index + 1}`}
     <label>
-      <output>{values[key]}%</output>
+      <output use:typed>{values[key]}%</output>
       <span class="track">
         <i style:height={`${values[key] / MAX * 100}%`}></i>
         <em style:bottom={`${100 / MAX * 100}%`}></em>

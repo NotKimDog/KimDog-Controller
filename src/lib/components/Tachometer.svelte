@@ -19,8 +19,8 @@
   const redline = $derived(share >= 0.9);
 </script>
 
-<div class="dial" class:redline role="meter" aria-label="Engine revs" aria-valuemin={0} aria-valuemax={maxRpm ?? 100}
-  aria-valuenow={rpm ?? 0} aria-valuetext={rpm == null ? "No live reading" : `${rpm} RPM`}>
+<div class="dial" class:redline role="meter" aria-label="Engine Revs" aria-valuemin={0} aria-valuemax={maxRpm ?? 100}
+  aria-valuenow={rpm ?? 0} aria-valuetext={rpm == null ? "No Live Reading" : `${rpm} RPM`}>
   <svg viewBox="0 0 300 262" aria-hidden="true">
     <defs>
       <linearGradient id="revs" gradientUnits="userSpaceOnUse" x1="30" y1="230" x2="270" y2="60">

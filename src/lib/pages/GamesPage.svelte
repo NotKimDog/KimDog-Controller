@@ -86,10 +86,10 @@
   const selected = $derived(chosen ?? featured ?? config?.games[0] ?? null);
   const selectedInstall = $derived(selected ? installedByName.get(key(selected.name)) : undefined);
   const groups = $derived([
-    { title: "Installed games", list: games.filter((game) => installedByName.has(key(game.name))) },
-    { title: "Supported games", list: games.filter((game) => !installedByName.has(key(game.name))) },
+    { title: "Installed Games", list: games.filter((game) => installedByName.has(key(game.name))) },
+    { title: "Supported Games", list: games.filter((game) => !installedByName.has(key(game.name))) },
   ]);
-  const filters = [["installed", "Installed"], ["telemetry", "With telemetry"], ["running", "Running"], ["all", "All supported"]] as const;
+  const filters = [["installed", "Installed"], ["telemetry", "With Telemetry"], ["running", "Running"], ["all", "All Supported"]] as const;
   const selectedIntegration = $derived(selected ? integrations.get(key(selected.name)) : undefined);
   const supportedHere = $derived(selectedIntegration?.status === "available");
   const driven = $derived(effects.filter((entry) => selectedIntegration && entry.played.includes(selectedIntegration.name)).map((entry) => entry.rule.effect));
@@ -242,7 +242,7 @@
         <button type="button" aria-pressed={filter === value} onclick={() => filter = value}>{label}{#if config && scanned}<span>{counts[value]}</span>{/if}</button>
       {/each}
     </div>
-    <input class="search" type="search" placeholder="Search all games" aria-label="Search games" bind:value={search} />
+    <input class="search" type="search" placeholder="Search All Games" aria-label="Search Games" bind:value={search} />
     <button class="primary" disabled={scanning} aria-busy={scanning} onclick={scanInstalled}>{scanning ? "Scanning…" : "Refresh"}</button>
   </header>
 
@@ -254,7 +254,7 @@
     {#if !configError}<Spinner label="Loading games…" />{/if}
   {:else}
     <div class="split">
-      <aside aria-label="Game list">
+      <aside aria-label="Game List">
         {#each groups as group (group.title)}
           {#if group.list.length}
             <h2>{group.title}<span>{group.list.length}</span></h2>
@@ -287,7 +287,7 @@
           {#if filter === "installed" && !search && !scanned}
             <Spinner label="Looking for your games…" />
           {:else if filter === "installed" && !search}
-            <div class="none"><p>No installed games were found.</p><button onclick={() => filter = "all"}>Show all supported games</button></div>
+            <div class="none"><p>No installed games were found.</p><button onclick={() => filter = "all"}>Show All Supported Games</button></div>
           {:else}
             <p class="none">{filter === "running" && !search ? "No games are running." : "No games match your search."}</p>
           {/if}
@@ -305,52 +305,52 @@
             <div>
               <h1>{name}</h1>
               <p class="tags">
-                <span class="tag" class:live={isRunning}>{isRunning ? "Running now" : selectedInstall ? "Installed" : "Not installed"}</span>
-                <span class="tag">{supportedHere ? "Telemetry supported" : "No telemetry"}</span>
+                <span class="tag" class:live={isRunning}>{isRunning ? "Running Now" : selectedInstall ? "Installed" : "Not Installed"}</span>
+                <span class="tag">{supportedHere ? "Telemetry Supported" : "No Telemetry"}</span>
               </p>
             </div>
             {#if selectedInstall?.can_launch}
               <button class="primary play" aria-busy={launching} onclick={() => launch(game)} disabled={launching || isRunning}>{isRunning ? "Running" : launching ? "Launching…" : "▶ Play"}</button>
             {:else}
-              <button class="primary play" disabled={editingPath} onclick={() => editPath(game)}>Set path</button>
+              <button class="primary play" disabled={editingPath} onclick={() => editPath(game)}>Set Path</button>
             {/if}
           </header>
           {#if launchStatus}<p role="status">{launchStatus}</p>{/if}
           {#if launchError}<p class="error" role="alert">{privacy.text(launchError)}</p>{/if}
 
-          <div class="tabs sub" role="group" aria-label="About this game">
-            <button type="button" aria-pressed={tab === "devices"} onclick={() => tab = "devices"}>Devices config</button>
-            <button type="button" aria-pressed={tab === "guide"} onclick={() => tab = "guide"}>Telemetry guide</button>
-            <button type="button" aria-pressed={tab === "telemetry"} onclick={() => tab = "telemetry"}>Telemetry support</button>
+          <div class="tabs sub" role="group" aria-label="About This Game">
+            <button type="button" aria-pressed={tab === "devices"} onclick={() => tab = "devices"}>Devices Config</button>
+            <button type="button" aria-pressed={tab === "guide"} onclick={() => tab = "guide"}>Telemetry Guide</button>
+            <button type="button" aria-pressed={tab === "telemetry"} onclick={() => tab = "telemetry"}>Telemetry Support</button>
           </div>
 
           {#if tab === "devices"}
             <div class="columns">
               <div class="card">
-                <h3>Preset for this game</h3>
-                <label class="preset">Wheel base preset
+                <h3>Preset for This Game</h3>
+                <label class="preset">Wheel Base Preset
                   <select disabled={binding || !presets.length} value={bound[name] ?? ""} onchange={(event) => bind(name, event.currentTarget.value)}>
-                    <option value="">Keep my current preset</option>
+                    <option value="">Keep My Current Preset</option>
                     {#each presets as preset (preset.id)}<option value={preset.id}>{preset.name}</option>{/each}
                   </select>
                 </label>
                 {#if !presets.length}<p>Save a preset on the Base page to choose it here.</p>{/if}
-                <label class="follow"><input type="checkbox" checked={followGame} onchange={(event) => follow(event.currentTarget.checked)} /> Switch preset when a game starts</label>
+                <label class="follow"><input type="checkbox" checked={followGame} onchange={(event) => follow(event.currentTarget.checked)} /> Switch Preset When a Game Starts</label>
                 {#if bound[name] && !followGame}<p>Turn the switch on for this preset to be used.</p>{/if}
               </div>
               <div class="card">
-                <h3>Game files</h3>
+                <h3>Game Files</h3>
                 <dl class="facts">
                   <div><dt>Executable</dt><dd>{tidy((selectedInstall ? privacy.path(selectedInstall.executable) : (privacy.enabled ? game.program.split(/[\\/]/).at(-1) : game.program)) || "—")}</dd></div>
-                  <div><dt>Install folder</dt><dd>{tidy(privacy.path(game.path || selectedInstall?.folder || "") || "—")}</dd></div>
+                  <div><dt>Install Folder</dt><dd>{tidy(privacy.path(game.path || selectedInstall?.folder || "") || "—")}</dd></div>
                 </dl>
                 <div class="row">
-                  <button disabled={editingPath} onclick={() => editPath(game)}>{selectedInstall ? "Change path" : "Custom path"}</button>
-                  {#if selectedInstall?.custom_path}<button disabled={editingPath} onclick={() => editPath(game, true)}>Clear custom path</button>{/if}
+                  <button disabled={editingPath} onclick={() => editPath(game)}>{selectedInstall ? "Change Path" : "Custom Path"}</button>
+                  {#if selectedInstall?.custom_path}<button disabled={editingPath} onclick={() => editPath(game, true)}>Clear Custom Path</button>{/if}
                 </div>
               </div>
             </div>
-            <h3>Your controls</h3>
+            <h3>Your Controls</h3>
             <div class="gear">
               {#each gear as device (device.kind + device.name)}
                 <button onclick={() => onNavigate(PAGES[device.kind])}>
@@ -373,7 +373,7 @@
             {/key}
           {:else}
             {#if driven.length}
-              <h3>Lighting effects this game drives</h3>
+              <h3>Lighting Effects This Game Drives</h3>
               <ul class="chips">{#each driven as effect (effect)}<li>{effect}</li>{/each}</ul>
             {/if}
             {#key name}<TelemetryData game={name} running={isRunning} />{/key}

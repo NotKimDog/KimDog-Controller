@@ -39,31 +39,31 @@
   let previous = new Map<string, string>();
 
   const presetLabels: Record<string, string> = {
-    wheelbase: "Wheelbase", steering_wheel: "Steering wheel", pedals: "Pedals", lighting: "Ambient RGB",
+    wheelbase: "Wheelbase", steering_wheel: "Steering Wheel", pedals: "Pedals", lighting: "Ambient RGB",
     meter: "Dash", farming_control_panel: "Farming Control Panel", vibration_module: "Vibration Module",
   };
 
   function record(snapshot: Snapshot, time: string) {
     const statuses = new Map([
       ["Telemetry", snapshot.telemetry.note],
-      ["Running games", snapshot.running_games.join(", ") || "None detected"],
+      ["Running Games", snapshot.running_games.join(", ") || "None detected"],
       ...Object.entries(presetLabels).map(([category, label]): [string, string] =>
         [`${label} preset`, snapshot.active_presets[category] ?? "None"]),
       ["Wheelbase", snapshot.wheelbase.message || snapshot.wheelbase.state],
-      ["Wheel RGB", snapshot.wheel_rgb.replace(/ · \d+ RPM$/, " · receiving RPM")],
-      ["Ambient RGB", snapshot.ambient_rgb.replace(/ · \d+ RPM$/, " · receiving RPM")],
-      ["Hardware", snapshot.devices.map((device) => device.name).sort().join(", ") || "No serial devices"],
+      ["Wheel RGB", snapshot.wheel_rgb.replace(/ · \d+ RPM$/, " · Receiving RPM")],
+      ["Ambient RGB", snapshot.ambient_rgb.replace(/ · \d+ RPM$/, " · Receiving RPM")],
+      ["Hardware", snapshot.devices.map((device) => device.name).sort().join(", ") || "No Serial Devices"],
       ["Mapping", snapshot.mapping_status],
       ["vJoy", snapshot.virtual_status],
-      ["Slow DirectInput read", snapshot.input_timing.direct_input_ms
+      ["Slow DirectInput Read", snapshot.input_timing.direct_input_ms
         ? `${snapshot.input_timing.direct_input_device} · ${snapshot.input_timing.direct_input_ms} ms` : ""],
-      ["Slow vJoy update", snapshot.input_timing.vjoy_ms ? `${snapshot.input_timing.vjoy_ms} ms` : ""],
-      ["Keyboard output", snapshot.mapped_keyboard ? "Enabled" : "Disabled"],
-      ["Indicator stalks", snapshot.stalks],
-      ["Button input", snapshot.last_press ? `${snapshot.last_press.label} · Button ${snapshot.last_press.button}` : ""],
+      ["Slow vJoy Update", snapshot.input_timing.vjoy_ms ? `${snapshot.input_timing.vjoy_ms} ms` : ""],
+      ["Keyboard Output", snapshot.mapped_keyboard ? "Enabled" : "Disabled"],
+      ["Indicator Stalks", snapshot.stalks],
+      ["Button Input", snapshot.last_press ? `${snapshot.last_press.label} · Button ${snapshot.last_press.button}` : ""],
     ]);
     const entries = [...statuses].filter(([key, value]) => value && (previous.get(key) !== value ||
-      (key === "Button input" && snapshot.last_press?.sequence !== lastPress)));
+      (key === "Button Input" && snapshot.last_press?.sequence !== lastPress)));
     lastPress = snapshot.last_press?.sequence;
     if (entries.length) activity = [...entries.map(([key, value]) => ({ id: ++sequence, time, detail: `${key} · ${value}` })), ...activity].slice(0, 100);
     previous = statuses;
@@ -158,11 +158,11 @@
 
 <div class="page">
   <header>
-    <div><h1>Debug Console</h1><p>{paused ? "Paused" : updated ? `Live · last update ${updated}` : "Waiting for a snapshot"}</p></div>
+    <div><h1>Debug Console</h1><p>{paused ? "Paused" : updated ? `Live · last update ${updated}` : "Waiting for a Snapshot"}</p></div>
     <div class="actions">
       <button onclick={() => { paused = !paused; if (!paused) void refresh(); }}>{paused ? "Resume" : "Pause"}</button>
-      <button onclick={exportDiagnostics} disabled={exporting}>{exporting ? "Exporting…" : "Export diagnostics"}</button>
-      <button onclick={() => activity = []} disabled={!activity.length}>Clear activity</button>
+      <button onclick={exportDiagnostics} disabled={exporting}>{exporting ? "Exporting…" : "Export Diagnostics"}</button>
+      <button onclick={() => activity = []} disabled={!activity.length}>Clear Activity</button>
     </div>
   </header>
   {#if exportMessage}<p role="status">{privacy.text(exportMessage)}</p>{/if}
@@ -171,50 +171,50 @@
     {@const tele = snapshot.telemetry}
     <div class="grid">
       <section>
-        <h2>Game telemetry</h2>
-        <p>{tele.active_game ?? "No active game"} · {tele.connected ? "Live feed" : tele.feed_state}</p>
+        <h2>Game Telemetry</h2>
+        <p>{tele.active_game ?? "No Active Game"} · {tele.connected ? "Live Feed" : tele.feed_state}</p>
         <p>{tele.note}</p>
         <dl>
-          <dt>RPM / max RPM</dt><dd>{tele.rpm ?? "—"} / {tele.max_rpm ?? "—"}</dd>
+          <dt>RPM / Max RPM</dt><dd>{tele.rpm ?? "—"} / {tele.max_rpm ?? "—"}</dd>
           <dt>Speed</dt><dd>{tele.speed_kmh == null ? "—" : tele.speed_kmh.toFixed(1) + " km/h"}</dd>
           <dt>Gear</dt><dd>{tele.gear ?? "—"}</dd>
-          <dt>Indicators</dt><dd>{tele.connected ? `${tele.left ? "Left on" : "Left off"} · ${tele.right ? "Right on" : "Right off"}` : "—"}</dd>
+          <dt>Indicators</dt><dd>{tele.connected ? `${tele.left ? "Left On" : "Left Off"} · ${tele.right ? "Right On" : "Right Off"}` : "—"}</dd>
           <dt>Selectors</dt><dd>{tele.selectors.map((value) => value == null ? "—" : value ? "On" : "Off").join(" / ")}</dd>
-          <dt>Truck lights / wipers</dt><dd>{tele.truck_lights ?? "—"} / {tele.truck_wipers == null ? "—" : tele.truck_wipers ? "On" : "Off"}</dd>
+          <dt>Truck Lights / Wipers</dt><dd>{tele.truck_lights ?? "—"} / {tele.truck_wipers == null ? "—" : tele.truck_wipers ? "On" : "Off"}</dd>
         </dl>
         {#if tele.rpm != null && tele.max_rpm != null && tele.max_rpm > 0}
           <meter aria-label="Engine RPM" min="0" max={tele.max_rpm} value={tele.rpm}></meter>
         {/if}
       </section>
       <section>
-        <h2>Hardware and output</h2>
+        <h2>Hardware and Output</h2>
         <dl>
-          <dt>Serial devices</dt><dd>{snapshot.devices.map((device) => device.port && !device.name.includes(device.port) ? `${device.name} (${device.port})` : device.name).join(", ") || "None detected"}</dd>
-          <dt>Running games</dt><dd>{snapshot.running_games.join(", ") || "None detected"}</dd>
+          <dt>Serial Devices</dt><dd>{snapshot.devices.map((device) => device.port && !device.name.includes(device.port) ? `${device.name} (${device.port})` : device.name).join(", ") || "None detected"}</dd>
+          <dt>Running Games</dt><dd>{snapshot.running_games.join(", ") || "None detected"}</dd>
           {#each Object.entries(snapshot.active_presets) as [category, preset] (category)}
             <dt>{presetLabels[category]} preset</dt><dd>{preset}</dd>
           {/each}
-          <dt>Wheelbase</dt><dd>{privacy.text(snapshot.wheelbase.message) || "Waiting for a wheelbase"}</dd>
+          <dt>Wheelbase</dt><dd>{privacy.text(snapshot.wheelbase.message) || "Waiting for a Wheelbase"}</dd>
           <dt>Wheel RGB</dt><dd>{snapshot.wheel_rgb}</dd>
           <dt>Ambient RGB</dt><dd>{snapshot.ambient_rgb}</dd>
-          <dt>Input mapping</dt><dd>{snapshot.mapping_status} · keyboard {snapshot.mapped_keyboard ? "enabled" : "disabled"}</dd>
+          <dt>Input Mapping</dt><dd>{snapshot.mapping_status} · keyboard {snapshot.mapped_keyboard ? "enabled" : "disabled"}</dd>
           <dt>vJoy</dt><dd>{snapshot.virtual_status}</dd>
           {#if snapshot.input_timing.direct_input_ms}
-            <dt>Last slow DirectInput read</dt><dd>{snapshot.input_timing.direct_input_device} · {snapshot.input_timing.direct_input_ms} ms</dd>
+            <dt>Last Slow DirectInput Read</dt><dd>{snapshot.input_timing.direct_input_device} · {snapshot.input_timing.direct_input_ms} ms</dd>
           {/if}
           {#if snapshot.input_timing.vjoy_ms}
-            <dt>Last slow vJoy update</dt><dd>{snapshot.input_timing.vjoy_ms} ms</dd>
+            <dt>Last Slow vJoy Update</dt><dd>{snapshot.input_timing.vjoy_ms} ms</dd>
           {/if}
-          <dt>Indicator stalks</dt><dd>{snapshot.stalks}</dd>
+          <dt>Indicator Stalks</dt><dd>{snapshot.stalks}</dd>
         </dl>
       </section>
     </div>
     <section>
-      <h2>Controller input</h2>
+      <h2>Controller Input</h2>
       <p>Last button: {snapshot.last_press ? `${snapshot.last_press.label} · Button ${snapshot.last_press.button}` : "—"}</p>
       {#each snapshot.axes as axis (axis.id)}
         <div class="axis">
-          <span>{axis.device} · {axis.name}</span><span>{axis.raw} {axis.max > axis.min ? `(${axis.min} to ${axis.max})` : "· driver range unavailable"}</span>
+          <span>{axis.device} · {axis.name}</span><span>{axis.raw} {axis.max > axis.min ? `(${axis.min} to ${axis.max})` : "· Driver Range Unavailable"}</span>
           {#if axis.max > axis.min}<meter aria-label={axis.name} min={axis.min} max={axis.max} value={axis.raw}></meter>{/if}
         </div>
       {:else}
@@ -222,10 +222,10 @@
       {/each}
       {#if snapshot.axes.length}
         <div class="calibration">
-          <h3>Pedal calibration preview</h3>
+          <h3>Pedal Calibration Preview</h3>
           <label>Axis
             <select value={axisId} onchange={(event) => selectAxis(event.currentTarget.value)}>
-              <option value="">Choose an axis</option>
+              <option value="">Choose an Axis</option>
               {#each snapshot.axes as axis (axis.id)}
                 <option value={axis.id}>{axis.device} · {axis.name}</option>
               {/each}
@@ -235,17 +235,17 @@
             {@const axis = selectedAxis}
             {@const value = smoothingMs === 0 ? calibratedValue(axis) : smoothed}
             <div class="actions">
-              <button disabled={paused} onclick={() => released = axis.raw}>Capture released {released ?? ""}</button>
-              <button disabled={paused} onclick={() => pressed = axis.raw}>Capture fully pressed {pressed ?? ""}</button>
+              <button disabled={paused} onclick={() => released = axis.raw}>Capture Released {released ?? ""}</button>
+              <button disabled={paused} onclick={() => pressed = axis.raw}>Capture Fully Pressed {pressed ?? ""}</button>
             </div>
             {#if paused}<p>Resume live updates to capture pedal positions.</p>{/if}
             <label>Deadzone <input type="range" min="0" max="30" bind:value={deadzone} /> {deadzone}%</label>
-            <label>Response curve <input type="range" min="0.5" max="3" step="0.1" bind:value={curve} /> {curve.toFixed(1)}</label>
+            <label>Response Curve <input type="range" min="0.5" max="3" step="0.1" bind:value={curve} /> {curve.toFixed(1)}</label>
             <label>Smoothing <input type="range" min="0" max="500" step="25" bind:value={smoothingMs} /> {smoothingMs === 0 ? "Off" : `${smoothingMs} ms`}</label>
-            <label><input type="checkbox" bind:checked={invert} /> Invert calibrated reading</label>
+            <label><input type="checkbox" bind:checked={invert} /> Invert Calibrated Reading</label>
             {#if value !== null}
-              <span>Calibrated reading {value.toFixed(1)}%</span>
-              <meter aria-label="Calibrated pedal reading" min="0" max="100" {value}></meter>
+              <span>Calibrated Reading {value.toFixed(1)}%</span>
+              <meter aria-label="Calibrated Pedal Reading" min="0" max="100" {value}></meter>
             {:else}
               <p>Capture two distinct positions to preview calibration.</p>
             {/if}
@@ -255,7 +255,7 @@
       {/if}
     </section>
     <section>
-      <h2>Recent activity</h2>
+      <h2>Recent Activity</h2>
       <ol>
         {#each activity as entry (entry.id)}
           <li><time>{entry.time}</time><span>{privacy.text(entry.detail)}</span></li>

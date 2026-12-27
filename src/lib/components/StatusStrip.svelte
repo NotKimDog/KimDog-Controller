@@ -88,8 +88,8 @@
   });
 </script>
 
-<footer aria-label="Rig status">
-  <button class="cell" title={devices?.map((device) => device.name).join("\n") || "No devices connected"} onclick={() => { selected.id = null; onNavigate("devices"); }}>
+<footer aria-label="Rig Status">
+  <button class="cell" title={devices?.map((device) => device.name).join("\n") || "No Devices Connected"} onclick={() => { selected.id = null; onNavigate("devices"); }}>
     <i class="state-dot" class:connected={!!devices?.length}></i>
     <span><small>Rig</small><b>{devices === null ? "Unknown" : devices.length === 1 ? "1 device" : `${devices.length} devices`}</b></span>
   </button>
@@ -107,8 +107,8 @@
   <button class="cell game" class:live={telemetry?.connected} onclick={() => onNavigate("game-telemetry")}>
     <NavIcon name="games" size={18} />
     <span>
-      <small>{telemetry?.connected ? "Live" : telemetry?.active_game ? "No feed" : "Game"}</small>
-      <b>{telemetry?.active_game ?? "Not running"}</b>
+      <small>{telemetry?.connected ? "Live" : telemetry?.active_game ? "No Feed" : "Game"}</small>
+      <b>{telemetry?.active_game ?? "Not Running"}</b>
     </span>
     {#if telemetry?.connected}
       <em><b>{gear}</b><small>gear</small></em>
@@ -122,15 +122,15 @@
 
   {#if !net.online}
     <span class="offline" role="status" title="KimDog's server cannot be reached. Your devices, settings and presets keep working, with saved pictures. Sync and updates resume by themselves.">
-      <i></i>Offline mode
+      <i></i>Offline Mode
     </span>
   {/if}
 
   {#if error}<span class="error">{privacy.text(error)}</span>{/if}
 
   <button class="lights" class:stopped={paused} onclick={toggleLights} disabled={paused === null}
-    title={paused ? "Turn the wheel and ambient lights back on" : "Turn off all wheel and ambient lights"}>
-    <Icon name="power" size={16} />{paused ? "Start lights" : "Stop lights"}
+    title={paused ? "Turn the wheel and ambient lights back on" : "Turn Off All Wheel and Ambient Lights"}>
+    <Icon name="power" size={16} />{paused ? "Start Lights" : "Stop Lights"}
   </button>
 </footer>
 

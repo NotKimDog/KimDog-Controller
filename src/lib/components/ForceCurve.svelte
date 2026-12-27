@@ -4,9 +4,9 @@
 
   const SHAPES: [string, number[]][] = [
     ["Linear", [20, 40, 60, 80, 100]],
-    ["S curve", [8, 28, 72, 92, 100]],
-    ["Soft centre", [8, 18, 35, 60, 100]],
-    ["Strong centre", [40, 65, 82, 92, 100]],
+    ["S Curve", [8, 28, 72, 92, 100]],
+    ["Soft Centre", [8, 18, 35, 60, 100]],
+    ["Strong Centre", [40, 65, 82, 92, 100]],
   ];
   const points = $derived([1, 2, 3, 4, 5].map((n) => ({
     n, x: n === 5 ? 100 : values[`ffbCurveX${n}`], y: values[`ffbCurveY${n}`],
@@ -56,7 +56,7 @@
 <div class="shapes">
   {#each SHAPES as [name, ys] (name)}<button aria-pressed={matches(ys)} onclick={() => shape(ys)}>{name}</button>{/each}
 </div>
-<svg bind:this={chart} viewBox="-4 -4 108 108" role="group" aria-label="Force feedback curve"
+<svg bind:this={chart} viewBox="-4 -4 108 108" role="group" aria-label="Force Feedback Curve"
   onpointermove={drag} onpointerup={() => dragging = 0} onpointerleave={() => dragging = 0}>
   {#each [0, 25, 50, 75, 100] as at (at)}
     <line x1={at} y1="0" x2={at} y2="100" /><line x1="0" y1={at} x2="100" y2={at} />

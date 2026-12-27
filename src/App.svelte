@@ -123,7 +123,7 @@
     void invoke<{ status: string; message: string }>("cloud_sync", { keep: null }).then(({ status, message }) => {
       if (status === cloudSeen) return;
       cloudSeen = status;
-      if (status === "conflict" || status === "restart") notify({ id: "cloud-sync", icon: "cloud", title: "Cloud sync", text: message, page: "settings" });
+      if (status === "conflict" || status === "restart") notify({ id: "cloud-sync", icon: "cloud", title: "Cloud Sync", text: message, page: "settings" });
     }).catch(() => {});
   }
   $effect(() => {
@@ -232,7 +232,7 @@
       <img class="logo" src="/kimdog.png" alt="" />
       <div class="subtitle">KimDog Controller</div>
       <p role="alert">{privacy.text(startupError)}</p>
-      <button class="retry" onclick={initialize}>Retry startup</button>
+      <button class="retry" onclick={initialize}>Retry Startup</button>
     </div>
   </div>
 {:else if phase !== "ready"}

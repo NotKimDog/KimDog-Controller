@@ -39,10 +39,10 @@
 <section class="card">
   <div class="head">
     <div>
-      <h2>{!services.length ? "Checking services…" : down ? `${down} of ${services.length} need a look` : "Everything is online"}</h2>
+      <h2>{!services.length ? "Checking services…" : down ? `${down} of ${services.length} need a look` : "Everything Is Online"}</h2>
       <p>{checkedAt ? `Last checked ${checkedAt}. Checked again every 30 seconds while this is open.` : "Pinging each service KimDog uses."}</p>
     </div>
-    <button class="primary" onclick={check} disabled={checking}>{checking ? "Checking…" : "Check now"}</button>
+    <button class="primary" onclick={check} disabled={checking}>{checking ? "Checking…" : "Check Now"}</button>
   </div>
   {#if error}<p class="failed" role="alert">{error}</p>{/if}
 </section>

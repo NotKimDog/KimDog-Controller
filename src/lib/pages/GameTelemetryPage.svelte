@@ -58,18 +58,18 @@
 
   function gameGroups(extra: Record<string, number>, includeDetails: boolean): { timing?: ChannelGroup; details: ChannelGroup[] } {
     const timing: ChannelGroup = {
-      title: "Route time (s)" in extra || "Route distance (m)" in extra ? "Route and navigation"
-        : Object.keys(extra).some((label) => /\bstage\b/i.test(label)) ? "Timing and stage"
-        : "Session timing",
+      title: "Route time (s)" in extra || "Route distance (m)" in extra ? "Route and Navigation"
+        : Object.keys(extra).some((label) => /\bstage\b/i.test(label)) ? "Timing and Stage"
+        : "Session Timing",
       rows: [],
     };
-    const setup: ChannelGroup = { title: "Vehicle state", rows: [] };
-    const temperatures: ChannelGroup = { title: "Tyre and brake temperatures", rows: [] };
-    const tires: ChannelGroup = { title: "Wheel speed, load and pressure", rows: [] };
-    const forces: ChannelGroup = { title: "Tyre forces and slip", rows: [] };
+    const setup: ChannelGroup = { title: "Vehicle State", rows: [] };
+    const temperatures: ChannelGroup = { title: "Tyre and Brake Temperatures", rows: [] };
+    const tires: ChannelGroup = { title: "Wheel Speed, Load and Pressure", rows: [] };
+    const forces: ChannelGroup = { title: "Tyre Forces and Slip", rows: [] };
     const suspension: ChannelGroup = { title: "Suspension", rows: [] };
-    const motion: ChannelGroup = { title: "Position and motion", rows: [] };
-    const other: ChannelGroup = { title: "Other game channels", rows: [] };
+    const motion: ChannelGroup = { title: "Position and Motion", rows: [] };
+    const other: ChannelGroup = { title: "Other Game Channels", rows: [] };
     const timingOrder = ["Stage time", "Session time", "Last stage time", "First sector time", "Second sector time", "Sector index", "Stage distance", "Stage length", "Current lap time", "Last lap time", "Best lap time", "Last sector time", "Session time remaining", "Laps completed", "Race position", "Route time", "Route distance"];
 
     for (const [key, value] of Object.entries(extra)) {
@@ -184,7 +184,7 @@
   <header class="page-header">
     <h1>Game Telemetry</h1>
     <div class="export">
-      <button onclick={openDashboard}>Open web dashboard</button>
+      <button onclick={openDashboard}>Open Web Dashboard</button>
       {#if dashboardStatus}<span role="status">{dashboardStatus}</span>{/if}
       <label class="units">Units
         <select bind:value={units} onchange={(event) => saveTelemetryUnits(event.currentTarget.value as typeof units)}>
@@ -194,15 +194,15 @@
         </select>
       </label>
       {#if live?.active_game}
-        <span role="status">{exportStatus}</span><button onclick={copySnapshot}>Copy JSON snapshot</button>
+        <span role="status">{exportStatus}</span><button onclick={copySnapshot}>Copy JSON Snapshot</button>
       {/if}
     </div>
   </header>
   {#if error}<p class="error">{privacy.text(error)}</p>{/if}
   {#if live?.active_game}
     {@const vehicle: Reading[] = [
-      ["Vehicle speed", live.speed_kmh, "km/h", 0],
-      ["Engine speed", live.rpm, "RPM", 0],
+      ["Vehicle Speed", live.speed_kmh, "km/h", 0],
+      ["Engine Speed", live.rpm, "RPM", 0],
       ["Gear", live.gear, undefined, 0],
       ["Max RPM", live.max_rpm, "RPM", 0],
     ]}
@@ -214,15 +214,15 @@
     ]}
     {@const controls: Reading[] = [
       ...(live.turns ? [
-        ["Left indicator switch", Number(live.turns[0])],
-        ["Right indicator switch", Number(live.turns[1])],
-        ["Left indicator lamp", Number(live.left)],
-        ["Right indicator lamp", Number(live.right)],
+        ["Left Indicator Switch", Number(live.turns[0])],
+        ["Right Indicator Switch", Number(live.turns[1])],
+        ["Left Indicator Lamp", Number(live.left)],
+        ["Right Indicator Lamp", Number(live.right)],
       ] as Reading[] : []),
-      ["Range selector", live.selectors[0] == null ? null : Number(live.selectors[0])],
-      ["Splitter selector", live.selectors[1] == null ? null : Number(live.selectors[1])],
+      ["Range Selector", live.selectors[0] == null ? null : Number(live.selectors[0])],
+      ["Splitter Selector", live.selectors[1] == null ? null : Number(live.selectors[1])],
       ["Wipers", live.truck_wipers == null ? null : Number(live.truck_wipers)],
-      ["Light position", live.truck_lights],
+      ["Light Position", live.truck_lights],
     ].filter((row) => row[1] != null) as Reading[]}
     {@const { timing, details } = gameGroups(live.extra, showMore)}
     <div class="panel summary">
@@ -241,7 +241,7 @@
     <div class="overview">
       <section class="panel"><h2>Vehicle</h2>{@render readings(vehicle)}</section>
       {#if inputs.some(([, value]) => value != null)}
-        <section class="panel"><h2>Driver inputs</h2>{@render readings(inputs)}</section>
+        <section class="panel"><h2>Driver Inputs</h2>{@render readings(inputs)}</section>
       {/if}
     </div>
     {#if timing}
@@ -250,7 +250,7 @@
     {#if live.has_more_telemetry || details.length || controls.length || live.native_channels.length || Object.keys(live.metadata).length}
       <div class="details-control">
         <button aria-expanded={showMore} aria-controls="telemetry-details" onclick={() => { showMore = !showMore; void refresh(); }}>
-          {showMore ? "Show less telemetry" : "Show more telemetry"}
+          {showMore ? "Show Less Telemetry" : "Show More Telemetry"}
         </button>
       </div>
       <div id="telemetry-details" class="details-content" hidden={!showMore}>
@@ -258,7 +258,7 @@
           {#if details.length || controls.length}
             <div class="game-groups">
               {#if controls.length}
-                <section class="panel"><h2>Vehicle controls</h2>{@render readings(controls)}</section>
+                <section class="panel"><h2>Vehicle Controls</h2>{@render readings(controls)}</section>
               {/if}
               {#each details as group (group.title)}
                 <section class="panel"><h2>{group.title}</h2>{@render readings(group.rows)}</section>
@@ -267,7 +267,7 @@
           {/if}
           {#if Object.keys(live.metadata).length}
             <section class="panel">
-              <h2>Game and session details</h2>
+              <h2>Game and Session Details</h2>
               <dl class="readings">
                 {#each Object.entries(live.metadata) as [label, value] (label)}
                   <div class="reading"><dt>{label}</dt><dd title={value}>{value}</dd></div>
@@ -277,8 +277,8 @@
           {/if}
           {#if live.native_channels.length}
             <section class="panel">
-              <h2>Native channels ({live.native_channels.length})</h2>
-              <label>Find a channel <input type="search" bind:value={search} placeholder="Name or unit" /></label>
+              <h2>Native Channels ({live.native_channels.length})</h2>
+              <label>Find a Channel <input type="search" bind:value={search} placeholder="Name or Unit" /></label>
               <dl class="readings">
                 {#each native as channel (channel.id)}
                   <div class="reading" title={channel.id}>
@@ -293,7 +293,7 @@
     {/if}
   {:else}
     <div class="panel">
-      <h2>Waiting for a supported game</h2>
+      <h2>Waiting for a Supported Game</h2>
       <p>Start a game with telemetry support and enter a driving session.</p>
       <button onclick={onGames}>Open Games Supported</button>
     </div>

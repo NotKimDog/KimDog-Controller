@@ -63,11 +63,11 @@
   <div class="notice" role="status">
     <span>{error || (ready ? `KimDog Controller ${tag} is downloaded and ready.` : `KimDog Controller ${tag} is available.`)}</span>
     {#if ready}
-      <button class="primary" disabled={installing} onclick={install}>{installing ? "Closing…" : "Restart and update"}</button>
+      <button class="primary" disabled={installing} onclick={install}>{installing ? "Closing…" : "Restart and Update"}</button>
     {:else}
-      <button class="primary" onclick={onDetails}>View update</button>
+      <button class="primary" onclick={onDetails}>View Update</button>
     {/if}
-    {#if notes}<button aria-expanded={showNotes} onclick={() => showNotes = !showNotes}>What's new</button>{/if}
+    {#if notes}<button aria-expanded={showNotes} onclick={() => showNotes = !showNotes}>What's New</button>{/if}
     <button onclick={() => dismissed = tag}>Later</button>
     {#if showNotes}<p>{notes}</p>{/if}
   </div>

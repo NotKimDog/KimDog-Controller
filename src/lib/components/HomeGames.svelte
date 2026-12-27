@@ -56,25 +56,25 @@
 {#if featured}
   {@const art = cover(featured.name)}
   {@const isRunning = runningKeys.has(key(featured.name))}
-  <section class="banner" class:running={isRunning} aria-label="Featured game">
+  <section class="banner" class:running={isRunning} aria-label="Featured Game">
     {#if art}
       {#key art.file}<img src={`${GAME_ART}hero/${art.file}`} alt="" onerror={(event) => fallback(event, [GAME_ART + art.file])} />{/key}
     {/if}
     <div class="words">
-      <p>{isRunning ? "Running now" : "Ready to drive"}</p>
+      <p>{isRunning ? "Running Now" : "Ready to Drive"}</p>
       <h2>{featured.name.trim()}</h2>
       <div>
         {#if featured.can_launch}
           <button class="primary" disabled={isRunning || !!starting} onclick={() => play(featured)}>{isRunning ? "Running" : starting === featured.name ? "Launching…" : "▶ Play"}</button>
         {/if}
-        <button onclick={() => onNavigate("games")}>All games</button>
+        <button onclick={() => onNavigate("games")}>All Games</button>
       </div>
     </div>
   </section>
 {/if}
 
 {#if installed === null || games.length}
-  <h2 class="title">Play now</h2>
+  <h2 class="title">Play Now</h2>
   <ul class="shelf">
     {#if installed === null}
       {#each { length: 7 } as _, index (index)}<li class="waiting"></li>{/each}

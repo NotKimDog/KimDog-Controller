@@ -16,15 +16,15 @@ export const bandOf = (celsius: number) => BANDS.find((band) => celsius < band.b
 export function baseTemperatures(health: BaseHealth | null): Reading[] {
   const readings = [
     {
-      label: "Motor temperature", short: "Motor", celsius: health?.motor,
+      label: "Motor Temperature", short: "Motor", celsius: health?.motor,
       info: "The motor that turns the wheel and makes the force feedback. It warms up with strong forces over long drives.",
     },
     {
-      label: "MOSFET temperature", short: "MOSFET", celsius: health?.mosfet,
+      label: "MOSFET Temperature", short: "MOSFET", celsius: health?.mosfet,
       info: "MOSFETs are the power switches that feed electricity to the motor. They heat up quickly when the forces are heavy.",
     },
     {
-      label: "Controller temperature", short: "Controller", celsius: health?.mcu,
+      label: "Controller Temperature", short: "Controller", celsius: health?.mcu,
       info: "The small computer (microcontroller) that runs the base and talks to your PC.",
     },
   ];

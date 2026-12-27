@@ -39,7 +39,7 @@
       .sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(b.own) - Number(a.own) || a.name.localeCompare(b.name));
     const byModel = new Map<string, Choice[]>();
     for (const item of shown) {
-      const model = item.model ?? "Any base";
+      const model = item.model ?? "Any Base";
       byModel.set(model, [...(byModel.get(model) ?? []), item]);
     }
     return [...byModel].sort(([a], [b]) => a.localeCompare(b));
@@ -57,8 +57,8 @@
 
   // The settings worth showing at a glance.
   const labels: Record<string, string> = {
-    maximumSteeringAngle: "Steering range", maximumGameSteeringAngle: "In-game range",
-    maximumTorque: "Torque limit", gameForceFeedbackStrength: "Game force feedback",
+    maximumSteeringAngle: "Steering Range", maximumGameSteeringAngle: "In-Game Range",
+    maximumTorque: "Torque Limit", gameForceFeedbackStrength: "Game Force Feedback",
   };
 
   onMount(() => {
@@ -105,7 +105,7 @@
       const made = await invoke<string | null>("save_setup_online", {
         parts: chosenParts(mine),
         presetIds: picked,
-        name: name.trim() || mine.preset || "My setup",
+        name: name.trim() || mine.preset || "My Setup",
         share: withLink,
       });
       link = made ?? "";
@@ -160,41 +160,41 @@
 
 <div class="page">
   <header>
-    <h1>Share setup</h1>
+    <h1>Share Setup</h1>
     <p>Save your base settings and button maps to one file, send it to a friend, and they load it here.</p>
   </header>
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 
   <section class="card">
-    <h2>Save mine</h2>
+    <h2>Save Mine</h2>
     {#if mine}
       <label class="part">
         <input type="checkbox" bind:checked={sharing.base} disabled={!mine.preset} />
-        <span><b>Base settings</b>
+        <span><b>Base Settings</b>
           <small>{mine.preset ? `${mine.baseModel} · ${mine.preset} · ${headline(mine.values)}` : "Connect your wheelbase to include its settings."}</small></span>
       </label>
       <label class="part">
         <input type="checkbox" bind:checked={sharing.buttons} disabled={!mine.controllers.length} />
-        <span><b>Button maps</b>
+        <span><b>Button Maps</b>
           <small>{mine.controllers.length ? mine.controllers.map((item) => `${item.name}: ${item.buttons}`).join(" · ") : "No buttons are mapped yet."}</small></span>
       </label>
       <label class="part">
         <input type="checkbox" bind:checked={sharing.lights} />
-        <span><b>Rim lights</b><small>{mine.rim ? `${mine.rim}: ` : ""}RPM, button colours and animations.</small></span>
+        <span><b>Rim Lights</b><small>{mine.rim ? `${mine.rim}: ` : ""}RPM, button colours and animations.</small></span>
       </label>
       <label class="part">
         <input type="checkbox" bind:checked={sharing.stalks} />
-        <span><b>Indicator stalk keys</b><small>Only useful if they have stalks too.</small></span>
+        <span><b>Indicator Stalk Keys</b><small>Only useful if they have stalks too.</small></span>
       </label>
       <details class="picker">
-        <summary><b>More base presets</b> <small>{picked.length ? `${picked.length} chosen` : "Pick any, for any base"}</small></summary>
-        <input type="search" bind:value={search} placeholder="Search presets or a base, such as R5" aria-label="Search presets" />
+        <summary><b>More Base Presets</b> <small>{picked.length ? `${picked.length} chosen` : "Pick Any, for Any Base"}</small></summary>
+        <input type="search" bind:value={search} placeholder="Search presets or a base, such as R5" aria-label="Search Presets" />
         <label class="part"><input type="checkbox" bind:checked={officialToo} /><span>Show the presets that came with MOZA too</span></label>
         <div class="list">
           {#each groups as [model, items] (model)}
             <div class="group">
               <b>{model}</b>
-              <button type="button" onclick={() => pickAll(items)}>{items.every((item) => picked.includes(item.id)) ? "Clear" : "Select all"}</button>
+              <button type="button" onclick={() => pickAll(items)}>{items.every((item) => picked.includes(item.id)) ? "Clear" : "Select All"}</button>
             </div>
             {#each items as item (item.id)}
               <label class="part">
@@ -207,18 +207,18 @@
           {/each}
         </div>
       </details>
-      <label class="field">Name it
-        <input type="text" bind:value={name} maxlength="100" placeholder={mine.preset ?? "My setup"} />
+      <label class="field">Name It
+        <input type="text" bind:value={name} maxlength="100" placeholder={mine.preset ?? "My Setup"} />
       </label>
       <div class="actions">
-        <button class="primary" onclick={() => saveOnline(true)} disabled={!!busy} aria-busy={busy === "online"}>Create share link</button>
-        <button onclick={() => saveOnline(false)} disabled={!!busy}>Save to my account</button>
+        <button class="primary" onclick={() => saveOnline(true)} disabled={!!busy} aria-busy={busy === "online"}>Create Share Link</button>
+        <button onclick={() => saveOnline(false)} disabled={!!busy}>Save to My Account</button>
         <button onclick={share} disabled={!!busy} aria-busy={busy === "export"}>Save setup file…</button>
       </div>
       {#if link}
         <div class="actions">
-          <input type="text" readonly value={privacy.text(link)} aria-label="Share link" onfocus={(event) => event.currentTarget.select()} />
-          <button onclick={copyLink}>Copy link</button>
+          <input type="text" readonly value={privacy.text(link)} aria-label="Share Link" onfocus={(event) => event.currentTarget.select()} />
+          <button onclick={copyLink}>Copy Link</button>
         </div>
       {/if}
       {#if online}<p role="status">{online}</p>{/if}
@@ -227,13 +227,13 @@
   </section>
 
   <section class="card">
-    <h2>Load a shared setup</h2>
+    <h2>Load a Shared Setup</h2>
     <p>Your current settings are backed up first, so Settings can put them back.</p>
-    <label class="field">Open a shared link
+    <label class="field">Open a Shared Link
       <input type="text" bind:value={pasted} placeholder="https://kimdog-logistics.com/controller/share/…" />
     </label>
     <div class="actions">
-      <button class="primary" onclick={() => openFile(true)} disabled={!!busy || !pasted.trim()} aria-busy={busy === "open"}>Open link</button>
+      <button class="primary" onclick={() => openFile(true)} disabled={!!busy || !pasted.trim()} aria-busy={busy === "open"}>Open Link</button>
       <button onclick={() => openFile()} disabled={!!busy}>Open setup file…</button>
     </div>
 
@@ -244,7 +244,7 @@
       {#if summary.preset}
         <label class="part">
           <input type="checkbox" bind:checked={loading.base} />
-          <span><b>Base settings · {summary.preset}</b><small>{headline(summary.values)}</small></span>
+          <span><b>Base Settings · {summary.preset}</b><small>{headline(summary.values)}</small></span>
         </label>
         {#if loading.base && incoming.baseHere && summary.baseModel !== incoming.baseHere}
           <p class="error">These were made on a {summary.baseModel}, and yours is a {incoming.baseHere}. Check the torque limit before driving.</p>
@@ -252,23 +252,23 @@
         {#if loading.base}
           <label class="part indent">
             <input type="checkbox" bind:checked={useNow} />
-            <span><b>Use on my base straight away</b><small>Changes how hard the wheel pushes. Keep clear of the rim when you apply.</small></span>
+            <span><b>Use on My Base Straight Away</b><small>Changes how hard the wheel pushes. Keep clear of the rim when you apply.</small></span>
           </label>
         {/if}
       {/if}
       {#if summary.presets.length}
-        <p><b>Base presets</b></p>
+        <p><b>Base Presets</b></p>
         {#each summary.presets as item, index (index)}
           <label class="part">
             <input type="checkbox" bind:group={wanted} value={index} />
-            <span><b>{item.name}</b><small>{item.model ?? "Any base"}</small></span>
+            <span><b>{item.name}</b><small>{item.model ?? "Any Base"}</small></span>
           </label>
         {/each}
       {/if}
       {#if summary.controllers.length}
         <label class="part">
           <input type="checkbox" bind:checked={loading.buttons} />
-          <span><b>Button maps · {mappingCount(summary)} buttons</b>
+          <span><b>Button Maps · {mappingCount(summary)} buttons</b>
             {#each summary.controllers as item (item.name)}
               <small>{item.name} → {item.connected ?? "not connected, will be skipped"}</small>
             {/each}
@@ -276,14 +276,14 @@
         </label>
       {/if}
       {#if summary.lights}
-        <label class="part"><input type="checkbox" bind:checked={loading.lights} /><span><b>Rim lights</b></span></label>
+        <label class="part"><input type="checkbox" bind:checked={loading.lights} /><span><b>Rim Lights</b></span></label>
       {/if}
       {#if summary.stalks}
-        <label class="part"><input type="checkbox" bind:checked={loading.stalks} /><span><b>Indicator stalk keys</b></span></label>
+        <label class="part"><input type="checkbox" bind:checked={loading.stalks} /><span><b>Indicator Stalk Keys</b></span></label>
       {/if}
       <div class="actions">
         <button onclick={() => (incoming = null)} disabled={!!busy}>Cancel</button>
-        <button class="primary" onclick={apply} disabled={!!busy} aria-busy={busy === "apply"}>Load these settings</button>
+        <button class="primary" onclick={apply} disabled={!!busy} aria-busy={busy === "apply"}>Load These Settings</button>
       </div>
     {/if}
     {#if results.length}

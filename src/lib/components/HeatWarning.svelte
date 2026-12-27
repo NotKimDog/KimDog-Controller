@@ -27,7 +27,7 @@
         const next = readings.filter((item) => item.celsius >= HOT);
         // Listed once as each part reaches the band, not on every reading.
         for (const item of next.filter((part) => !hot.some((was) => was.label === part.label))) {
-          notify({ id: `heat:${item.label}`, icon: "info", title: "Wheel base running hot", text: `${item.label} reached ${item.celsius} °C`, page: "devices" });
+          notify({ id: `heat:${item.label}`, icon: "info", title: "Wheel Base Running Hot", text: `${item.label} reached ${item.celsius} °C`, page: "devices" });
         }
         hot = next;
         const cooled = readings.filter((item) => item.celsius < REARM).map((item) => item.label);
@@ -55,14 +55,14 @@
 
 {#if shown.length}
   <aside role="alert" style:--hot={bandOf(HOT).colour}>
-    <strong>Your wheel base is running hot</strong>
+    <strong>Your Wheel Base Is Running Hot</strong>
     <ul>
       {#each shown as reading (reading.label)}<li>{reading.label}<b>{reading.celsius} °C</b></li>{/each}
     </ul>
     <p>Ease off the forces or take a break, and check the base has room to breathe.</p>
     <div>
       <button onclick={dismiss}>Dismiss</button>
-      <button class="primary" onclick={view}>View temperatures</button>
+      <button class="primary" onclick={view}>View Temperatures</button>
     </div>
   </aside>
 {/if}

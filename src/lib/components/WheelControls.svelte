@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // Range, strength, self-centring and rev lights on Logitech and Thrustmaster wheels.
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -51,28 +52,28 @@
 
 {#if controls}
   <section class="panel">
-    <div class="head"><h2>Wheel settings</h2><span>Untested</span></div>
+    <div class="head"><h2>Wheel Settings</h2><span>Untested</span></div>
     <p>Nobody has tried these on a real {maker} wheel with KimDog yet. The wheel cannot be read back and forgets
       them when unplugged, so move a slider to send it again. {maker}'s own software can override them.</p>
     {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
     {#if sent}<p role="status">{sent}</p>{/if}
 
-    <label><span>Steering range<output>{range}°</output></span>
+    <label><span>Steering Range<output use:typed>{range}°</output></span>
       <input type="range" min={controls.min_range} max={controls.max_range} step="10" bind:value={range}
-        style="--fill:{fill(range, controls.min_range, controls.max_range)}" onchange={() => send("range", range, "Steering range")} /></label>
+        style="--fill:{fill(range, controls.min_range, controls.max_range)}" onchange={() => send("range", range, "Steering Range")} /></label>
     {#if controls.strength}
-      <label><span>Force feedback strength<output>{strength}%</output></span>
+      <label><span>Force Feedback Strength<output use:typed>{strength}%</output></span>
         <input type="range" min="0" max="100" bind:value={strength} style="--fill:{strength}%"
           onchange={() => send("strength", strength, "Strength")} /></label>
     {/if}
-    <label><span>Self-centring<output>{centring}%</output></span>
+    <label><span>Self-centring<output use:typed>{centring}%</output></span>
       <input type="range" min="0" max="100" bind:value={centring} style="--fill:{centring}%"
         onchange={() => send("centring", centring, "Self-centring")} /></label>
     {#if controls.rev_lights}
       <div class="lights">
         <label class="check"><input type="checkbox" bind:checked={revLights}
-          onchange={() => send("rev_lights", revLights ? 1 : 0, "Rev light setting")} /> Light the rev LEDs from the game</label>
-        <button onclick={test} disabled={testing}>Test lights</button>
+          onchange={() => send("rev_lights", revLights ? 1 : 0, "Rev Light Setting")} /> Light the Rev LEDs from the Game</label>
+        <button onclick={test} disabled={testing}>Test Lights</button>
       </div>
     {/if}
   </section>

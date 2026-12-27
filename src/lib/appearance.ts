@@ -8,12 +8,12 @@ export type CustomTheme = {
 };
 export type Weight = "normal" | "bold" | "black";
 
-export const WEIGHTS: [Weight, string][] = [["normal", "Normal"], ["bold", "Bold"], ["black", "Extra bold"]];
+export const WEIGHTS: [Weight, string][] = [["normal", "Normal"], ["bold", "Bold"], ["black", "Extra Bold"]];
 export const DEFAULT_ACCENT = "#9d6bff";
 export const THEMES: [Theme, string, string][] = [
   ["dark", "Dark", "The usual KimDog look"],
   ["light", "Light", "Bright, for a lit room"],
-  ["oled", "OLED black", "True black for OLED screens"],
+  ["oled", "OLED Black", "True black for OLED screens"],
   ["system", "Match Windows", "Follows your system setting"],
 ];
 export const ACCENTS: [string, string][] = [

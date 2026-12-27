@@ -17,11 +17,11 @@ pub struct Control {
 }
 
 const STEERING: &str = "Steering";
-const RESPONSE: &str = "Force feedback";
-const EFFECTS: &str = "Mechanical effects";
-const GAME: &str = "Game effects";
+const RESPONSE: &str = "Force Feedback";
+const EFFECTS: &str = "Mechanical Effects";
+const GAME: &str = "Game Effects";
 const EQUALISER: &str = "Equaliser";
-const CURVE: &str = "Force curve";
+const CURVE: &str = "Force Curve";
 
 const fn control(
     key: &'static str,
@@ -45,7 +45,7 @@ const fn control(
 pub const CONTROLS: &[Control] = &[
     control(
         "maximumSteeringAngle",
-        "Steering range",
+        "Steering Range",
         (10, 2700),
         "°",
         STEERING,
@@ -53,7 +53,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "maximumGameSteeringAngle",
-        "In-game steering range",
+        "In-Game Steering Range",
         (10, 2700),
         "°",
         STEERING,
@@ -61,7 +61,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "softLimitStrength",
-        "Soft stop strength",
+        "Soft Stop Strength",
         (0, 100),
         "%",
         STEERING,
@@ -69,16 +69,16 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "gameForceFeedbackStrength",
-        "Game force feedback",
+        "Game Force Feedback",
         (0, 100),
         "%",
         RESPONSE,
         80,
     ),
-    control("maximumTorque", "Torque limit", (0, 100), "%", RESPONSE, 85),
+    control("maximumTorque", "Torque Limit", (0, 100), "%", RESPONSE, 85),
     control(
         "gameForceFeedbackFilter",
-        "Force feedback smoothing",
+        "Force Feedback Interpolation",
         (0, 100),
         "%",
         RESPONSE,
@@ -86,7 +86,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "maximumSteeringSpeed",
-        "Maximum wheel speed",
+        "Maximum Wheel Speed",
         (0, 200),
         "%",
         RESPONSE,
@@ -94,7 +94,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "gameForceFeedbackReversal",
-        "Reverse force feedback",
+        "Reverse Force Feedback",
         (0, 1),
         "",
         RESPONSE,
@@ -102,7 +102,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "mechanicalDamper",
-        "Natural damping",
+        "Natural Damping",
         (0, 100),
         "%",
         EFFECTS,
@@ -110,7 +110,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "mechanicalFriction",
-        "Natural friction",
+        "Natural Friction",
         (0, 100),
         "%",
         EFFECTS,
@@ -118,7 +118,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "naturalInertiaV2",
-        "Natural inertia",
+        "Natural Inertia",
         (0, 600),
         "%",
         EFFECTS,
@@ -126,7 +126,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "mechanicalSpringStrength",
-        "Wheel spring",
+        "Wheel Spring",
         (0, 100),
         "%",
         EFFECTS,
@@ -134,7 +134,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "speedDependentDamping",
-        "Speed-dependent damping",
+        "Speed-Dependent Damping",
         (0, 100),
         "%",
         EFFECTS,
@@ -142,7 +142,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "initialSpeedDependentDamping",
-        "Damping start speed",
+        "Damping Start Speed",
         (0, 400),
         "km/h",
         EFFECTS,
@@ -150,7 +150,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "setGameSpringValue",
-        "Game spring",
+        "Game Spring",
         (0, 100),
         "%",
         GAME,
@@ -158,7 +158,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "setGameDampingValue",
-        "Game damping",
+        "Game Damping",
         (0, 100),
         "%",
         GAME,
@@ -166,7 +166,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "setGameInertiaValue",
-        "Game inertia",
+        "Game Inertia",
         (0, 100),
         "%",
         GAME,
@@ -174,7 +174,7 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         "setGameFrictionValue",
-        "Game friction",
+        "Game Friction",
         (0, 100),
         "%",
         GAME,
@@ -186,15 +186,15 @@ pub const CONTROLS: &[Control] = &[
     control("equalizerGain4", "40 Hz", (0, 400), "%", EQUALISER, 100),
     control("equalizerGain5", "60 Hz", (0, 400), "%", EQUALISER, 100),
     control("equalizerGain6", "100 Hz", (0, 400), "%", EQUALISER, 0),
-    control("ffbCurveX1", "Point 1 input", (0, 100), "%", CURVE, 20),
-    control("ffbCurveX2", "Point 2 input", (0, 100), "%", CURVE, 40),
-    control("ffbCurveX3", "Point 3 input", (0, 100), "%", CURVE, 60),
-    control("ffbCurveX4", "Point 4 input", (0, 100), "%", CURVE, 80),
-    control("ffbCurveY1", "Point 1 output", (0, 100), "%", CURVE, 20),
-    control("ffbCurveY2", "Point 2 output", (0, 100), "%", CURVE, 40),
-    control("ffbCurveY3", "Point 3 output", (0, 100), "%", CURVE, 60),
-    control("ffbCurveY4", "Point 4 output", (0, 100), "%", CURVE, 80),
-    control("ffbCurveY5", "Point 5 output", (0, 100), "%", CURVE, 100),
+    control("ffbCurveX1", "Point 1 Input", (0, 100), "%", CURVE, 20),
+    control("ffbCurveX2", "Point 2 Input", (0, 100), "%", CURVE, 40),
+    control("ffbCurveX3", "Point 3 Input", (0, 100), "%", CURVE, 60),
+    control("ffbCurveX4", "Point 4 Input", (0, 100), "%", CURVE, 80),
+    control("ffbCurveY1", "Point 1 Output", (0, 100), "%", CURVE, 20),
+    control("ffbCurveY2", "Point 2 Output", (0, 100), "%", CURVE, 40),
+    control("ffbCurveY3", "Point 3 Output", (0, 100), "%", CURVE, 60),
+    control("ffbCurveY4", "Point 4 Output", (0, 100), "%", CURVE, 80),
+    control("ffbCurveY5", "Point 5 Output", (0, 100), "%", CURVE, 100),
 ];
 
 pub fn preset_value(profile: &crate::lighting::LightingProfile, key: &str) -> Option<i32> {

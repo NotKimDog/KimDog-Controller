@@ -21,9 +21,9 @@
         {#if open === reading.label}<p class="tip" role="tooltip">{reading.info}</p>{/if}
       </div>
     {/each}
-    {#if status}<div><dt>Base status</dt><dd class="fault">{status}</dd></div>{/if}
+    {#if status}<div><dt>Base Status</dt><dd class="fault">{status}</dd></div>{/if}
   </dl>
-  <ul aria-label="Colour key">
+  <ul aria-label="Colour Key">
     {#each BANDS as band, index (band.name)}
       <li><i style:background={band.colour}></i>{band.name}
         {index === 0 ? `under ${band.below}` : Number.isFinite(band.below) ? `${BANDS[index - 1].below}–${band.below - 1}` : `${BANDS[index - 1].below}+`} °C</li>

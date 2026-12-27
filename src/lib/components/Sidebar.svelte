@@ -57,7 +57,7 @@
         <button class="item" class:active={managing} aria-current={managing ? "page" : undefined}
           title="Device manager: everything that is plugged in" onclick={openManager}>
           <span class="tile"><NavIcon name="manager" size={28} /></span>
-          <span class="label">All devices</span>
+          <span class="label">All Devices</span>
         </button>
       {/if}
     {/each}

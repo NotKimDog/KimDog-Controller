@@ -369,3 +369,21 @@ html.resting *, html.resting *::before, html.resting *::after { animation-play-s
 .vjoy-foot .state { flex: 1; min-width: 200px; font-size: 12px; }
 .vjoy-foot .state p { margin: 0; color: var(--kmd-muted); }
 .vjoy-foot .state .error { color: var(--kmd-warning); }
+
+/* A slider's number can be clicked, to type one in. */
+[data-typed] { cursor: pointer; border-radius: 4px; }
+[data-typed]:hover { outline: 1px solid var(--kmd-accent); outline-offset: 2px; }
+.value-dialog { width: min(380px, calc(100vw - 32px)); margin: auto; padding: 22px; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: var(--kmd-surface); box-shadow: var(--shadow); color: var(--kmd-text); }
+.value-dialog::backdrop { background: #090c16ba; }
+.value-dialog form { display: grid; gap: 14px; }
+.value-dialog h2 { margin: 0; font-size: 17px; }
+.value-dialog p { margin: 0; }
+.value-dialog .limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.value-dialog .limits p { display: grid; gap: 3px; padding: 9px 10px; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); }
+.value-dialog .limits small { color: var(--kmd-muted); font-size: 11px; }
+.value-dialog .limits b { font-family: var(--font-numeric); font-size: 15px; }
+.value-dialog .field { display: flex; align-items: center; gap: 10px; }
+.value-dialog input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--kmd-accent); border-radius: 8px; background: transparent; color: var(--kmd-text); font-family: var(--font-numeric); font-size: 22px; font-weight: 700; }
+.value-dialog .field span { color: var(--kmd-muted); }
+.value-dialog .warning { min-height: 1.4em; color: var(--kmd-warning); font-size: 12.5px; }
+.value-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -23,7 +23,7 @@ pub(super) static HUB_ITEMS: &[Item] = &[
     item(
         "pedalsPort",
         "Ports",
-        "Pedals port",
+        "Pedals Port",
         HUB_REGISTER,
         &[6],
         2,

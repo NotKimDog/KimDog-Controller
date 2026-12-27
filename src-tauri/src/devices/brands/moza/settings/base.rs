@@ -6,7 +6,7 @@ pub(super) const BASE_REGISTER: (u8, u8) = (40, 41);
 pub(super) const fn eq(key: &'static str, label: &'static str, id: &'static [u8]) -> Item {
     item(
         key,
-        "Force feedback equaliser",
+        "Force Feedback Equaliser",
         label,
         BASE_REGISTER,
         id,
@@ -17,7 +17,7 @@ pub(super) const fn eq(key: &'static str, label: &'static str, id: &'static [u8]
 pub(super) const fn curve(key: &'static str, label: &'static str, id: &'static [u8]) -> Item {
     item(
         key,
-        "Force curve",
+        "Force Curve",
         label,
         BASE_REGISTER,
         id,
@@ -29,7 +29,7 @@ pub(super) const fn curve(key: &'static str, label: &'static str, id: &'static [
 pub(super) static BASE_ITEMS: &[Item] = &[
     item(
         "softStrength",
-        "Soft stop",
+        "Soft Stop",
         "Strength",
         BASE_REGISTER,
         &[27],
@@ -38,7 +38,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     ),
     item(
         "softStiffness",
-        "Soft stop",
+        "Soft Stop",
         "Stiffness",
         BASE_REGISTER,
         &[31],
@@ -47,8 +47,8 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     ),
     item(
         "softRetain",
-        "Soft stop",
-        "Keep game forces at the stop",
+        "Soft Stop",
+        "Keep Game Forces at the Stop",
         BASE_REGISTER,
         &[28],
         2,
@@ -57,7 +57,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     item(
         "road",
         "Feel",
-        "Road sensitivity",
+        "Road Sensitivity",
         BASE_REGISTER,
         &[12],
         2,
@@ -70,7 +70,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     item(
         "wheelInertia",
         "Feel",
-        "Steering wheel inertia",
+        "Steering Wheel Inertia",
         BASE_REGISTER,
         &[19],
         2,
@@ -82,10 +82,10 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     eq("eq4", "Band 4", &[17]),
     eq("eq5", "Band 5", &[20]),
     eq("eq6", "Band 6", &[44]),
-    curve("curveX1", "Point 1 input", &[34, 1]),
-    curve("curveX2", "Point 2 input", &[34, 2]),
-    curve("curveX3", "Point 3 input", &[34, 3]),
-    curve("curveX4", "Point 4 input", &[34, 4]),
+    curve("curveX1", "Point 1 Input", &[34, 1]),
+    curve("curveX2", "Point 2 Input", &[34, 2]),
+    curve("curveX3", "Point 3 Input", &[34, 3]),
+    curve("curveX4", "Point 4 Input", &[34, 4]),
     curve("curve1", "Point 1", &[34, 5]),
     curve("curve2", "Point 2", &[34, 6]),
     curve("curve3", "Point 3", &[34, 7]),
@@ -95,7 +95,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         item(
             "protection",
             "Safety",
-            "Hands-off protection",
+            "Hands-Off Protection",
             BASE_REGISTER,
             &[13],
             2,
@@ -106,7 +106,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     item(
         "protectionMode",
         "Safety",
-        "Protection mode",
+        "Protection Mode",
         BASE_REGISTER,
         &[45],
         2,
@@ -116,19 +116,19 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         item(
             "temperatureStrategy",
             "Safety",
-            "Temperature strategy",
+            "Performance Output",
             BASE_REGISTER,
             &[30],
             2,
-            Kind::Choice(&[("Conservative", 0), ("Radical", 1)]),
+            Kind::Choice(&[("Reserved", 0), ("Full", 1)]),
         ),
-        "Radical lets the motor run hotter before it backs off. Change it?",
+        "Full lets the motor run hotter before it backs off. Change it?",
     ),
     warn(
         item(
             "forceFeedback",
             "Safety",
-            "Force feedback",
+            "Force Feedback",
             BASE_REGISTER,
             &[254],
             2,
@@ -137,10 +137,10 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         "This switches the motor's force feedback on or off. Keep hands clear of the rim. Change it?",
     ),
     warn(
-        main_item("workMode", "Standby mode", &[52], &[51], ON_OFF),
+        main_item("workMode", "Standby Mode", &[52], &[51], ON_OFF),
         "Standby mode changes whether the base drives the motor. Change it?",
     ),
-    main_item("baseLight", "Base status light", &[8], &[9], ON_OFF),
+    main_item("baseLight", "Base Status Light", &[8], &[9], ON_OFF),
     main_item(
         "bluetooth",
         "Bluetooth",
@@ -151,7 +151,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     Item {
         key: "startupTune",
         group: "Base",
-        label: "Startup tune",
+        label: "Startup Tune",
         address: None,
         read: 42,
         write: 42,
@@ -174,7 +174,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     },
     main_item(
         "interpolation",
-        "Force feedback smoothing",
+        "Force Feedback Interpolation",
         &[77],
         &[76],
         range(0.0, 10.0, 1.0, "", 10.0, 0.0),
@@ -182,7 +182,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     Item {
         key: "startupSound",
         group: "Base",
-        label: "Startup sound",
+        label: "Startup Sound",
         address: None,
         read: 42,
         write: 42,
@@ -195,7 +195,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     Item {
         key: "startupVolume",
         group: "Base",
-        label: "Startup sound volume",
+        label: "Startup Sound Volume",
         address: None,
         read: 42,
         write: 42,

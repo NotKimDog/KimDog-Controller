@@ -146,7 +146,7 @@ fn monitor(state: Weak<AppState>, documents: PathBuf) {
     loop {
         let Some(app) = state.upgrade() else { break };
         *app.devices.write() = crate::devices::scan_devices();
-        crate::devices::settings::bluetooth_on_once(&app);
+        crate::devices::settings::base_defaults_once(&app);
         match config::read(&documents) {
             Ok(config) => {
                 previous_error = None;

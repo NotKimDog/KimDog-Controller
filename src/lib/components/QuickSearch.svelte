@@ -24,7 +24,7 @@
       ...pages.map((page) => ({ key: `page:${page.id}`, label: page.label, hint: "Page", run: () => onNavigate(page.id) })),
       ...ordered("presets", presets, (preset) => preset.name).map((preset) => ({
         key: `preset:${preset.id}`, label: preset.name,
-        hint: preset.id === active ? "Preset · in use" : "Use preset",
+        hint: preset.id === active ? "Preset · in Use" : "Use Preset",
         run: async () => { await invoke("set_active_profile", { profileId: preset.id }); },
       })),
     ];
@@ -65,9 +65,9 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Quick search" onclick={(event) => { if (event.target === dialog) dialog.close(); }}>
+<dialog bind:this={dialog} aria-label="Quick Search" onclick={(event) => { if (event.target === dialog) dialog.close(); }}>
   <input bind:this={input} type="search" bind:value={query} oninput={() => (index = 0)} onkeydown={keys}
-    placeholder="Search pages and presets…" aria-label="Search pages and presets" />
+    placeholder="Search pages and presets…" aria-label="Search Pages and Presets" />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <ul bind:this={list}>
     {#each results as result, at (result.key)}

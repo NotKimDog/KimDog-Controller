@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -179,7 +180,7 @@
   <DeviceHeader title="Pedals" kind="pedals" />
   <div class="tabs" role="tablist">
     <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
-    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
+    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
   </div>
 
   {#if tab === "device"}
@@ -194,7 +195,7 @@
           {#if !axes.length}<p class="card">No physical axes with a reported range are available. Connect a pedal set to see live readings.</p>{/if}
           <section class="card graph">
             <div class="head">
-              <h2>Sent to {linux ? "the virtual controller" : "vJoy"}</h2>
+              <h2>Sent To {linux ? "the virtual controller" : "vJoy"}</h2>
               <div class="legend">
                 {#each [...pedals.entries()].reverse() as [index, pedal] (pedal.label)}
                   {@const sent = view?.trace[index]}
@@ -229,9 +230,9 @@
                     {#if travel !== null}<circle cx={travel * 100} cy={100 - shape(binding, travel) * 100} r="3.5" />{/if}
                   </svg>
                   <div class="tuning">
-                    <label><span>Deadzone<output>{binding.deadzone_percent ? `${binding.deadzone_percent}%` : "Off"}</output></span>
+                    <label><span>Deadzone<output use:typed>{binding.deadzone_percent ? `${binding.deadzone_percent}%` : "Off"}</output></span>
                       <input type="range" min="0" max="100" bind:value={binding.deadzone_percent} style="--fill:{binding.deadzone_percent}%" onchange={() => manualChanged = true} /></label>
-                    <label><span>Curve<output>{binding.curve ? (binding.curve > 0 ? `+${binding.curve}` : binding.curve) : "Linear"}</output></span>
+                    <label><span>Curve<output use:typed>{binding.curve ? (binding.curve > 0 ? `+${binding.curve}` : binding.curve) : "Linear"}</output></span>
                       <input type="range" min="-100" max="100" step="5" bind:value={binding.curve} style="--fill:{(binding.curve + 100) / 2}%" onchange={() => manualChanged = true} /></label>
                     {#if binding.deadzone_percent === 100}<p>A 100% deadzone holds this pedal at 0%.</p>{/if}
                   </div>
@@ -239,7 +240,7 @@
                 <div class="source">
                   <select aria-label={`${pedal.label} input axis`} bind:value={binding.source} onchange={() => { manualChanged = true; capture = null; }}>
                     <option value="">No input axis</option>
-                    {#if binding.source && !axis}<option value={binding.source}>Saved axis unavailable</option>{/if}
+                    {#if binding.source && !axis}<option value={binding.source}>Saved Axis Unavailable</option>{/if}
                     {#each ordered("devices", axes, (item) => `${item.device} · ${item.name}`) as item (item.id)}<option value={item.id}>{item.device} · {item.name}</option>{/each}
                   </select>
                   {#if capture === index}
@@ -250,13 +251,13 @@
                 </div>
                 {#if capture === index}<p role="status">Press only the {pedal.label.toLowerCase()} pedal.</p>{/if}
                 <details>
-                  <summary>More settings{#if extras.length}<span>{extras.join(" · ")}</span>{/if}</summary>
+                  <summary>More Settings{#if extras.length}<span>{extras.join(" · ")}</span>{/if}</summary>
                   <div class="tuning more">
-                    <label><span>Smoothing<output>{binding.smoothing_ms ? `${binding.smoothing_ms} ms` : "Off"}</output></span>
+                    <label><span>Smoothing<output use:typed>{binding.smoothing_ms ? `${binding.smoothing_ms} ms` : "Off"}</output></span>
                       <input type="range" min="0" max="500" step="5" bind:value={binding.smoothing_ms} style="--fill:{binding.smoothing_ms / 5}%" onchange={() => manualChanged = true} /></label>
-                    <label><span>Rate limit<output>{binding.rate_limit ? `${binding.rate_limit}% per s` : "Off"}</output></span>
+                    <label><span>Rate Limit<output use:typed>{binding.rate_limit ? `${binding.rate_limit}% per s` : "Off"}</output></span>
                       <input type="range" min="0" max="2000" step="50" bind:value={binding.rate_limit} style="--fill:{binding.rate_limit / 20}%" onchange={() => manualChanged = true} /></label>
-                    <label class="vjoy-toggle"><input type="checkbox" bind:checked={binding.invert} onchange={() => manualChanged = true} /> Invert the axis</label>
+                    <label class="vjoy-toggle"><input type="checkbox" bind:checked={binding.invert} onchange={() => manualChanged = true} /> Invert the Axis</label>
                   </div>
                 </details>
               </section>
@@ -265,7 +266,7 @@
           <div class="vjoy-foot">
             <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable {linux ? "KimDog Virtual Controller" : "vJoy Device 1"} output</label>
             <div class="state">
-              <p>{view?.status ?? "Virtual output status unavailable"}</p>
+              <p>{view?.status ?? "Virtual Output Status Unavailable"}</p>
               {#if view?.axis_sample_gap_ms}<p>Last physical input sampling gap over 100 ms: {view.axis_sample_gap_ms} ms</p>{/if}
               {#if view?.timing.direct_input_ms}<p>Last slow DirectInput read · {view.timing.direct_input_device} · {view.timing.direct_input_ms} ms</p>{/if}
               {#if view?.timing.vjoy_ms}<p>Last slow vJoy update · {view.timing.vjoy_ms} ms</p>{/if}
@@ -276,8 +277,8 @@
               manualChanged = true;
               capture = null;
               message = suggest() ? "Detected pedal axes. Check the bars and save the assignments." : "No additional axes could be identified. Choose an axis or assign it by pressing a pedal.";
-            }}>Detect axes</button>
-            <button class="primary">Save pedal settings</button>
+            }}>Detect Axes</button>
+            <button class="primary">Save Pedal Settings</button>
           </div>
         </fieldset>
       </form>

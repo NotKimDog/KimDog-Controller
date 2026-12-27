@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import { repeat } from "../ui.svelte";
   import Spinner from "./Spinner.svelte";
   import { onMount } from "svelte";
@@ -49,10 +50,10 @@
     startup: (buttonsRim && draft?.rim_startups[buttonsRim]?.startup) || draft?.startup || "",
   });
   const tabs = $derived([
-    ["Standby", "Idle effect"], ["Startup", "Startup"], ["RPM & limiter", "RPM & redline"], ["Indicators", "Indicators"],
-    ...(ambient ? [] : [["Effects", "Telemetry effects"]]),
-    ["LED colours", ambient ? "Light colours" : "RPM colours"],
-    ...(ambient ? [["Bluetooth devices", "Bluetooth devices"]] : []),
+    ["Standby", "Idle Effect"], ["Startup", "Startup"], ["RPM & Limiter", "RPM & Redline"], ["Indicators", "Indicators"],
+    ...(ambient ? [] : [["Effects", "Telemetry Effects"]]),
+    ["LED Colours", ambient ? "Light Colours" : "RPM Colours"],
+    ...(ambient ? [["Bluetooth Devices", "Bluetooth Devices"]] : []),
     ...(buttons ? [["Buttons", "Buttons"]] : []),
   ]);
   // Compare by value: the order of keys changes when a preset is loaded.
@@ -303,47 +304,47 @@
 
 {#snippet idleSettings(choice: string | number)}
   {@const random = !!options?.random_effects.includes(String(choice))}
-  {#if random}{@render toggle("Random colours each cycle", "random_colours")}{/if}
+  {#if random}{@render toggle("Random Colours Each Cycle", "random_colours")}{/if}
   {#if !random || !draft!.random_colours}
-    {@render swatch("Primary colour", "primary")}
-    {@render swatch("Secondary colour", "secondary")}
+    {@render swatch("Primary Colour", "primary")}
+    {@render swatch("Secondary Colour", "secondary")}
   {/if}
   {@render slider("Speed", "speed", 0.1, 5, 0.1)}
   {@render slider("Brightness", "brightness", 0, 100, 1)}
-  {@render toggle("Reverse direction", "reverse")}
+  {@render toggle("Reverse Direction", "reverse")}
   {#if choice === "Comet" || choice === "Meteor"}
-    <label>Tail length <input type="number" min="1" max="10" bind:value={draft!.trail} onchange={() => keep("trail")} /></label>
+    <label>Tail Length <input type="number" min="1" max="10" bind:value={draft!.trail} onchange={() => keep("trail")} /></label>
   {/if}
 {/snippet}
 
 {#snippet startupSettings(_choice: string | number)}
-  {@render swatch("Primary colour", "startup_primary")}
-  {@render swatch("Secondary colour", "startup_secondary")}
+  {@render swatch("Primary Colour", "startup_primary")}
+  {@render swatch("Secondary Colour", "startup_secondary")}
   {@render slider("Speed", "startup_speed", 0.1, 5, 0.1)}
   {@render slider("Brightness", "startup_brightness", 0, 100, 1)}
 {/snippet}
 
 {#snippet limiterSettings(choice: string | number)}
-  {#if choice === 1}{@render swatch("Flash colour", "redline_colour")}{/if}
-  {@render slider("Flash speed", "flash_speed", 0.25, 3, 0.25)}
+  {#if choice === 1}{@render swatch("Flash Colour", "redline_colour")}{/if}
+  {@render slider("Flash Speed", "flash_speed", 0.25, 3, 0.25)}
 {/snippet}
 
 {#snippet indicatorSettings(_choice: string | number)}
-  <div class="sides" role="group" aria-label="Side to preview">
+  <div class="sides" role="group" aria-label="Side to Preview">
     <span>Show</span>
-    {#each [["left", "◀ Left"], ["right", "Right ▶"], ["hazard", "Both (hazards)"]] as [side, label] (side)}
+    {#each [["left", "◀ Left"], ["right", "Right ▶"], ["hazard", "Both (Hazards)"]] as [side, label] (side)}
       <button class:chosen={menuSide === side} aria-pressed={menuSide === side} onclick={() => menuSide = side}>{label}</button>
     {/each}
   </div>
-  <label>LEDs per side <input type="range" min="1" max="5" bind:value={draft!.indicator_leds} style="--fill:{(draft!.indicator_leds - 1) * 25}%" onchange={() => keep("indicator_leds")} /></label>
-  <label>Outside to centre <input type="checkbox" bind:checked={draft!.indicator_outside_in} onchange={() => keep("indicator_outside_in")} /></label>
+  <label>LEDs per Side <input type="range" min="1" max="5" bind:value={draft!.indicator_leds} style="--fill:{(draft!.indicator_leds - 1) * 25}%" onchange={() => keep("indicator_leds")} /></label>
+  <label>Outside to Centre <input type="checkbox" bind:checked={draft!.indicator_outside_in} onchange={() => keep("indicator_outside_in")} /></label>
 {/snippet}
 
 <div class="studio">
   {#if view && draft}
     <section class="stage">
       <div class="stage-head">
-        <span class="pill" class:live={draft.enabled && hardwareAvailable} role="status">{hardwareAvailable ? view.status : "Preview only on this system"}</span>
+        <span class="pill" class:live={draft.enabled && hardwareAvailable} role="status">{hardwareAvailable ? view.status : "Preview Only on This System"}</span>
         <div class="stage-actions">
           {#if ambient}
             <label class="count">Lights <input type="number" min="1" max="32" step="1" bind:value={ambientPreviewCount}
@@ -351,21 +352,21 @@
           {/if}
           <button onclick={() => {
             if (playing) { previewVersion += 1; playing = false; } else { resetPreview(); }
-          }}>{playing ? "Pause preview" : "Resume preview"}</button>
-          <label class="power">Send to {ambient ? "lights" : "wheel"} <input type="checkbox" bind:checked={draft.enabled} disabled={!hardwareAvailable} /></label>
+          }}>{playing ? "Pause Preview" : "Resume Preview"}</button>
+          <label class="power">Send To {ambient ? "lights" : "wheel"} <input type="checkbox" bind:checked={draft.enabled} disabled={!hardwareAvailable} /></label>
         </div>
       </div>
-      <div class="bar" aria-label="Lighting preview">
+      <div class="bar" aria-label="Lighting Preview">
         {#each pixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
       </div>
       {#if buttonPixels.length}
-        <div class="bar" aria-label="Button preview">
+        <div class="bar" aria-label="Button Preview">
           {#each buttonPixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
         </div>
       {/if}
     </section>
 
-    <nav aria-label="Lighting sections" class="segments">
+    <nav aria-label="Lighting Sections" class="segments">
       {#each tabs as [name, label]}<button class:chosen={tab === name} aria-pressed={tab === name} onclick={() => { tab = name; resetPreview(); }}>{label}</button>{/each}
     </nav>
 
@@ -378,74 +379,74 @@
         <section class="card">
           {#if tab === "Standby"}
           <div class="rows">
-            <EffectPicker label="Effect" title="Idle effect" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
+            <EffectPicker label="Effect" title="Idle Effect" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
             <label>Primary <input type="color" bind:value={draft.primary} /></label>
             <label>Secondary <input type="color" bind:value={draft.secondary} /></label>
-            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.brightness} style="--fill:{draft.brightness}%" /><span>{draft.brightness}%</span></label>
-            <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.speed} style="--fill:{(draft.speed - 0.1) / 4.9 * 100}%"/><span>{draft.speed.toFixed(1)}×</span></label>
+            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.brightness} style="--fill:{draft.brightness}%" /><span use:typed>{draft.brightness}%</span></label>
+            <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.speed} style="--fill:{(draft.speed - 0.1) / 4.9 * 100}%"/><span use:typed>{draft.speed.toFixed(1)}×</span></label>
             <label>Intensity <input type="range" min="0" max="1" step=".05" bind:value={draft.intensity} style="--fill:{draft.intensity * 100}%"/></label>
             <label>Trail <input type="number" min="1" max="10" bind:value={draft.trail}/></label>
             <label><input type="checkbox" bind:checked={draft.reverse}/> Reverse</label>
             <label><input type="checkbox" bind:checked={draft.repeat}/> Repeat</label>
-            <button onclick={resetPreview}>Preview standby</button>
+            <button onclick={resetPreview}>Preview Standby</button>
           </div>
           {:else if tab === "Startup"}
           <div class="rows">
-            <EffectPicker label="Animation" title="Startup animation" value={own.startup} items={named(view.startup, info.STARTUP)} frame={startupFrame} below={buttons ? buttonStartupFrame : undefined}
+            <EffectPicker label="Animation" title="Startup Animation" value={own.startup} items={named(view.startup, info.STARTUP)} frame={startupFrame} below={buttons ? buttonStartupFrame : undefined}
               onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} />
-            <small>{buttonsRim ? `Saved for your ${buttonsRim} wheel. The lights${buttons ? " and buttons" : ""} play it together, then hold green when all is well, amber or red if not.` : "It ends green when all is well, amber or red if not."}</small>
+            <small>{buttonsRim ? `Saved for your ${buttonsRim} wheel. The lights${buttons ? " And Buttons" : ""} play it together, then hold green when all is well, amber or red if not.` : "It ends green when all is well, amber or red if not."}</small>
             <label>Primary <input type="color" bind:value={draft.startup_primary} /></label>
             <label>Secondary <input type="color" bind:value={draft.startup_secondary} /></label>
-            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.startup_brightness} style="--fill:{draft.startup_brightness}%"/><span>{draft.startup_brightness}%</span></label>
+            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.startup_brightness} style="--fill:{draft.startup_brightness}%"/><span use:typed>{draft.startup_brightness}%</span></label>
             <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.startup_speed} style="--fill:{(draft.startup_speed - 0.1) / 4.9 * 100}%"/></label>
             {#if own.startup === "Custom Startup Sequence"}<label>Sequence <textarea rows="3" bind:value={draft.startup_sequence} aria-label="Custom startup sequence"></textarea></label>{/if}
-            {#if ambient}<label><input type="checkbox" bind:checked={draft.synchronize_startup}/> Synchronize with wheel startup</label>{/if}
-            <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview startup</button>
-            <button onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and play on hardware</button>
+            {#if ambient}<label><input type="checkbox" bind:checked={draft.synchronize_startup}/> Synchronize with Wheel Startup</label>{/if}
+            <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview Startup</button>
+            <button onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and Play on Hardware</button>
             {#if hardwareAvailable && !draft.enabled}<small>Enable hardware RGB output to play the animation on your lights.</small>{/if}
           </div>
-          {:else if tab === "RPM & limiter"}
+          {:else if tab === "RPM & Limiter"}
           <div class="rows">
-            <label><input type="checkbox" bind:checked={draft.telemetry}/> Switch to telemetry in supported games</label>
+            <label><input type="checkbox" bind:checked={draft.telemetry}/> Switch to Telemetry in Supported Games</label>
             <label>Idle RPM <input type="number" min="0" max="49999" bind:value={draft.idle_rpm}/></label>
-            <label>Fallback maximum RPM <input type="number" min="500" max="50000" bind:value={draft.max_rpm}/></label>
-            <label><input type="checkbox" bind:checked={draft.redline_flash}/> Flash at redline</label>
+            <label>Fallback Maximum RPM <input type="number" min="500" max="50000" bind:value={draft.max_rpm}/></label>
+            <label><input type="checkbox" bind:checked={draft.redline_flash}/> Flash at Redline</label>
             {#if draft.redline_flash}
               {#if options}
-                <EffectPicker label="Flash style" title="Redline flash" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
+                <EffectPicker label="Flash Style" title="Redline Flash" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
               {/if}
-              {#if draft.redline_style === 1}<label>Flash colour <input type="color" bind:value={draft.redline_colour}/></label>{/if}
-              <label>Flash speed <input type="range" min=".25" max="3" step=".25" bind:value={draft.flash_speed} style="--fill:{(draft.flash_speed - 0.25) / 2.75 * 100}%"/><span>{draft.flash_speed.toFixed(2)}×</span></label>
-              <label>Flash brightness <input type="range" min="0" max="1" step=".05" bind:value={draft.flash_intensity} style="--fill:{draft.flash_intensity * 100}%"/><span>{Math.round(draft.flash_intensity * 100)}%</span></label>
-              <label>Flash threshold <input type="number" min="1" max="100" bind:value={draft.redline_percent}/> %</label>
+              {#if draft.redline_style === 1}<label>Flash Colour <input type="color" bind:value={draft.redline_colour}/></label>{/if}
+              <label>Flash Speed <input type="range" min=".25" max="3" step=".25" bind:value={draft.flash_speed} style="--fill:{(draft.flash_speed - 0.25) / 2.75 * 100}%"/><span use:typed>{draft.flash_speed.toFixed(2)}×</span></label>
+              <label>Flash Brightness <input type="range" min="0" max="1" step=".05" bind:value={draft.flash_intensity} style="--fill:{draft.flash_intensity * 100}%"/><span use:typed={100}>{Math.round(draft.flash_intensity * 100)}%</span></label>
+              <label>Flash Threshold <input type="number" min="1" max="100" bind:value={draft.redline_percent}/> %</label>
               <small>Percentage of live engine max RPM. Uses the fallback if the game omits it.</small>
               <button disabled={!draft.telemetry} onclick={() => {
                 if (!draft) return;
                 resetPreview();
                 previewRpm = Math.ceil(draft.max_rpm * draft.redline_percent / 100);
                 previewStart = performance.now();
-              }}>Preview redline flash</button>
+              }}>Preview Redline Flash</button>
               {#if !draft.telemetry}<small>Enable telemetry to preview the redline flash.</small>{/if}
             {/if}
     
           </div>
           {:else if tab === "Indicators"}
           <div class="rows">
-            <label><input type="checkbox" bind:checked={draft.indicators}/> Show game turn indicators</label>
-            <label>Indicator brightness <input type="range" min="0" max="100" bind:value={draft.indicator_brightness} style="--fill:{draft.indicator_brightness}%"/><span>{draft.indicator_brightness}%</span></label>
-            <label><input type="checkbox" bind:checked={draft.indicator_priority}/> Indicators take priority over RPM and redline</label>
+            <label><input type="checkbox" bind:checked={draft.indicators}/> Show Game Turn Indicators</label>
+            <label>Indicator Brightness <input type="range" min="0" max="100" bind:value={draft.indicator_brightness} style="--fill:{draft.indicator_brightness}%"/><span use:typed>{draft.indicator_brightness}%</span></label>
+            <label><input type="checkbox" bind:checked={draft.indicator_priority}/> Indicators Take Priority Over RPM and Redline</label>
             {#if !ambient && options}
-              <EffectPicker label="Animation" title="Indicator animation" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.indicator_animation} items={numbered(options.indicators, info.INDICATORS)} frame={indicatorFrame} settings={indicatorSettings} onPick={(value) => apply({ indicator_animation: Number(value) })} />
-              <label>LEDs per side <input type="range" min="1" max="5" bind:value={draft.indicator_leds} style="--fill:{(draft.indicator_leds - 1) * 25}%"/><span>{draft.indicator_leds}</span></label>
-              <label>Direction <select bind:value={draft.indicator_outside_in}><option value={false}>Centre to outside</option><option value={true}>Outside to centre</option></select></label>
+              <EffectPicker label="Animation" title="Indicator Animation" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.indicator_animation} items={numbered(options.indicators, info.INDICATORS)} frame={indicatorFrame} settings={indicatorSettings} onPick={(value) => apply({ indicator_animation: Number(value) })} />
+              <label>LEDs per Side <input type="range" min="1" max="5" bind:value={draft.indicator_leds} style="--fill:{(draft.indicator_leds - 1) * 25}%"/><span use:typed>{draft.indicator_leds}</span></label>
+              <label>Direction <select bind:value={draft.indicator_outside_in}><option value={false}>Centre to Outside</option><option value={true}>Outside to Centre</option></select></label>
               {#if draft.indicator_animation !== 0}
-                <label>Animation length <input type="range" min="100" max="450" step="10" bind:value={draft.indicator_duration_ms} style="--fill:{(draft.indicator_duration_ms - 100) / 3.5}%"/><span>{draft.indicator_duration_ms} ms</span></label>
-                <label><input type="checkbox" bind:checked={draft.indicator_adaptive}/> Match the truck’s own blink length</label>
-                <label><input type="checkbox" bind:checked={draft.indicator_end_flash}/> Flash the whole side at the end</label>
+                <label>Animation Length <input type="range" min="100" max="450" step="10" bind:value={draft.indicator_duration_ms} style="--fill:{(draft.indicator_duration_ms - 100) / 3.5}%"/><span use:typed>{draft.indicator_duration_ms} ms</span></label>
+                <label><input type="checkbox" bind:checked={draft.indicator_adaptive}/> Match the Truck’s Own Blink Length</label>
+                <label><input type="checkbox" bind:checked={draft.indicator_end_flash}/> Flash the Whole Side at the End</label>
               {/if}
             {/if}
             <div class="previews">
-              {#each [["left", "Preview left"], ["right", "Preview right"], ["hazard", "Preview hazards"]] as [side, label]}
+              {#each [["left", "Preview Left"], ["right", "Preview Right"], ["hazard", "Preview Hazards"]] as [side, label]}
                 <button class:chosen={previewSignal === side} onclick={() => { const next = previewSignal === side ? null : side; resetPreview(); previewSignal = next; }}>{label}</button>
               {/each}
             </div>
@@ -455,48 +456,48 @@
             <EffectsPanel onShow={onWheel} bind:editing={effectSet} bind:sets={draft.effect_sets}
               bind:rules={() => setRules ?? draft!.telemetry_effects, (next) => { if (setRules) draft!.effect_sets[effectSet] = next; else draft!.telemetry_effects = next; }}
               bind:previewing={previewEffect} {options} buttonColours={buttons?.colours ?? []} telemetryOn={draft.telemetry} {patternFrame} {apply} />
-          {:else if tab === "Bluetooth devices"}
+          {:else if tab === "Bluetooth Devices"}
           <div class="rows">
-              <label><input type="checkbox" bind:checked={draft.auto_connect_lights} disabled={!hardwareAvailable}/> Auto-connect compatible Bluetooth lights</label>
-              <label>Extra Bluetooth addresses
+              <label><input type="checkbox" bind:checked={draft.auto_connect_lights} disabled={!hardwareAvailable}/> Auto-Connect Compatible Bluetooth Lights</label>
+              <label>Extra Bluetooth Addresses
                 <textarea rows="3" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
               </label>
           </div>
           {:else}
           <div class="rows">
             <div class="palette">{#each draft.wheel_palette as _, index}<label>LED {index + 1}<input type="color" bind:value={draft.wheel_palette[index]} /></label>{/each}</div>
-            <label><input type="checkbox" bind:checked={draft.palette_in_standby}/> Use palette in Static standby</label>
-            <label><input type="checkbox" bind:checked={draft.palette_in_telemetry}/> Use palette for the live RPM bar</label>
+            <label><input type="checkbox" bind:checked={draft.palette_in_standby}/> Use Palette in Static Standby</label>
+            <label><input type="checkbox" bind:checked={draft.palette_in_telemetry}/> Use Palette for the Live RPM Bar</label>
           </div>
           {/if}
         </section>
 
         <aside class="card presets">
           <h2>Presets</h2>
-          <label class="stack">Saved preset
+          <label class="stack">Saved Preset
             <select value={presetId} onchange={(event)=>pickProfile(event.currentTarget.value)}>
-              <option value="">New preset</option>
+              <option value="">New Preset</option>
               {#each ordered("presets", profiles, (profile) => profile.name) as profile (profile.id)}<option value={profile.id}>{profile.name}</option>{/each}
             </select>
           </label>
           {#if presetId && presetName}<div class="favourite-preset"><Star list="presets" name={profiles.find((item) => item.id === presetId)?.name ?? presetName} /> Favourite preset</div>{/if}
-          <label class="stack">Name <input maxlength="128" placeholder="My preset" bind:value={presetName} /></label>
-          <button onclick={() => saveProfile()} disabled={saving || !presetName.trim()}>{presetId ? "Update preset" : "Save as preset"}</button>
+          <label class="stack">Name <input maxlength="128" placeholder="My Preset" bind:value={presetName} /></label>
+          <button onclick={() => saveProfile()} disabled={saving || !presetName.trim()}>{presetId ? "Update Preset" : "Save as Preset"}</button>
           {#if presetId}
-            <button onclick={() => saveProfile(true)} disabled={saving || !presetName.trim()}>Save as copy</button>
-            <button onclick={() => save(false, true)} disabled={saving}>Apply preset</button>
+            <button onclick={() => saveProfile(true)} disabled={saving || !presetName.trim()}>Save as Copy</button>
+            <button onclick={() => save(false, true)} disabled={saving}>Apply Preset</button>
           {/if}
           <label class="follow"><input type="checkbox" bind:checked={draft.follow_rig_preset} />
-            <span>Follow the rig preset’s {ambient ? "ambient lighting" : "wheel colours"}</span>
+            <span>Follow the Rig Preset’s {ambient ? "ambient lighting" : "wheel colours"}</span>
           </label>
         </aside>
       </div>
     {/if}
 
       <footer class="savebar">
-        <span class:dirty role="status">{message || (dirty ? "Unsaved changes" : "All changes saved")}</span>
+        <span class:dirty role="status">{message || (dirty ? "Unsaved changes" : "All Changes Saved")}</span>
         <button onclick={reloadSaved} disabled={saving || !dirty}>Discard</button>
-        <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save changes</button>
+        <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save Changes</button>
       </footer>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}

@@ -31,7 +31,7 @@
       <span class="ring"></span>
       <img src="/kimdog.png" alt="" />
     </div>
-    <h1>Shutting down</h1>
+    <h1>Shutting Down</h1>
     <p class="headline" class:late role="status">{headline}</p>
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={STEPS.length} aria-valuenow={done}>
       <i style:transform="scaleX({done / STEPS.length})"></i>
@@ -42,7 +42,7 @@
         <li class={status}>
           <span class="mark" aria-hidden="true">{status === "ready" ? "✓" : status === "late" ? "!" : ""}</span>
           <strong>{label}</strong>
-          <span class="state">{status === "ready" ? "Done" : status === "late" ? "No answer" : "Working"}</span>
+          <span class="state">{status === "ready" ? "Done" : status === "late" ? "No Answer" : "Working"}</span>
         </li>
       {/each}
     </ol>

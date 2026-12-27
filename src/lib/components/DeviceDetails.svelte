@@ -29,12 +29,12 @@
   } = $props();
 
   const TYPES: Record<string, [string, string | null]> = {
-    wheelbase: ["Wheel base", "wheelbase"], wheel: ["Steering wheel", "steering-wheel"],
+    wheelbase: ["Wheel Base", "wheelbase"], wheel: ["Steering Wheel", "steering-wheel"],
     pedals: ["Pedals", "pedals"], shifter: ["Shifter", "shifter"],
-    handbrake: ["Handbrake", "handbrake"], stalks: ["Multi-function stalks", "stalks"],
+    handbrake: ["Handbrake", "handbrake"], stalks: ["Multi-Function Stalks", "stalks"],
   };
-  const type = $derived<[string, string | null]>(!clear(device) ? ["Accessory", null] : TYPES[told(device.name) ?? device.kind] ?? TYPES[device.kind] ?? ["Other device", null]);
-  const title = $derived(type[0] === "Wheel base" ? "Base" : type[0] === "Steering wheel" ? "Wheel" : type[0] === "Multi-function stalks" ? "Stalks" : type[0]);
+  const type = $derived<[string, string | null]>(!clear(device) ? ["Accessory", null] : TYPES[told(device.name) ?? device.kind] ?? TYPES[device.kind] ?? ["Other Device", null]);
+  const title = $derived(type[0] === "Wheel Base" ? "Base" : type[0] === "Steering Wheel" ? "Wheel" : type[0] === "Multi-Function Stalks" ? "Stalks" : type[0]);
   let details = $state<Details | null>(null);
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
@@ -58,15 +58,15 @@
       ["Name", device.name], ["Model", device.model], ["Type", type[0]], ["Manufacturer", maker],
     ])],
     ["Connection", present([
-      ["Bluetooth name", bluetooth && (privacy.enabled ? "Hidden" : bluetooth)],
+      ["Bluetooth Name", bluetooth && (privacy.enabled ? "Hidden" : bluetooth)],
       ["Connected", details?.through ? `Through the ${details.through}` : "Directly by USB"],
       ["Port", details?.through ? null : device.port],
-      ["USB vendor ID", details?.usb ? hex(details.usb.vendor) : null],
-      ["USB product ID", details?.usb ? hex(details.usb.product) : null],
-      ["Serial number", details?.through || !details?.usb?.serial_number ? null
+      ["USB Vendor ID", details?.usb ? hex(details.usb.vendor) : null],
+      ["USB Product ID", details?.usb ? hex(details.usb.product) : null],
+      ["Serial Number", details?.through || !details?.usb?.serial_number ? null
         : privacy.enabled ? "Hidden" : details.usb.serial_number],
     ])],
-    ["Firmware and hardware", present([["Firmware", device.firmware], ["Hardware", details?.hardware]])],
+    ["Firmware and Hardware", present([["Firmware", device.firmware], ["Hardware", details?.hardware]])],
   ]);
 
   async function choosePicture(input: HTMLInputElement) {
@@ -120,15 +120,15 @@
 <DeviceHeader {title} device={{ ...device, connected: true }}>
   {#snippet info()}<span>{maker}</span>{/snippet}
   {#snippet actions()}
-    <button onclick={onBack}>← All devices</button>
+    <button onclick={onBack}>← All Devices</button>
     {#if !oemPicture(device.name)}
-      <label class="pick">Change picture
+      <label class="pick">Change Picture
         <input type="file" accept="image/png,image/jpeg,image/webp" onchange={(event) => choosePicture(event.currentTarget)} />
       </label>
-      {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove picture</button>{/if}
+      {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove Picture</button>{/if}
     {/if}
-    <button onclick={copy}>{copied ? "Copied" : "Copy details"}</button>
-    {#if type[1]}<button class="primary" onclick={() => onNavigate(type[1]!)}>Open {type[0].toLowerCase()} settings</button>{/if}
+    <button onclick={copy}>{copied ? "Copied" : "Copy Details"}</button>
+    {#if type[1]}<button class="primary" onclick={() => onNavigate(type[1]!)}>Open {type[0]} Settings</button>{/if}
   {/snippet}
 </DeviceHeader>
 
@@ -166,7 +166,7 @@
 {/if}
 
 <section class="panel inputs">
-  <h2>Live inputs</h2>
+  <h2>Live Inputs</h2>
   {#if inputs && (inputs.axes.length || inputs.buttons)}
     {#if details?.through}<p>These are all the inputs on the {details.through}, shared by everything plugged into it.</p>{/if}
     <div class="live" class:both={inputs.axes.length && inputs.buttons}>
@@ -184,14 +184,14 @@
     {/if}
     {#if inputs.buttons}
       <div>
-      <p>{inputs.buttons} buttons{inputs.held.length ? ` · pressed: ${inputs.held.join(", ")}` : " · press one to see it light up"}</p>
+      <p>{inputs.buttons} buttons{inputs.held.length ? ` · pressed: ${inputs.held.join(", ")}` : " · Press One to See It Light Up"}</p>
       <ul class="buttons">
         {#each { length: shownButtons } as _, index (index)}
           <li class:down={inputs.held.includes(index + 1)}>{index + 1}</li>
         {/each}
       </ul>
       {#if inputs.buttons > 32}
-        <button type="button" onclick={() => (allButtons = !allButtons)}>{allButtons ? "Show fewer" : `Show all ${inputs.buttons}`}</button>
+        <button type="button" onclick={() => (allButtons = !allButtons)}>{allButtons ? "Show Fewer" : `Show all ${inputs.buttons}`}</button>
       {/if}
       </div>
     {/if}

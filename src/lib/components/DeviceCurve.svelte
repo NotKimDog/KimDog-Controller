@@ -12,9 +12,9 @@
   const GAP = 3;
   const SHAPES: [string, number[]][] = [
     ["Linear", [20, 40, 60, 80, 100]],
-    ["S curve", [8, 28, 72, 92, 100]],
-    ["Gentle start", [6, 14, 28, 52, 100]],
-    ["Sharp start", [48, 72, 86, 94, 100]],
+    ["S Curve", [8, 28, 72, 92, 100]],
+    ["Gentle Start", [6, 14, 28, 52, 100]],
+    ["Sharp Start", [48, 72, 86, 94, 100]],
   ];
   const clamp = (value: number, low = 0, high = 100) => Math.round(Math.max(low, Math.min(high, value)));
   const onFixed = (ys: number[]): Point[] => ys.map((y, at) => [FIXED[at], y]);

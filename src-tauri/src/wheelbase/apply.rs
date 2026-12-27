@@ -51,7 +51,7 @@ fn register_values(
     // Master uses 0x28/0x29, big-endian values, and the display-to-wire scales below.
     for (label, field, key, min, max, scale, divisor) in [
         (
-            "Steering range",
+            "Steering Range",
             "maximumSteeringAngle",
             0x01,
             90,
@@ -60,7 +60,7 @@ fn register_values(
             2,
         ),
         (
-            "In-game steering range",
+            "In-Game Steering Range",
             "maximumGameSteeringAngle",
             0x17,
             90,
@@ -69,7 +69,7 @@ fn register_values(
             2,
         ),
         (
-            "Game force feedback",
+            "Game Force Feedback",
             "gameForceFeedbackStrength",
             0x02,
             0,
@@ -77,9 +77,9 @@ fn register_values(
             10,
             1,
         ),
-        ("Torque limit", "maximumTorque", 0x12, 50, 100, 1, 1),
+        ("Torque Limit", "maximumTorque", 0x12, 50, 100, 1, 1),
         (
-            "Maximum wheel speed",
+            "Maximum Wheel Speed",
             "maximumSteeringSpeed",
             0x0a,
             0,
@@ -88,7 +88,7 @@ fn register_values(
             1,
         ),
         (
-            "Reverse force feedback",
+            "Reverse Force Feedback",
             "gameForceFeedbackReversal",
             0x18,
             0,
@@ -96,9 +96,9 @@ fn register_values(
             1,
             1,
         ),
-        ("Natural damping", "mechanicalDamper", 0x07, 0, 100, 10, 1),
+        ("Natural Damping", "mechanicalDamper", 0x07, 0, 100, 10, 1),
         (
-            "Natural friction",
+            "Natural Friction",
             "mechanicalFriction",
             0x08,
             0,
@@ -108,7 +108,7 @@ fn register_values(
         ),
         // The base accepts Soft (56) to Hard (100); anything outside is reported as skipped.
         (
-            "Soft stop strength",
+            "Soft Stop Strength",
             "softLimitStrength",
             0x1b,
             56,
@@ -116,9 +116,9 @@ fn register_values(
             1,
             1,
         ),
-        ("Natural inertia", "naturalInertiaV2", 0x04, 100, 500, 10, 1),
+        ("Natural Inertia", "naturalInertiaV2", 0x04, 100, 500, 10, 1),
         (
-            "Wheel spring",
+            "Wheel Spring",
             "mechanicalSpringStrength",
             0x09,
             0,
@@ -127,7 +127,7 @@ fn register_values(
             1,
         ),
         (
-            "Speed-dependent damping",
+            "Speed-Dependent Damping",
             "speedDependentDamping",
             0x19,
             0,
@@ -136,7 +136,7 @@ fn register_values(
             1,
         ),
         (
-            "Damping start speed",
+            "Damping Start Speed",
             "initialSpeedDependentDamping",
             0x1a,
             0,
@@ -166,7 +166,7 @@ fn register_values(
     if let Some(value) = value_of("gameForceFeedbackFilter") {
         if (0..=100).contains(&value) {
             registers.push(Register {
-                label: "Force feedback smoothing",
+                label: "Force Feedback Interpolation",
                 address: 0x12,
                 read: 0x1f,
                 write: 0x1f,
@@ -176,7 +176,7 @@ fn register_values(
                 bytes: vec![value as u8],
             });
         } else {
-            skipped.push("Force feedback smoothing");
+            skipped.push("Force Feedback Interpolation");
         }
     }
     for (label, field, key) in [
@@ -222,7 +222,7 @@ fn register_values(
         if let Some(value) = value_of(field) {
             if (0..=100).contains(&value) {
                 registers.push(Register {
-                    label: "Force curve",
+                    label: "Force Curve",
                     address: 0x13,
                     read: 0x28,
                     write: 0x29,
@@ -232,15 +232,15 @@ fn register_values(
                     bytes: vec![value as u8],
                 });
             } else {
-                skipped.push("Force curve");
+                skipped.push("Force Curve");
             }
         }
     }
     for (label, field, index) in [
-        ("Game spring", "setGameSpringValue", 8),
-        ("Game damping", "setGameDampingValue", 9),
-        ("Game inertia", "setGameInertiaValue", 10),
-        ("Game friction", "setGameFrictionValue", 11),
+        ("Game Spring", "setGameSpringValue", 8),
+        ("Game Damping", "setGameDampingValue", 9),
+        ("Game Inertia", "setGameInertiaValue", 10),
+        ("Game Friction", "setGameFrictionValue", 11),
     ] {
         if let Some(value) = value_of(field) {
             if (0..=100).contains(&value) {
@@ -1004,7 +1004,7 @@ mod tests {
         };
         let (confirmed, skipped) = session.apply(&job, || true).unwrap();
         assert_eq!(confirmed, 1);
-        assert_eq!(skipped, ["Steering range"]);
+        assert_eq!(skipped, ["Steering Range"]);
     }
 
     #[test]
@@ -1033,7 +1033,7 @@ mod tests {
         };
         let job = Job {
             id: "preset".into(),
-            name: "Test preset".into(),
+            name: "Test Preset".into(),
             model: "R5".into(),
             port: "test".into(),
             registers,

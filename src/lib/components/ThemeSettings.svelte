@@ -10,8 +10,8 @@
   } = $props();
 
   const COLOURS: [keyof CustomTheme, string][] = [
-    ["background", "Background"], ["sidebar", "Sidebar and title bar"], ["cards", "Cards"],
-    ["text", "Text"], ["muted", "Quieter text"], ["accent", "Accent"],
+    ["background", "Background"], ["sidebar", "Sidebar and Title Bar"], ["cards", "Cards"],
+    ["text", "Text"], ["muted", "Quieter Text"], ["accent", "Accent"],
   ];
 
   let mine = $state<CustomTheme[]>([]);
@@ -30,7 +30,7 @@
 
   function make() {
     draft = {
-      id: crypto.randomUUID(), name: "My theme", author: account || localStorage.getItem("presetAuthor") || "",
+      id: crypto.randomUUID(), name: "My Theme", author: account || localStorage.getItem("presetAuthor") || "",
       background: "#07080b", sidebar: "#0a0b10", cards: "#151823", text: "#ffffff", muted: "#929bb0",
       accent: accent || DEFAULT_ACCENT, radius: 18,
     };
@@ -95,17 +95,17 @@
         </div>
       </li>
     {/each}
-    <li><button type="button" class="new" onclick={make}><b>+ Make your own</b><small>Every colour, your way</small></button></li>
+    <li><button type="button" class="new" onclick={make}><b>+ Make Your Own</b><small>Every colour, your way</small></button></li>
   </ul>
 </section>
 
 {#if draft}
   <form class="card maker" onsubmit={save}>
-    <h2>Theme maker</h2>
+    <h2>Theme Maker</h2>
     <p>The app changes as you pick, so you see it before you save.</p>
     <div class="fields">
-      <label>Theme name <input required maxlength="40" bind:value={draft.name} /></label>
-      <label>Made by <input required maxlength="40" bind:value={draft.author} placeholder="Your name" /></label>
+      <label>Theme Name <input required maxlength="40" bind:value={draft.name} /></label>
+      <label>Made By <input required maxlength="40" bind:value={draft.author} placeholder="Your Name" /></label>
       {#each COLOURS as [key, title] (key)}
         <label class="colour">{title}<input type="color" bind:value={draft[key]} /></label>
       {/each}
@@ -114,21 +114,21 @@
     {#if hard}<p class="warning">The text is hard to read against that background.</p>{/if}
     <div class="actions">
       <button type="button" onclick={close}>Cancel</button>
-      <button class="primary" disabled={!draft.name.trim() || !draft.author.trim()}>Save theme</button>
+      <button class="primary" disabled={!draft.name.trim() || !draft.author.trim()}>Save Theme</button>
     </div>
   </form>
 {/if}
 
 {#if !own && !draft}
   <section class="card">
-    <h2>Accent colour</h2>
+    <h2>Accent Colour</h2>
     <p>Buttons, highlights and sliders. Wheel lights are not changed.</p>
-    <div class="accents" role="group" aria-label="Accent colour">
+    <div class="accents" role="group" aria-label="Accent Colour">
       {#each ACCENTS as [colour, title] (colour)}
         <button type="button" style:--swatch={colour} {title} aria-label={title}
           aria-pressed={(accent || DEFAULT_ACCENT) === colour} onclick={() => void onSet("accent", colour)}></button>
       {/each}
-      <label class="pick">Your own
+      <label class="pick">Your Own
         <input type="color" value={accent || DEFAULT_ACCENT}
           oninput={(event) => applyAppearance(theme, event.currentTarget.value, weight)}
           onchange={(event) => void onSet("accent", event.currentTarget.value)} />
@@ -140,7 +140,7 @@
 <section class="card">
   <h2>Text</h2>
   <p>How heavy the writing is.</p>
-  <div class="weights" role="group" aria-label="Text weight">
+  <div class="weights" role="group" aria-label="Text Weight">
     {#each WEIGHTS as [id, title] (id)}
       <button type="button" aria-pressed={(weight || "normal") === id} onclick={() => void onSet("text_weight", id)}>{title}</button>
     {/each}

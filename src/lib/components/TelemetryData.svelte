@@ -23,7 +23,7 @@
   let entry = $state<Entry | null>();
   let live = $state<Live | null>(null);
   let search = $state("");
-  let open = $state<Record<string, boolean>>({ "Car and driving": true });
+  let open = $state<Record<string, boolean>>({ "Car and Driving": true });
   const units = loadTelemetryUnits();
 
   const flag = (value: boolean | null | undefined) => value == null ? null : value ? "On" : "Off";
@@ -49,35 +49,35 @@
 
   // The first group whose words appear in a name takes it.
   const GROUPS: [string, RegExp][] = [
-    ["Timing, session and race", /time|lap|sector|position in|race|session|stage|flag|penalt|pit|gap|split|event|participant|lead|distance|route/i],
-    ["Weather and track", /weather|rain|snow|wind|cloud|ambient|air temp|track|grip|environment|map|surface|terrain|kerb|rumble|puddle/i],
-    ["Damage and wear", /damage|wear|dirt|broken|detached|dent/i],
-    ["Tyres, wheels and brakes", /tyre|tire|wheel|brake temp|brake pressure|brake pad|brake disc|slip|camber|toe/i],
-    ["Suspension and ride height", /suspension|ride height|shock|damper/i],
-    ["Engine, fuel and drivetrain", /engine|fuel|oil|water|coolant|turbo|boost|clutch|gear|rpm|torque|power|exhaust|battery|kers|ers |drs|adblue|retarder|differential|energy/i],
-    ["Movement and position", /position|velocity|acceleration|rotation|orientation|heading|pitch|roll|yaw|direction|g-force| g$|vector|coordinate|local|world/i],
-    ["Lights, assists and warnings", /light|lamp|indicator|beacon|warning|abs|tc |traction|stability|assist|limiter|wiper|horn/i],
-    ["Job, trailer and map", /job|trailer|cargo|origin|destination|toll|ferry|train|fine|refuel|truck|implement|tank/i],
+    ["Timing, Session and Race", /time|lap|sector|position in|race|session|stage|flag|penalt|pit|gap|split|event|participant|lead|distance|route/i],
+    ["Weather and Track", /weather|rain|snow|wind|cloud|ambient|air temp|track|grip|environment|map|surface|terrain|kerb|rumble|puddle/i],
+    ["Damage and Wear", /damage|wear|dirt|broken|detached|dent/i],
+    ["Tyres, Wheels and Brakes", /tyre|tire|wheel|brake temp|brake pressure|brake pad|brake disc|slip|camber|toe/i],
+    ["Suspension and Ride Height", /suspension|ride height|shock|damper/i],
+    ["Engine, Fuel and Drivetrain", /engine|fuel|oil|water|coolant|turbo|boost|clutch|gear|rpm|torque|power|exhaust|battery|kers|ers |drs|adblue|retarder|differential|energy/i],
+    ["Movement and Position", /position|velocity|acceleration|rotation|orientation|heading|pitch|roll|yaw|direction|g-force| g$|vector|coordinate|local|world/i],
+    ["Lights, Assists and Warnings", /light|lamp|indicator|beacon|warning|abs|tc |traction|stability|assist|limiter|wiper|horn/i],
+    ["Job, Trailer and Map", /job|trailer|cargo|origin|destination|toll|ferry|train|fine|refuel|truck|implement|tank/i],
   ];
-  const ORDER = ["Car and driving", ...GROUPS.map(([title]) => title), "Names and details", "Everything else"];
+  const ORDER = ["Car and Driving", ...GROUPS.map(([title]) => title), "Names and Details", "Everything Else"];
 
   const channels = $derived.by(() => {
     if (!entry) return [];
     const found = new Map<string, Channel & { group: string }>();
     const add = (channel: Channel, group?: string) => {
-      const id = `${channel.label}|${group === "Names and details" ? "text" : ""}`.toLowerCase();
+      const id = `${channel.label}|${group === "Names and Details" ? "text" : ""}`.toLowerCase();
       if (found.has(id)) return;
-      group ??= GROUPS.find(([, words]) => words.test(channel.label))?.[0] ?? "Everything else";
+      group ??= GROUPS.find(([, words]) => words.test(channel.label))?.[0] ?? "Everything Else";
       found.set(id, { ...channel, group });
     };
-    for (const name of entry.core) for (const channel of CORE[name] ?? []) add(channel, "Car and driving");
+    for (const name of entry.core) for (const channel of CORE[name] ?? []) add(channel, "Car and Driving");
     // Native channels first: they carry a unit where the same value is also listed without one.
     for (const [label, unit] of entry.native) add({ label, unit, read: (_, native) => native.get(label) });
     for (const key of entry.extra) {
       const match = /^(.*) \(([^()]*)\)$/.exec(key);
       add({ label: match?.[1] ?? key, unit: match?.[2] ?? "", read: (live) => live.extra[key] });
     }
-    for (const key of entry.text) add({ label: key, unit: "", read: (live) => live.metadata[key] }, "Names and details");
+    for (const key of entry.text) add({ label: key, unit: "", read: (live) => live.metadata[key] }, "Names and Details");
     return [...found.values()];
   });
 
@@ -86,7 +86,7 @@
     if (!live) return [];
     const known = new Set(channels.map((channel) => channel.label));
     return live.native_channels.filter((channel) => !known.has(channel.label)).map((channel) => ({
-      label: channel.label, unit: channel.unit, group: "Everything else",
+      label: channel.label, unit: channel.unit, group: "Everything Else",
       read: (_: Live, native: Map<string, number>) => native.get(channel.label),
     }));
   });
@@ -131,9 +131,9 @@
 
 {#if entry}
   <div class="top">
-    <h3>Telemetry data <span>{all.length} values</span></h3>
-    <span class="state" class:on={live}>{live ? "Live" : "Values appear while you drive"}</span>
-    <input type="search" placeholder="Find a value" aria-label="Find a value" bind:value={search} />
+    <h3>Telemetry Data <span>{all.length} values</span></h3>
+    <span class="state" class:on={live}>{live ? "Live" : "Values Appear While You Drive"}</span>
+    <input type="search" placeholder="Find a Value" aria-label="Find a Value" bind:value={search} />
   </div>
   {#if entry.note}<p>{entry.note}</p>{/if}
   {#each groups as group (group.title)}

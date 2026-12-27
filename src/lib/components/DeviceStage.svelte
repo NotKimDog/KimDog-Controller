@@ -73,9 +73,9 @@
   {#if art && map}
     <div class="toggles">
       {#if map.lights}
-        <label><input type="checkbox" checked={lamps} onchange={(event) => showLamps(event.currentTarget.checked)} /> LED numbers</label>
+        <label><input type="checkbox" checked={lamps} onchange={(event) => showLamps(event.currentTarget.checked)} /> LED Numbers</label>
       {/if}
-      <label><input type="checkbox" bind:checked={numbers} /> Button numbers</label>
+      <label><input type="checkbox" bind:checked={numbers} /> Button Numbers</label>
     </div>
     <svg viewBox={map.view.join(" ")} role="img" aria-label={`${name} with its button numbers`} style="--unit:{map.radius}px">
       <image href={art.picture} onerror={() => art = null} x={map.picture.x} y={map.picture.y} width={map.picture.width} height={map.picture.height} />
@@ -117,11 +117,11 @@
     </svg>
     <p>Press something on the device and its number lights up. Pictures © Moza Racing.</p>
   {:else if art?.numbers}
-    <div class="toggles"><label><input type="checkbox" bind:checked={numbers} /> Button numbers</label></div>
+    <div class="toggles"><label><input type="checkbox" bind:checked={numbers} /> Button Numbers</label></div>
     <!-- Pit House's own numbers, which share the picture's height. -->
     <div class="overlaid">
       <img class="wheel" src={art.picture} alt={name} onerror={() => art = null} />
-      {#if numbers}<img src={art.numbers} alt="Button numbers" onerror={(event) => event.currentTarget.remove()} />{/if}
+      {#if numbers}<img src={art.numbers} alt="Button Numbers" onerror={(event) => event.currentTarget.remove()} />{/if}
     </div>
     {#if held.length}<p>Held: {held.join(", ")}</p>{/if}
     <p>Pictures © Moza Racing.</p>

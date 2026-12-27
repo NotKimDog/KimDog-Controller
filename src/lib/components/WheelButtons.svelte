@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   import { repeat } from "../ui.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -84,20 +85,20 @@
   {#if choice !== options.buttons[0] && !choice.startsWith("Rainbow")}
     {@const random = options.random_buttons.includes(choice)}
     {@const mode = draft.button_two_colours ? "two" : random && draft.button_random ? "random" : "own"}
-    <div class="modes" role="group" aria-label="Animation colours">
+    <div class="modes" role="group" aria-label="Animation Colours">
       <span>Colours</span>
       <button class:on={mode === "two"} aria-pressed={mode === "two"} onclick={() => send({ button_two_colours: true })}>Two colours</button>
-      <button class:on={mode === "own"} aria-pressed={mode === "own"} onclick={() => send({ button_two_colours: false, button_random: false })}>{choice === "Fire" || choice === "Police Lights" ? "Effect's own" : "Wheel colours"}</button>
+      <button class:on={mode === "own"} aria-pressed={mode === "own"} onclick={() => send({ button_two_colours: false, button_random: false })}>{choice === "Fire" || choice === "Police Lights" ? "Effect's Own" : "Wheel colours"}</button>
       {#if random}
-        <button class:on={mode === "random"} aria-pressed={mode === "random"} onclick={() => send({ button_two_colours: false, button_random: true })}>Random each cycle</button>
+        <button class:on={mode === "random"} aria-pressed={mode === "random"} onclick={() => send({ button_two_colours: false, button_random: true })}>Random Each Cycle</button>
       {/if}
     </div>
     {#if mode === "two"}
       <div class="modes">
         <label>First <input type="color" value={draft.button_primary} onchange={(event) => send({ button_primary: event.currentTarget.value.toUpperCase() })} /></label>
         <label>Second <input type="color" value={draft.button_secondary} onchange={(event) => send({ button_secondary: event.currentTarget.value.toUpperCase() })} /></label>
-        <button onclick={() => send({ button_primary: draft.primary, button_secondary: draft.secondary })}>Match the rim lights</button>
-        <button onclick={() => send({ button_primary: "#00DDFF", button_secondary: "#FF2FB0" })}>Blue and pink</button>
+        <button onclick={() => send({ button_primary: draft.primary, button_secondary: draft.secondary })}>Match the Rim Lights</button>
+        <button onclick={() => send({ button_primary: "#00DDFF", button_secondary: "#FF2FB0" })}>Blue and Pink</button>
       </div>
     {/if}
   {/if}
@@ -109,20 +110,20 @@
     <label>Speed <input type="range" min="0.1" max="5" step="0.1" bind:value={draft.button_speed} style="--fill:{(draft.button_speed - 0.1) / 4.9 * 100}%" onchange={() => send({ button_speed: draft.button_speed })} /></label>
   {/if}
   {#if choice !== options.buttons[0]}
-    <label>Reverse direction <input type="checkbox" bind:checked={draft.button_reverse} onchange={() => send({ button_reverse: draft.button_reverse })} /></label>
+    <label>Reverse Direction <input type="checkbox" bind:checked={draft.button_reverse} onchange={() => send({ button_reverse: draft.button_reverse })} /></label>
   {/if}
 {/snippet}
 
 <section class="card buttons-card">
   <div class="head">
     <div>
-      <h2>Button colours</h2>
+      <h2>Button Colours</h2>
       <p>Stored on your MOZA {buttons.model}. Ctrl+click to change several at once.</p>
     </div>
     <div class="actions">
-      <button onclick={() => (selected = colours.map((_, index) => index))}>Select all</button>
+      <button onclick={() => (selected = colours.map((_, index) => index))}>Select All</button>
       <button onclick={revert} disabled={!dirty || busy}>Revert</button>
-      <button class="primary" onclick={apply} disabled={!dirty || busy}>{busy ? "Writing…" : "Apply to wheel"}</button>
+      <button class="primary" onclick={apply} disabled={!dirty || busy}>{busy ? "Writing…" : "Apply to Wheel"}</button>
     </div>
   </div>
 
@@ -137,7 +138,7 @@
   </div>
 
   <div class="tools">
-    <div class="swatches" aria-label="Quick colours">
+    <div class="swatches" aria-label="Quick Colours">
       {#each swatches as colour}
         <button style:background={colour} aria-label={`Use ${colour}`} title={colour} onclick={() => paint(colour)}></button>
       {/each}
@@ -145,7 +146,7 @@
     </div>
     <label class="bright">Brightness
       <input type="range" min="0" max="100" bind:value={brightness} style="--fill:{brightness}%" />
-      <b>{brightness}%</b>
+      <b use:typed>{brightness}%</b>
     </label>
   </div>
 
@@ -154,10 +155,10 @@
 
 <section class="card motion">
   <div>
-    <h2>Button animation</h2>
+    <h2>Button Animation</h2>
     <p>Played live by KimDog. Picking one applies it straight away; the colours stored on your wheel are not changed.</p>
   </div>
-  <EffectPicker label="Animation" title="Button animation" shape="caps"
+  <EffectPicker label="Animation" title="Button Animation" shape="caps"
     onShow={(frame) => invoke("show_on_wheel", { rim: null, buttons: frame })}
     note="This is playing on your wheel too. Nothing changes until you choose it." value={draft.button_effect}
     items={options.buttons.map((name) => ({ value: name, name, description: BUTTONS[name] ?? "", random: options.random_buttons.includes(name) }))}
@@ -166,20 +167,20 @@
     onPick={(name) => send({ button_effect: String(name) })} />
   {@render colourChoice(draft.button_effect)}
   {#if animated && draft.button_effect !== "RPM fill"}
-    <label>Speed <input type="range" min="0.1" max="5" step="0.1" bind:value={draft.button_speed} style="--fill:{(draft.button_speed - 0.1) / 4.9 * 100}%" /><b>{draft.button_speed.toFixed(1)}×</b></label>
+    <label>Speed <input type="range" min="0.1" max="5" step="0.1" bind:value={draft.button_speed} style="--fill:{(draft.button_speed - 0.1) / 4.9 * 100}%" /><b use:typed>{draft.button_speed.toFixed(1)}×</b></label>
   {/if}
   {#if draft.button_effect === "RPM fill"}
     <p>RPM fill follows your engine revs, so on the wheel it only moves while a supported game is running. The preview above uses made-up revs.</p>
     <button class="try" onclick={async () => {
       try { await invoke("test_button_rpm"); failed = false; message = ""; }
       catch (reason) { failed = true; message = String(reason); }
-    }}>Try on the wheel</button>
+    }}>Try on the Wheel</button>
   {/if}
-  <label><input type="checkbox" checked={draft.button_truck_power && draft.telemetry} onchange={(event) => send(event.currentTarget.checked ? { button_truck_power: true, telemetry: true } : { button_truck_power: false })} /> Telemetry mode {draft.button_truck_power && draft.telemetry ? "on" : "off"}</label>
+  <label><input type="checkbox" checked={draft.button_truck_power && draft.telemetry} onchange={(event) => send(event.currentTarget.checked ? { button_truck_power: true, telemetry: true } : { button_truck_power: false })} /> Telemetry Mode {draft.button_truck_power && draft.telemetry ? "on" : "off"}</label>
   {#if draft.button_truck_power && draft.telemetry}
-    <div class="modes" role="group" aria-label="While driving">
-      <span>While driving show</span>
-      {#each [["Two colours", "Two colours"], ["Wheel colours", "Wheel colours"], ["Animation", "Keep the animation"]] as [value, label]}
+    <div class="modes" role="group" aria-label="While Driving">
+      <span>While Driving Show</span>
+      {#each [["Two colours", "Two colours"], ["Wheel colours", "Wheel colours"], ["Animation", "Keep the Animation"]] as [value, label]}
         <button class:on={draft.button_driving === value} aria-pressed={draft.button_driving === value} onclick={() => send({ button_driving: value })}>{label}</button>
       {/each}
     </div>
@@ -190,12 +191,12 @@
         <span>Set both the same for one colour.</span>
       </div>
     {/if}
-    <label>Brightness with a truck's engine off <input type="range" min="0" max="100" step="5" bind:value={draft.button_engine_off} style="--fill:{draft.button_engine_off}%" onchange={() => send({ button_engine_off: draft.button_engine_off })} /><b>{draft.button_engine_off}%</b></label>
+    <label>Brightness with a Truck's Engine Off <input type="range" min="0" max="100" step="5" bind:value={draft.button_engine_off} style="--fill:{draft.button_engine_off}%" onchange={() => send({ button_engine_off: draft.button_engine_off })} /><b use:typed>{draft.button_engine_off}%</b></label>
     <p>With a game running the buttons leave their idle animation. In ATS and ETS2 they are off with the ignition off, dimmed with it on, and full once the engine runs.</p>
   {:else}
     <p>The buttons keep their idle animation in games. Effects set to show on buttons still do.</p>
   {/if}
-  <label><input type="checkbox" bind:checked={draft.button_redline} /> Flash the buttons at redline</label>
+  <label><input type="checkbox" bind:checked={draft.button_redline} /> Flash the Buttons at Redline</label>
   <p>Flags, pit limiter and other alerts can light the buttons too: open Telemetry effects and set “Show on”.</p>
   {#if !draft.enabled}<p class="message failed">Turn on “Send to wheel” above to see this on the wheel.</p>{/if}
 </section>

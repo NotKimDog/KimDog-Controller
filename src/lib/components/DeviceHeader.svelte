@@ -30,7 +30,6 @@
   <h1>{title}</h1>
   <span class="state" class:on={connected}>{connected ? "Connected" : devices === null && !device ? "Checking…" : "Disconnected"}</span>
   <strong>{found?.name ?? remembered?.name ?? "Nothing connected"}</strong>
-  {#if found?.port}<span>{found.port}</span>{/if}
   {#if found?.firmware}<span>Firmware <b>{found.firmware}</b></span>{/if}
   {@render info?.()}
   {#if actions}<div class="actions">{@render actions()}</div>{/if}

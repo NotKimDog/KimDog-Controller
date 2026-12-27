@@ -46,7 +46,7 @@
   // Every kind of rig gear gets a card, plugged in or not.
   const SLOTS: [string, string][] = [
     ["wheelbase", "Wheel Base"], ["wheel", "Wheel"], ["pedals", "Pedals"], ["handbrake", "Handbrake"],
-    ["shifter", "Shifter"], ["stalks", "Multi-function Stalk"],
+    ["shifter", "Shifter"], ["stalks", "Multi-Function Stalk"],
   ];
   // `gone` is gear seen before that is not plugged in now.
   type Card = { key: string; kind: string; label: string; device: Device | null; gone: Known | null };
@@ -137,7 +137,7 @@
         <button class:chosen={layout === "list"} aria-pressed={layout === "list"} onclick={() => show("list")}>List</button>
       </div>
       <button class="primary" onclick={scan} disabled={scanning || safeMode} aria-busy={scanning}>
-        {scanning ? "Scanning…" : "Scan devices"}
+        {scanning ? "Scanning…" : "Scan Devices"}
       </button>
     </div>
   </header>
@@ -166,7 +166,7 @@
               {#if device.firmware}<p>Firmware: {device.firmware}</p>{/if}
             {:else if gone}
               <p>Last seen {seen(gone.lastSeen)}</p>
-              <button class="forget" onclick={() => forget(gone.key)}>Forget this device</button>
+              <button class="forget" onclick={() => forget(gone.key)}>Forget This Device</button>
             {:else}
               <Spinner size={14} label="Waiting for it to be plugged in" />
             {/if}

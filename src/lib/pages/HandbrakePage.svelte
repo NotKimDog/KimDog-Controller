@@ -15,7 +15,7 @@
   let tab = $state("device");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
-  const output = $derived(linux ? "Virtual controller" : "vJoy");
+  const output = $derived(linux ? "Virtual Controller" : "vJoy");
   const buttonLimit = $derived(linux ? 56 : 128);
   const outputs = $derived(linux ? ["Rx", "Ry", "Rz", "Throttle", "Rudder"] : ["Rx", "Ry", "Rz", "Slider", "Dial"]);
 
@@ -101,7 +101,7 @@
   <DeviceHeader title="Handbrake" kind="handbrake" />
   <div class="tabs" role="tablist">
     <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
-    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
+    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
   </div>
   {#if tab === "device"}
     <HardwarePanel kind="handbrake" live={[lever ? fraction(lever) * 100 : null]} />
@@ -111,21 +111,21 @@
     <form class="vjoy" onsubmit={save}>
       <div class="vjoy-cols two">
         <section class="card">
-          <div class="head"><h2>Live pull</h2></div>
+          <div class="head"><h2>Live Pull</h2></div>
           <output class="vjoy-big">{position === null ? "—" : `${position.toFixed(1)}%`}</output>
           <div class="vjoy-bar tall">
             <span style:width={`${position ?? 0}%`}></span>
             {#if draft.mode === "button"}<em style:left={`${draft.threshold}%`} aria-hidden="true"></em>{/if}
           </div>
-          <label class="vjoy-field">Physical axis
+          <label class="vjoy-field">Physical Axis
             <select bind:value={draft.source} onchange={() => capture = false}>
-              <option value="">Choose an axis</option>
-              {#if draft.source && !selected}<option value={draft.source}>Saved axis unavailable</option>{/if}
+              <option value="">Choose an Axis</option>
+              {#if draft.source && !selected}<option value={draft.source}>Saved Axis Unavailable</option>{/if}
               {#each ordered("devices", axes, (axis) => `${axis.device} · ${axis.name}`) as axis (axis.id)}<option value={axis.id}>{axis.device} · {axis.name}</option>{/each}
             </select>
           </label>
           <div class="vjoy-row">
-            <button type="button" onclick={toggleCapture} disabled={!axes.length}>{capture ? "Cancel capture" : "Assign by pulling"}</button>
+            <button type="button" onclick={toggleCapture} disabled={!axes.length}>{capture ? "Cancel Capture" : "Assign by Pulling"}</button>
             <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.invert} /> Invert</label>
           </div>
           {#if capture}
@@ -138,10 +138,10 @@
 
         <section class="card">
           <div class="head"><h2>{linux ? "KimDog Virtual Controller" : "vJoy Device 1"}</h2></div>
-          <label class="vjoy-field">Output mode
+          <label class="vjoy-field">Output Mode
             <select bind:value={draft.mode}>
               <option value="axis">Axis</option>
-              <option value="button">Button from axis</option>
+              <option value="button">Button from Axis</option>
             </select>
           </label>
           {#if draft.mode === "axis"}
@@ -153,20 +153,20 @@
             <p>Axis mode maps the full physical travel to the selected output axis.</p>
           {:else}
             <label class="vjoy-field">{output} button <input type="number" min="1" max={buttonLimit} required bind:value={draft.virtual_button} /></label>
-            <label class="vjoy-field">Press threshold, percent <input type="number" min="1" max="100" required bind:value={draft.threshold} /></label>
+            <label class="vjoy-field">Press Threshold, Percent <input type="number" min="1" max="100" required bind:value={draft.threshold} /></label>
             <p>The selected button is reserved for the handbrake. Choose a button outside your shifter’s assigned range.</p>
             {#if view?.settings.enabled && view?.settings.mode === "button"}<p>Saved button output: {view.pressed ? "Pressed" : "Released"}</p>{/if}
           {/if}
         </section>
       </div>
       <div class="vjoy-foot">
-        <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable handbrake output</label>
+        <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable Handbrake Output</label>
         <div class="state">
           {#if view?.settings.enabled}<p role="status">{view.status}</p>{/if}
           {#if message}<p role="status">{privacy.text(message)}</p>{/if}
           {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
         </div>
-        <button class="primary" disabled={saving}>Save handbrake settings</button>
+        <button class="primary" disabled={saving}>Save Handbrake Settings</button>
       </div>
     </form>
   {:else if !error}

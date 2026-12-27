@@ -20,13 +20,13 @@
 
   const step = (label: string): Step => ({ label, status: "waiting", detail: "Waiting" });
   const steps = $state({
-    app: step("Application settings"),
+    app: step("Application Settings"),
     database: step("Checking Database"),
     updates: step("Checking for Updates"),
-    account: step("Your account"),
+    account: step("Your Account"),
     drivers: step("Drivers"),
     gear: step("Finding your gear"),
-    engines: step("Hardware and telemetry"),
+    engines: step("Hardware and Telemetry"),
   });
   const list = Object.values(steps);
   const KINDS: Record<string, string> = {
@@ -221,12 +221,12 @@
       <!-- Once the hardware is up there is no need to sit waiting on the network. -->
       {#if vjoy === "restart"}
         <button onclick={() => restartBox?.showModal()}>Restart Windows…</button>
-        <button class="quiet" onclick={onEnter}>Restart later</button>
+        <button class="quiet" onclick={onEnter}>Restart Later</button>
       {:else if vjoy}
         <button onclick={fixVjoy} disabled={working}>{working ? "Working…" : vjoy === "old" ? "Update vJoy" : "Install vJoy"}</button>
-        <button class="quiet" onclick={skipVjoy} disabled={working}>Open without it</button>
+        <button class="quiet" onclick={skipVjoy} disabled={working}>Open Without It</button>
       {:else}
-        <button class:hidden={!hardwareUp || (done && !flagged)} onclick={onEnter}>{done ? "Open KimDog Controller" : "Open now"}</button>
+        <button class:hidden={!hardwareUp || (done && !flagged)} onclick={onEnter}>{done ? "Open KimDog Controller" : "Open Now"}</button>
       {/if}
     </section>
 
@@ -258,12 +258,12 @@
 </div>
 
 <dialog bind:this={restartBox} aria-labelledby="restart-title">
-  <h2 id="restart-title">Restart Windows to finish</h2>
+  <h2 id="restart-title">Restart Windows to Finish</h2>
   <p>The old vJoy has been removed. After the restart KimDog Controller opens again and installs the new one.</p>
   <p>Save your work in other programs first.</p>
   <div class="choices">
-    <button class="quiet" onclick={() => { restartBox?.close(); onEnter(); }}>Restart later</button>
-    <button onclick={restartNow}>Restart now</button>
+    <button class="quiet" onclick={() => { restartBox?.close(); onEnter(); }}>Restart Later</button>
+    <button onclick={restartNow}>Restart Now</button>
   </div>
 </dialog>
 

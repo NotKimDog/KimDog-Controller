@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // Engine, ABS and gear shift vibration played through a MOZA base.
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -10,7 +11,7 @@
   const EFFECTS: [Key, string, string][] = [
     ["engine", "Engine", "A hum that rises with the revs."],
     ["abs", "ABS", "A buzz while ABS is cutting in, in games that report it."],
-    ["gear", "Gear shift", "A short knock on each change."],
+    ["gear", "Gear Shift", "A short knock on each change."],
   ];
 
   let settings = $state<Settings | null>(null);
@@ -36,13 +37,13 @@
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 
   {#if settings}
-    <label class="master"><input type="checkbox" bind:checked={settings.enabled} onchange={save} /> Vibrate while driving</label>
+    <label class="master"><input type="checkbox" bind:checked={settings.enabled} onchange={save} /> Vibrate While Driving</label>
     <ul>
       {#each EFFECTS as [key, name, about] (key)}
         <li>
           <label class="name"><input type="checkbox" bind:checked={settings[key].on} onchange={save} />
             <span>{name}<small>{about}</small></span></label>
-          <label class="strength"><span>Strength<output>{settings[key].strength}%</output></span>
+          <label class="strength"><span>Strength<output use:typed>{settings[key].strength}%</output></span>
             <input type="range" min="0" max="100" step="1" aria-label="{name} strength" bind:value={settings[key].strength}
               style="--fill:{settings[key].strength}%" onchange={save} /></label>
           <button onclick={() => run("test_haptic", { effect: key })}>Test</button>

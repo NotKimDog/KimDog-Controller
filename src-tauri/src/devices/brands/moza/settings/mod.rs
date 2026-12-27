@@ -168,7 +168,7 @@ const fn game_effect(
 ) -> Item {
     let kind = range(0.0, 100.0, 1.0, "%", 2.55, 0.0);
     let mut item = main_item(key, label, read_id, write_id, kind);
-    item.group = "Game effect strength";
+    item.group = "Game Effect Strength";
     item
 }
 
@@ -572,10 +572,16 @@ fn write_setting(state: &AppState, id: &str, key: &str, value: f64) -> Result<f6
     })
 }
 
-/// Switches the base's Bluetooth on the first time KimDog sees it. It is done
-/// once, so a later choice to switch it off is left alone.
-pub(crate) fn bluetooth_on_once(state: &AppState) {
-    let marker = state.documents.join("KimDog Controller/base-bluetooth-set");
+/// KimDog's own starting choices for a base: Bluetooth on, and full performance
+/// output. Each is set the first time a base is seen and never again, so a later
+/// change is left alone.
+pub(crate) fn base_defaults_once(state: &AppState) {
+    set_once(state, "base-bluetooth-set", "bluetooth", 85.0);
+    set_once(state, "base-performance-set", "temperatureStrategy", 1.0);
+}
+
+fn set_once(state: &AppState, note: &str, key: &str, value: f64) {
+    let marker = state.documents.join("KimDog Controller").join(note);
     if marker.exists() {
         return;
     }
@@ -591,13 +597,13 @@ pub(crate) fn bluetooth_on_once(state: &AppState) {
         .map(|device| device.id.clone());
     let Some(id) = base else { return };
     // A failure, such as Pit House holding the port, is tried again next scan.
-    match write_setting(state, &id, "bluetooth", 85.0) {
+    match write_setting(state, &id, key, value) {
         Ok(_) => {
             if let Err(error) = crate::presets::atomic_save(&marker, b"") {
-                tracing::warn!("Could not note that the base's Bluetooth was set: {error}");
+                tracing::warn!("Could not note that the base's {key} was set: {error}");
             }
         }
-        Err(error) => tracing::debug!("Base Bluetooth left as it is: {error}"),
+        Err(error) => tracing::debug!("Base {key} left as it is: {error}"),
     }
 }
 

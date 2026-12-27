@@ -82,7 +82,7 @@ pub(super) fn calibrations(kind: &DeviceKind) -> &'static [Calibration] {
         // The values Boxflat, the open-source MOZA driver for Linux, sends.
         DeviceKind::Wheel => {
             const PADDLES: &[Calibration] = &[simple(
-                "Clutch paddles",
+                "Clutch Paddles",
                 "Pull both clutch paddles all the way in, then let go.",
                 RIM_REGISTER.1,
                 &[(8, &[5])],

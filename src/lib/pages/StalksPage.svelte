@@ -47,27 +47,27 @@
 <div class="page wide device-page">
   <DeviceHeader title="Stalks" kind="stalks">
     {#snippet actions()}
-      <button type="button" onclick={() => save(true)} disabled={busy || !draft}>Restore MOZA defaults</button>
-      <button class="primary" form="stalk-settings" disabled={busy || !draft}>Save stalk settings</button>
+      <button type="button" onclick={() => save(true)} disabled={busy || !draft}>Restore MOZA Defaults</button>
+      <button class="primary" form="stalk-settings" disabled={busy || !draft}>Save Stalk Settings</button>
     {/snippet}
   </DeviceHeader>
   {#if view && draft}
     <div class="layout">
       <section class="card stage">
         <h2>Buttons</h2>
-        <div class="status"><strong>{view.device_name ?? "No stalk selected"}</strong><span>{view.status}</span></div>
+        <div class="status"><strong>{view.device_name ?? "No Stalk Selected"}</strong><span>{view.status}</span></div>
         <DeviceStage kind="stalks" name="MOZA Multi-function Stalks" bind:held />
       </section>
 
       <form id="stalk-settings" onsubmit={(event) => { event.preventDefault(); void save(); }}>
         <section class="card">
           <h2>Assistance</h2>
-          <label class="toggle"><span>Use indicator stalk assistance</span><input type="checkbox" bind:checked={draft.enabled} /></label>
+          <label class="toggle"><span>Use Indicator Stalk Assistance</span><input type="checkbox" bind:checked={draft.enabled} /></label>
           <label class="toggle"><span>Controller</span>
             <select value={draft.device ?? ""} onchange={(event) => { if(draft) draft.device = event.currentTarget.value || null; }}>
-              <option value="">Automatically select MOZA stalks</option>
+              <option value="">Automatically Select MOZA Stalks</option>
               {#if draft.device && !view.devices.some((device) => device.id === draft?.device)}
-                <option value={draft.device}>Saved controller (disconnected)</option>
+                <option value={draft.device}>Saved Controller (Disconnected)</option>
               {/if}
               {#each ordered("devices", view.devices, (device) => device.name) as device (device.id)}<option value={device.id}>{device.name}</option>{/each}
             </select>
@@ -75,14 +75,14 @@
           <p>Keyboard output must be enabled in Button mapping. Saved button mappings take priority over stalk defaults.</p>
         </section>
         <section class="card">
-          <h2>Lane-change tap</h2>
+          <h2>Lane-Change Tap</h2>
           <label class="toggle"><span>Keep flashing after a quick return to centre</span><input type="checkbox" bind:checked={draft.lane_change} /></label>
-          <label class="toggle"><span>Total flash time</span><span class="seconds"><input type="number" min="1" max="10" step=".1" required bind:value={draft.lane_change_seconds} /> s</span></label>
-          <label class="toggle"><span>Quick return threshold</span><span class="seconds"><input type="number" min=".1" max="2" step=".05" required bind:value={draft.quick_return_seconds} /> s</span></label>
+          <label class="toggle"><span>Total Flash Time</span><span class="seconds"><input type="number" min="1" max="10" step=".1" required bind:value={draft.lane_change_seconds} /> s</span></label>
+          <label class="toggle"><span>Quick Return Threshold</span><span class="seconds"><input type="number" min=".1" max="2" step=".05" required bind:value={draft.quick_return_seconds} /> s</span></label>
           <p>Centre is button 9. Return to centre within the quick-return threshold to use the lane-change timer.</p>
         </section>
         <section class="card">
-          <h2>Game keys</h2>
+          <h2>Game Keys</h2>
           <div class="keys">
             {#each view.actions as action (action.id)}
               <label class:active={active(action.buttons)}><span>{action.label}<small>Button {action.buttons}</small></span>

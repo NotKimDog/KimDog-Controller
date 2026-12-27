@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // What is stored on the pedals, handbrake or shifter itself, next to live input.
   import { onMount, type Snippet } from "svelte";
   import { keep, recall } from "../page-cache";
@@ -181,7 +182,7 @@
       {#each [...names.entries()].reverse() as [index, name]}
         <span><i style="background:{colours[index]}"></i>{name} <b>{live[index] === null || live[index] === undefined ? "—" : `${Math.round(live[index]!)}%`}</b></span>
       {/each}
-      <span class="span">Last 5 seconds</span>
+      <span class="span">Last 5 Seconds</span>
     </figcaption>
   </figure>
 {/snippet}
@@ -210,13 +211,13 @@
   {#if kind === "shifter"}<div class="side">{@render extra?.()}{@render gate()}</div>{/if}
 {:else}
   {#if kind === "pedals"}
-    <section class="card"><h2>Pedal travel</h2>{@render graph(["Throttle", "Brake", "Clutch"], COLOURS)}</section>
+    <section class="card"><h2>Pedal Travel</h2>{@render graph(["Throttle", "Brake", "Clutch"], COLOURS)}</section>
   {:else if kind === "handbrake"}
     <section class="card pull">
       <h2>Handbrake</h2>
       <div class="meter">
         <strong>{live[0] === null || live[0] === undefined ? "—" : Math.round(live[0])}<small>%</small></strong>
-        <span>Hardest pull {peak}%</span>
+        <span>Hardest Pull {peak}%</span>
         <button type="button" onclick={() => (peak = 0)}>Reset</button>
       </div>
       {@render graph(["Handbrake"], ["var(--kmd-accent)"])}
@@ -237,7 +238,7 @@
           <section class="card rows">
             <h2>Shifter</h2>
             {#if direction}
-              <label class="toggle"><span>Reverse shift direction</span>
+              <label class="toggle"><span>Reverse Shift Direction</span>
                 <input type="checkbox" checked={direction.value === 1} disabled={busy}
                   onchange={(event) => change([["direction", event.currentTarget.checked ? 1 : 0]])} /></label>
             {/if}
@@ -245,7 +246,7 @@
               {#if calibrating === name}
                 <div class="running"><span>{how}</span><button class="primary" type="button" disabled={busy} onclick={() => calibrate(name, false)}>Done</button></div>
               {:else}
-                <div class="toggle"><span>Calibrate</span><button type="button" disabled={busy || !!calibrating} onclick={() => calibrate(name, true, how)}>Start calibration</button></div>
+                <div class="toggle"><span>Calibrate</span><button type="button" disabled={busy || !!calibrating} onclick={() => calibrate(name, true, how)}>Start Calibration</button></div>
               {/if}
             {/each}
           </section>
@@ -272,7 +273,7 @@
         {@const share = prefix === "brake" ? get("brakeSensor") : undefined}
         {@const position = live[index] === null || live[index] === undefined ? null : Math.round(live[index]!)}
         <section class="card">
-          <div class="head"><h3>{kind === "handbrake" ? "Response and settings" : title}</h3><b>{position === null ? "—" : `${position.toFixed(0)}%`}</b></div>
+          <div class="head"><h3>{kind === "handbrake" ? "Response and Settings" : title}</h3><b>{position === null ? "—" : `${position.toFixed(0)}%`}</b></div>
           <div class="bar">
             <i style:transform="scaleX({(position ?? 0) / 100})"></i>
             {#if prefix === "" && mode?.value === 1 && threshold}<u style="left:{threshold.value}%"></u>{/if}
@@ -281,7 +282,7 @@
           <div class="body">
           {#if curve.every((value) => value !== undefined && value !== null)}
             <div class="curve">
-              <h4>Response curve</h4>
+              <h4>Response Curve</h4>
               <DeviceCurve label={title} values={curve as number[]} live={position} disabled={busy || !!calibrating}
                 storageKey={`curveShape:${device.name}:${title}`}
                 min={get(named(prefix, "Min"))?.value ?? 0} max={get(named(prefix, "Max"))?.value ?? 100}
@@ -294,17 +295,17 @@
           <div class="options">
           <h4>Settings</h4>
           {#if prefix === "" && mode}
-            <div class="segment" role="group" aria-label="Handbrake mode">
+            <div class="segment" role="group" aria-label="Handbrake Mode">
               {#each ["Axis", "Button"] as name, value}
                 <button type="button" disabled={busy} aria-pressed={mode.value === value} onclick={() => change([["mode", value]])}>{name}</button>
               {/each}
             </div>
           {/if}
 
-          {#each [["threshold", "Button trigger point"], [named(prefix, "Min"), "Range start"], [named(prefix, "Max"), "Range end"]] as [key, label] (key)}
+          {#each [["threshold", "Button Trigger Point"], [named(prefix, "Min"), "Range Start"], [named(prefix, "Max"), "Range End"]] as [key, label] (key)}
             {@const setting = get(key)}
             {#if setting && (key !== "threshold" || mode?.value === 1)}
-              <label class="slider"><span>{label}<output>{setting.value}%</output></span>
+              <label class="slider"><span>{label}<output use:typed>{setting.value}%</output></span>
                 <input type="range" min="0" max="100" value={setting.value} disabled={busy} style="--fill:{fill(setting.value!)}"
                   oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(Number(event.currentTarget.value)))}
                   onchange={(event) => change([[key, Number(event.currentTarget.value)]])} /></label>
@@ -312,7 +313,7 @@
           {/each}
 
           {#if share}
-            <label class="slider"><span>Sensor mix<output>{100 - share.value!}% angle · {share.value}% load cell</output></span>
+            <label class="slider"><span>Sensor Mix<output>{100 - share.value!}% angle · <span use:typed>{share.value}% load cell</span></output></span>
               <input type="range" min="0" max="100" value={share.value} disabled={busy} style="--fill:{fill(share.value!)}"
                 oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(Number(event.currentTarget.value)))}
                 onchange={(event) => change([["brakeSensor", Number(event.currentTarget.value)]])} /></label>
@@ -340,7 +341,7 @@
     {/if}
     <div class="wide foot">
       <p>Stored on the hardware, so every game gets it. A change is written as soon as you make it, then read back.</p>
-      <button type="button" onclick={read} disabled={busy || !!calibrating}>Read again</button>
+      <button type="button" onclick={read} disabled={busy || !!calibrating}>Read Again</button>
     </div>
   {/if}
 {/if}

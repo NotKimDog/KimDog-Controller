@@ -39,7 +39,7 @@
     <section aria-label="Notifications">
       <header>
         <strong>Notifications</strong>
-        {#if notices.list.length}<button onclick={clearNotices}>Clear all</button>{/if}
+        {#if notices.list.length}<button onclick={clearNotices}>Clear All</button>{/if}
       </header>
       <ul>
         {#each notices.list as notice (notice.id)}

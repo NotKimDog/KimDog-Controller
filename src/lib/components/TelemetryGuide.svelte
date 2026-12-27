@@ -21,7 +21,7 @@
     onCheck: () => void;
   } = $props();
 
-  const MODES = { automatic: "One-click setup", built_in: "Nothing to set up", guided: "Set up in the game" };
+  const MODES = { automatic: "One-Click Setup", built_in: "Nothing to set up", guided: "Set up in the game" };
   const automatic = $derived(windows && game.setup_mode === "automatic");
   // Only some installers need telling where the game is.
   const needsFolder = $derived(!/^(dirt-|fs)|^ea-sports-wrc$/.test(game.id));
@@ -66,15 +66,15 @@
 
 <ol class="steps">
   <li>
-    <header><h3>Set up telemetry</h3><em>{MODES[game.setup_mode]}</em></header>
+    <header><h3>Set Up Telemetry</h3><em>{MODES[game.setup_mode]}</em></header>
     <p>{game.notes}.</p>
     {#if automatic}
       <form onsubmit={install}>
         {#if needsFolder}
-          <label>Game installation folder <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={directory} required /></label>
+          <label>Game Installation Folder <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={directory} required /></label>
         {/if}
         <button class="primary" aria-busy={busy} disabled={busy || isRunning}>
-          {busy ? "Configuring…" : game.id === "beamng-drive" ? "Install telemetry add-on" : "Set up automatically"}
+          {busy ? "Configuring…" : game.id === "beamng-drive" ? "Install Telemetry Add-on" : "Set Up Automatically"}
         </button>
         {#if isRunning}<p>Close the game to change its telemetry setup.</p>{/if}
       </form>
@@ -87,20 +87,20 @@
     {/if}
   </li>
   <li>
-    <header><h3>Start driving</h3></header>
+    <header><h3>Start Driving</h3></header>
     <p>Press Play, then go into a driving session. Menus usually send nothing.</p>
   </li>
   <li>
-    <header><h3>Check it is live</h3></header>
+    <header><h3>Check It Is Live</h3></header>
     <p>Your revs, gear and speed show under Telemetry support while you drive.</p>
-    <button type="button" onclick={onCheck}>Open Telemetry support</button>
+    <button type="button" onclick={onCheck}>Open Telemetry Support</button>
   </li>
 </ol>
 
 {#if windows && others.length > 1}
   <div class="all">
     <p>Set up every installed game that can be done in one click.</p>
-    <button type="button" disabled={busy} onclick={() => confirm.showModal()}>Set up all ({others.length})</button>
+    <button type="button" disabled={busy} onclick={() => confirm.showModal()}>Set Up All ({others.length})</button>
   </div>
 {/if}
 {#each all as entry (entry.name)}
@@ -117,7 +117,7 @@
   <p>Running games are skipped.</p>
   <div class="actions">
     <button type="button" onclick={() => confirm.close()}>Cancel</button>
-    <button type="button" class="primary" onclick={installAll}>Set up all</button>
+    <button type="button" class="primary" onclick={installAll}>Set Up All</button>
   </div>
 </dialog>
 

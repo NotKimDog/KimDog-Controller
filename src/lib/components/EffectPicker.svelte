@@ -118,13 +118,13 @@
   </header>
   <div class="body">
     <nav>
-      <input type="search" placeholder="Search animations" aria-label="Search animations" bind:value={search}
+      <input type="search" placeholder="Search Animations" aria-label="Search Animations" bind:value={search}
         onkeydown={(event) => { if (event.key === "Enter" && matching.length) preview(matching[0].value); }} />
       <div class="filters" role="group" aria-label="Show">
         <button aria-pressed={filter === "all"} onclick={() => filter = "all"}>All {items.length}</button>
         <button aria-pressed={filter === "favourites"} onclick={() => filter = "favourites"}>★ Favourites</button>
         {#if items.some((item) => item.random)}
-          <button aria-pressed={filter === "random"} onclick={() => filter = "random"}>Random colours</button>
+          <button aria-pressed={filter === "random"} onclick={() => filter = "random"}>Random Colours</button>
         {/if}
       </div>
     <ul bind:this={list}>
@@ -143,11 +143,11 @@
     </ul>
     </nav>
     <section>
-      <div class="screen" class:caps={shape === "caps"} aria-label="Live preview">
+      <div class="screen" class:caps={shape === "caps"} aria-label="Live Preview">
         {#each pixels as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
       </div>
       {#if second.length}
-        <div class="screen under" aria-label="Button preview">
+        <div class="screen under" aria-label="Button Preview">
           {#each second as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
         </div>
       {/if}
@@ -156,7 +156,7 @@
         <h3>{shown.name}</h3>
         <p>{shown.description}</p>
         <button class="primary" disabled={shown.value === value} onclick={() => pick(shown.value)}>
-          {shown.value === value ? "In use" : "Use this"}
+          {shown.value === value ? "In Use" : "Use This"}
         </button>
         {#if settings}<div class="settings">{@render settings(shown.value)}</div>{/if}
       {/if}

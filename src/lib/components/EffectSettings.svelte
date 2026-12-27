@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { typed } from "../typed-value";
   // One telemetry effect's own window: what it does, how it looks, and a
   // preview that plays on screen and on the wheel while it is open.
   import { invoke } from "@tauri-apps/api/core";
@@ -25,7 +26,7 @@
     onClose: () => void;
   } = $props();
 
-  const places: [string, number, number][] = [["Left", 1, 2], ["Middle", 5, 6], ["Right", 9, 10], ["Whole bar", 1, 10]];
+  const places: [string, number, number][] = [["Left", 1, 2], ["Middle", 5, 6], ["Right", 9, 10], ["Whole Bar", 1, 10]];
   const swatches = ["#FF0000", "#FF7A00", "#FFB000", "#FFD400", "#00FF88", "#00DDFF", "#2F6BFF", "#742FA6", "#FF2FB0", "#FFFFFF"];
 
   const hasButtons = $derived(buttonColours.length > 0);
@@ -88,19 +89,19 @@
   </header>
 
   <div class="body">
-    <section class="preview" aria-label="Live preview">
-      <span>Wheel LEDs{onLeds ? "" : " · not used by this effect"}</span>
+    <section class="preview" aria-label="Live Preview">
+      <span>Wheel LEDs{onLeds ? "" : " · Not Used by This Effect"}</span>
       <div class="bar">
         {#each leds as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
       </div>
       {#if hasButtons}
-        <span>Buttons{onButtons ? "" : " · not used by this effect"}</span>
+        <span>Buttons{onButtons ? "" : " · Not Used by This Effect"}</span>
         <div class="caps">
           {#each onButtons ? caps.map((pixel) => `rgb(${pixel.join(",")})`) : buttonColours as colour}<i style:--led={colour}></i>{/each}
         </div>
       {/if}
       {#if dims}
-        <label class="look"><input type="checkbox" bind:checked={engineOff} /> Preview with the engine off</label>
+        <label class="look"><input type="checkbox" bind:checked={engineOff} /> Preview with the Engine Off</label>
       {/if}
       <p role="status">{problem || (!onShow ? "" : rule.enabled ? "Playing on your wheel too." : "Switch it on to play it on your wheel.")}</p>
       <p><b>How it works.</b> {ALERTS[rule.effect]?.[1]}</p>
@@ -109,19 +110,19 @@
 
     <section>
       {#if hasButtons}
-        <h3>Show on</h3>
-        <div class="choice" role="group" aria-label="Show on">
-          {#each [["Wheel LEDs", "Wheel LEDs"], ["Buttons", "Buttons only"], ["Both", "Both"]] as [target, label]}
+        <h3>Show On</h3>
+        <div class="choice" role="group" aria-label="Show On">
+          {#each [["Wheel LEDs", "Wheel LEDs"], ["Buttons", "Buttons Only"], ["Both", "Both"]] as [target, label]}
             <button class:on={rule.target === target} aria-pressed={rule.target === target} onclick={() => change({ target }, true)}>{label}</button>
           {/each}
         </div>
       {/if}
 
       {#if onLeds}
-        <h3>RPM bar</h3>
-        <div class="choice" role="group" aria-label="RPM bar">
-          <button class:on={keeps} aria-pressed={keeps} onclick={() => setKeep(true)}>Stays on</button>
-          <button class:on={!keeps} aria-pressed={!keeps} onclick={() => setKeep(false)}>Off while this shows</button>
+        <h3>RPM Bar</h3>
+        <div class="choice" role="group" aria-label="RPM Bar">
+          <button class:on={keeps} aria-pressed={keeps} onclick={() => setKeep(true)}>Stays On</button>
+          <button class:on={!keeps} aria-pressed={!keeps} onclick={() => setKeep(false)}>Off While This Shows</button>
         </div>
         <h3>Position</h3>
         <div class="choice" role="group" aria-label="Position">
@@ -154,15 +155,15 @@
         {/each}
       </div>
       {#if rule.pattern !== "Solid"}
-        <label>Flashes per second <input type="number" min="0.5" max="10" step="0.5" value={rule.flash_hz} onchange={(event) => change({ flash_hz: number(event.currentTarget.value, 0.5, 10, 3) }, true)} /></label>
+        <label>Flashes per Second <input type="number" min="0.5" max="10" step="0.5" value={rule.flash_hz} onchange={(event) => change({ flash_hz: number(event.currentTarget.value, 0.5, 10, 3) }, true)} /></label>
       {/if}
 
       <h3>Brightness</h3>
-      <label>Brightness <input type="range" min="0" max="1" step="0.05" value={rule.brightness} style="--fill:{rule.brightness * 100}%" oninput={(event) => change({ brightness: Number(event.currentTarget.value) })} onchange={() => change({}, true)} /><b>{Math.round(rule.brightness * 100)}%</b></label>
+      <label>Brightness <input type="range" min="0" max="1" step="0.05" value={rule.brightness} style="--fill:{rule.brightness * 100}%" oninput={(event) => change({ brightness: Number(event.currentTarget.value) })} onchange={() => change({}, true)} /><b use:typed={100}>{Math.round(rule.brightness * 100)}%</b></label>
       {#if dims !== null}
-        <label class="look"><input type="checkbox" checked={dims} onchange={(event) => change({ dim_engine_off: event.currentTarget.checked }, true)} /> Dim while the engine is off</label>
+        <label class="look"><input type="checkbox" checked={dims} onchange={(event) => change({ dim_engine_off: event.currentTarget.checked }, true)} /> Dim While the Engine Is Off</label>
         {#if dims}
-          <label>Dim to <input type="range" min="0" max="100" step="5" value={rule.engine_off} style="--fill:{rule.engine_off}%" oninput={(event) => change({ engine_off: Number(event.currentTarget.value) })} onchange={() => change({}, true)} /><b>{rule.engine_off}%</b></label>
+          <label>Dim To <input type="range" min="0" max="100" step="5" value={rule.engine_off} style="--fill:{rule.engine_off}%" oninput={(event) => change({ engine_off: Number(event.currentTarget.value) })} onchange={() => change({}, true)} /><b use:typed>{rule.engine_off}%</b></label>
         {/if}
       {/if}
 

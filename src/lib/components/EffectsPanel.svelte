@@ -53,11 +53,11 @@
   const offers = (entry: Options["effects"][number]) =>
     !game || entry.played.includes(game) || (running.game === game && entry.live !== null);
   const groups: [string, string, (name: string) => boolean][] = [
-    ["Truck warnings", "Faults and speeding.", (name) => warnings.includes(name)],
-    ["Truck lamps", "Your dashboard lamps, each on its own LEDs.", (name) => lamps.includes(name)],
+    ["Truck Warnings", "Faults and speeding.", (name) => warnings.includes(name)],
+    ["Truck Lamps", "Your dashboard lamps, each on its own LEDs.", (name) => lamps.includes(name)],
     ["Indicators", "Turn signals.", (name) => name.includes("Indicator")],
     ["Flags", "Race control.", (name) => name.includes("Flag")],
-    ["Car systems", "Driver aids, DRS, tyres and fuel.", (name) => !name.includes("Flag") && !name.includes("Indicator") && !isTruck(name)],
+    ["Car Systems", "Driver aids, DRS, tyres and fuel.", (name) => !name.includes("Flag") && !name.includes("Indicator") && !isTruck(name)],
   ];
   const lamps = ["Parking Lights", "Low Beam", "High Beam", "Beacon", "Brake Lights", "Reversing", "Parking Brake", "Engine Brake", "Retarder", "Cruise Control", "Wipers", "Differential Lock", "Engine Off"];
   const warnings = ["Speeding", "Low Air Pressure", "Low Oil Pressure", "Coolant Warning", "Battery Warning", "Low AdBlue"];
@@ -126,9 +126,9 @@
 
   const truckEffect = (rule: Rule) => lamps.includes(rule.effect) || warnings.includes(rule.effect);
   const keeps = (rule: Rule) => rule.keep_rpm ?? truckEffect(rule);
-  const places: [string, number, number][] = [["Left", 1, 2], ["Middle", 5, 6], ["Right", 9, 10], ["Whole bar", 1, 10]];
-  const badge = (rule: Rule) => !showButtons || rule.target === "Wheel LEDs" ? (keeps(rule) ? "RPM bar stays on" : "Takes over the bar")
-    : rule.target === "Buttons" ? "Buttons only" : keeps(rule) ? "Buttons + LEDs, RPM bar on" : "Buttons + whole bar";
+  const places: [string, number, number][] = [["Left", 1, 2], ["Middle", 5, 6], ["Right", 9, 10], ["Whole Bar", 1, 10]];
+  const badge = (rule: Rule) => !showButtons || rule.target === "Wheel LEDs" ? (keeps(rule) ? "RPM Bar Stays On" : "Takes Over the Bar")
+    : rule.target === "Buttons" ? "Buttons Only" : keeps(rule) ? "Buttons + LEDs, RPM Bar On" : "Buttons + Whole Bar";
 
   function setKeep(name: string, on: boolean) {
     const rule = ruleFor(name);
@@ -152,34 +152,34 @@
   <div class="scope">
     <label>Game
       <select value={game} onchange={(event) => { chosenGame = event.currentTarget.value; chosenTruck = null; previewing = null; }}>
-        <option value="">All games</option>
+        <option value="">All Games</option>
         {#each options.games as name}<option value={name}>{name}{name === running.game ? " (running)" : ""}</option>{/each}
       </select>
     </label>
     {#if short}
       <label>Truck
         <select value={truck} onchange={(event) => { chosenTruck = event.currentTarget.value; previewing = null; }}>
-          <option value="">Any truck</option>
+          <option value="">Any Truck</option>
           {#each trucks as name}<option value={name}>{name.slice(short.length + 3)}{name === running.truck ? " (driving)" : ""}</option>{/each}
         </select>
       </label>
     {/if}
     <p class="using">
       {#if truck && !sets[truck]}<b>Showing {truck}.</b> It uses {source ? `the ${source} effects` : "the shared effects"} until you change something, then keeps its own set.
-      {:else if source}<b>Editing the set for {source}.</b> Changes here only affect it.
+      {:else if source}<b>Editing the Set For {source}.</b> Changes here only affect it.
       {:else}<b>Editing the shared effects.</b> Every game without its own set uses these.{/if}
     </p>
     <div class="actions">
-      {#if game && !truck && !sets[game]}<button class="primary" onclick={() => giveOwnSet(game)}>Give this game its own set</button>{/if}
-      {#if source && (!truck || source === truck)}<button onclick={removeSet}>Remove this set</button>{/if}
-      {#if short}<button onclick={addDash}>Turn on the truck dashboard</button>{/if}
-      {#if enabled}<button onclick={allOff}>Turn these off</button>{/if}
+      {#if game && !truck && !sets[game]}<button class="primary" onclick={() => giveOwnSet(game)}>Give This Game Its Own Set</button>{/if}
+      {#if source && (!truck || source === truck)}<button onclick={removeSet}>Remove This Set</button>{/if}
+      {#if short}<button onclick={addDash}>Turn on the Truck Dashboard</button>{/if}
+      {#if enabled}<button onclick={allOff}>Turn These Off</button>{/if}
     </div>
     {#if short && !trucks.length}<small>Get into a truck with the game running and it appears here.</small>{/if}
   </div>
 
   <details>
-    <summary>How these work</summary>
+    <summary>How These Work</summary>
     <ul>
       <li>An effect only lights when the game reports that it is happening.</li>
       <li>If several want the bar at once, the one with the highest priority wins.</li>
@@ -190,8 +190,8 @@
   </details>
 
   <div class="filter">
-    <input type="search" placeholder="Search effects" aria-label="Search effects" bind:value={search} />
-    <label class="check"><input type="checkbox" bind:checked={onlyOn} /> Only the ones that are on</label>
+    <input type="search" placeholder="Search Effects" aria-label="Search Effects" bind:value={search} />
+    <label class="check"><input type="checkbox" bind:checked={onlyOn} /> Only the Ones That Are On</label>
     <span>{enabled} of {offered.length} on</span>
   </div>
 

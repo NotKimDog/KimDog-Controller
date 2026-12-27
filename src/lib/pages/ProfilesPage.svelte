@@ -214,8 +214,8 @@
   <header class="page-header">
     <div><h1>Profiles</h1><p class="sub">Save presets and choose which games use them.</p></div>
     <div class="actions">
-      <button class="btn" onclick={() => importInput.click()} disabled={saving}>Import MOZA preset</button>
-      <button class="btn primary" onclick={() => openEditor()} disabled={loading || saving || !!presets?.error}>Save preset</button>
+      <button class="btn" onclick={() => importInput.click()} disabled={saving}>Import MOZA Preset</button>
+      <button class="btn primary" onclick={() => openEditor()} disabled={loading || saving || !!presets?.error}>Save Preset</button>
     </div>
   </header>
 
@@ -231,16 +231,16 @@
             const checkbox = event.currentTarget;
             void run(() => invoke("set_follow_game", { enabled: checkbox.checked }))
               .then((saved) => { if (!saved) checkbox.checked = !!presets?.follow_game; });
-          }} /> Follow game</label>
+          }} /> Follow Game</label>
         <p class="desc">Load the game’s default preset when its executable is detected.</p>
       </div>
-      <p class="meta">{presets.running_games.join(", ") || "No configured game running"}</p>
+      <p class="meta">{presets.running_games.join(", ") || "No Configured Game Running"}</p>
     </div>
     <div class="library-tools">
-      <label>Find a preset <input type="search" bind:value={presetQuery} oninput={() => visibleCount = 24} /></label>
+      <label>Find a Preset <input type="search" bind:value={presetQuery} oninput={() => visibleCount = 24} /></label>
       <label>Category
         <select bind:value={categoryFilter} onchange={() => visibleCount = 24}>
-          <option value="">All categories</option>
+          <option value="">All Categories</option>
           {#each Object.entries(categories) as [key, label]}<option value={key}>{label}</option>{/each}
         </select>
       </label>
@@ -263,12 +263,12 @@
             {#if active}<span class="badge">Active</span>{/if}
             <button class="btn" onclick={() => run(() => invoke("set_active_profile", { profileId: profile.id }))}
               disabled={saving || manual || !!presets.error}>
-              {manual ? "Manual preset" : "Use manually"}
+              {manual ? "Manual Preset" : "Use Manually"}
             </button>
             {#if !builtinIds.includes(profile.id)}
               <button class="btn" onclick={() => openEditor(profile)} disabled={saving || !!presets.error}>Edit</button>
               {#if confirmDelete === profile.id}
-                <button class="btn" onclick={() => run(() => invoke("delete_preset", { id: profile.id }))} disabled={saving}>Confirm delete</button>
+                <button class="btn" onclick={() => run(() => invoke("delete_preset", { id: profile.id }))} disabled={saving}>Confirm Delete</button>
                 <button class="btn" onclick={() => confirmDelete = ""}>Cancel</button>
               {:else}
                 <button class="btn" onclick={() => confirmDelete = profile.id} disabled={saving || !!presets.error}>Delete</button>
@@ -281,7 +281,7 @@
       {/each}
     </div>
     {#if filtered.length > visibleCount}
-      <button class="btn more" onclick={() => visibleCount += 24}>Show more presets</button>
+      <button class="btn more" onclick={() => visibleCount += 24}>Show More Presets</button>
     {/if}
     <p class="folder">Presets folder · {privacy.path(presets.folder)}</p>
   {/if}
@@ -291,11 +291,11 @@
   {#if draft}
     <form onsubmit={save}>
       <header class="dialog-header">
-        <h2 id="preset-title">{draft.id ? "Edit preset" : "Save preset"}</h2>
-        <button type="button" class="btn" onclick={() => editor.close()} disabled={saving || choosingBase} aria-label="Close preset editor">×</button>
+        <h2 id="preset-title">{draft.id ? "Edit Preset" : "Save Preset"}</h2>
+        <button type="button" class="btn" onclick={() => editor.close()} disabled={saving || choosingBase} aria-label="Close Preset Editor">×</button>
       </header>
-      <label class="field">Preset name<input required maxlength="128" bind:value={draft.name} /></label>
-      <label class="field">Preset category
+      <label class="field">Preset Name<input required maxlength="128" bind:value={draft.name} /></label>
+      <label class="field">Preset Category
         <select bind:value={draft.category} disabled={!!draft.id}>
           {#each Object.entries(categories) as [id, label]}
             <option value={id}>{label}</option>
@@ -303,17 +303,17 @@
         </select>
       </label>
       <fieldset>
-        <legend>MOZA preset base</legend>
+        <legend>MOZA Preset Base</legend>
         <div class="base-row">
-          <input type="search" aria-label="Filter MOZA bases" placeholder="Filter by preset or model" bind:value={baseQuery} />
+          <input type="search" aria-label="Filter MOZA Bases" placeholder="Filter by Preset or Model" bind:value={baseQuery} />
           <button type="button" class="btn" onclick={() => importInput.click()} disabled={saving || choosingBase}>Import .mzpreset</button>
           <button type="button" class="btn" onclick={readCatalog} disabled={catalogLoading}>Refresh</button>
         </div>
-        <select aria-label="MOZA preset base" value={draft.mozaId ?? ""} disabled={saving || choosingBase}
+        <select aria-label="MOZA Preset Base" value={draft.mozaId ?? ""} disabled={saving || choosingBase}
           onchange={(event) => chooseBase(event.currentTarget.value)}>
-          <option value="">KimDog lighting only</option>
+          <option value="">KimDog Lighting Only</option>
           {#if draft.mozaId && !catalog.some((base) => base.id === draft?.mozaId)}
-            <option value={draft.mozaId}>Saved MOZA base</option>
+            <option value={draft.mozaId}>Saved MOZA Base</option>
           {/if}
           {#each visibleBases as base (base.id)}
             <option value={base.id}>{base.imported ? "Imported · " : ""}{base.name} · {base.devices.join(", ") || base.device_type}</option>
@@ -325,19 +325,19 @@
         {#if importWarnings.length}<details><summary>{importWarnings.length} preset files could not be read</summary>{#each importWarnings as warning}<p class="meta">{privacy.text(warning)}</p>{/each}</details>{/if}
       </fieldset>
       <fieldset>
-        <legend>{draft.category === "lighting" ? "Ambient lighting" : "Steering wheel lights"}</legend>
+        <legend>{draft.category === "lighting" ? "Ambient Lighting" : "Steering Wheel Lights"}</legend>
         <div class="lighting">
           <label>Brightness <input type="number" min="0" max="100" required bind:value={draft.brightness} /> %</label>
           <label>Colour <input type="color" bind:value={draft.colour} /></label>
         </div>
       </fieldset>
       <fieldset>
-        <legend>Bind games · {draft.games.length} selected</legend>
-        <input type="search" aria-label="Filter games" placeholder="Filter games" bind:value={gameQuery} />
+        <legend>Bind Games · {draft.games.length} selected</legend>
+        <input type="search" aria-label="Filter Games" placeholder="Filter Games" bind:value={gameQuery} />
         {#if gameError}<p class="error" role="alert">{privacy.text(gameError)}</p>{/if}
         <div class="games">
           {#each visibleGames as game (game.rank + ":" + game.name)}
-            <label class="game" title={game.program || "No executable configured"}>
+            <label class="game" title={game.program || "No Executable Configured"}>
               <input type="checkbox" checked={draft.games.includes(game.name)} disabled={!game.program && !draft.games.includes(game.name)}
                 onchange={(event) => toggleGame(game.name, event.currentTarget.checked)} />
               <span>{game.name}</span>
@@ -347,10 +347,10 @@
             <label class="game"><input type="checkbox" checked onchange={(event) => toggleGame(name, event.currentTarget.checked)} />{name}</label>
           {/each}
         </div>
-        <label><input type="checkbox" bind:checked={draft.gameDefault} /> Set as game default preset</label>
+        <label><input type="checkbox" bind:checked={draft.gameDefault} /> Set as Game Default Preset</label>
         {#if replacements.length}<p class="meta">This replaces the game default for {replacements.join(", ")}.</p>{/if}
       </fieldset>
-      <label class="field">Preset notes<textarea maxlength="1000" rows="3" bind:value={draft.notes}></textarea></label>
+      <label class="field">Preset Notes<textarea maxlength="1000" rows="3" bind:value={draft.notes}></textarea></label>
       {#if editorError}<p class="error" role="alert">{privacy.text(editorError)}</p>{/if}
       <footer class="actions">
         <button type="button" class="btn" onclick={() => editor.close()} disabled={saving || choosingBase}>Cancel</button>

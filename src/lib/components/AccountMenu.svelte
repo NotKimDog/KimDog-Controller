@@ -147,14 +147,14 @@
 <div class="account-menu" bind:this={dropdown}>
   <button class="account" class:wide-row={wide} class:open={expanded} bind:this={trigger}
     onclick={() => { expanded = !expanded; retryIfUnchecked(); }}
-    title={profile ? "Your KimDog account" : "Sign in to KimDog"}
-    aria-label={profile ? "KimDog account menu" : "KimDog account menu, signed out"}
+    title={profile ? "Your KimDog Account" : "Sign in to KimDog"}
+    aria-label={profile ? "KimDog Account Menu" : "KimDog Account Menu, Signed Out"}
     aria-controls="account-actions" aria-expanded={expanded}>
     <span class="face">{#if profile?.picture}<img src={profile.picture} alt="" />{:else}<Icon name="user" size={22} />{/if}</span>
     {#if wide}
       <span class="named">
-        <strong>{profile ? privacy.text(profile.name) : "Sign in"}</strong>
-        <small>{profile ? "KimDog account" : "Save your setups"}</small>
+        <strong>{profile ? privacy.text(profile.name) : "Sign In"}</strong>
+        <small>{profile ? "KimDog Account" : "Save Your Setups"}</small>
       </span>
     {/if}
   </button>
@@ -164,7 +164,7 @@
         {#if profile?.picture}<img src={profile.picture} alt="" />{:else}<Icon name="user" size={30} />{/if}
       </span>
       <div>
-        <strong>{profile ? privacy.text(profile.name) : "Not signed in"}</strong>
+        <strong>{profile ? privacy.text(profile.name) : "Not Signed In"}</strong>
         {#if profile?.email && !privacy.enabled}<small>{masked(profile.email)}</small>{/if}
         {#if profile}
           <button class="link" onclick={() => visit("/account")}>Account Center <Icon name="external" size={13} /></button>
@@ -175,7 +175,7 @@
     </div>
     <div class="rows">
       {#if profile}
-        <button onclick={() => visit("/controller/setups")}><Icon name="cloud" size={16} />My setups</button>
+        <button onclick={() => visit("/controller/setups")}><Icon name="cloud" size={16} />My Setups</button>
       {/if}
       {#if onSettings}
         <button onclick={() => { expanded = false; onSettings?.(); }}><Icon name="settings" size={16} />Settings</button>
@@ -183,27 +183,27 @@
     </div>
     {#if message && !challenge}<p role="status">{message}</p>{/if}
     {#if profile}
-      <button class="wide" disabled={busy} onclick={() => { expanded = false; void clear(); }}><Icon name="sign-out" size={16} />Sign out</button>
+      <button class="wide" disabled={busy} onclick={() => { expanded = false; void clear(); }}><Icon name="sign-out" size={16} />Sign Out</button>
     {:else}
-      <button class="wide primary" onclick={openAccountDialog}>{challenge ? "Continue sign-in" : "Sign in"}</button>
+      <button class="wide primary" onclick={openAccountDialog}>{challenge ? "Continue Sign-in" : "Sign In"}</button>
     {/if}
   </div>
 </div>
 
 <dialog bind:this={dialog} aria-labelledby="account-title">
-  <h2 id="account-title">KimDog account</h2>
+  <h2 id="account-title">KimDog Account</h2>
   {#if profile}
     <p>Signed in as {privacy.text(profile.name)}</p>
-    <button onclick={clear} disabled={busy}>Sign out</button>
+    <button onclick={clear} disabled={busy}>Sign Out</button>
   {:else if challenge}
     <p>Compare this code with the one shown on the KimDog website before approving.</p>
     <strong class="code">{challenge.userCode}</strong>
-    <button onclick={openApproval}>Open approval page</button>
-    <button onclick={clear} disabled={busy}>Cancel sign-in</button>
+    <button onclick={openApproval}>Open Approval Page</button>
+    <button onclick={clear} disabled={busy}>Cancel Sign-in</button>
   {:else}
     <p>Use your KimDog website account to link this PC.</p>
-    <button onclick={begin} disabled={busy}>{busy ? "Connecting…" : "Sign in with browser"}</button>
-    {#if message}<button onclick={clear} disabled={busy}>Clear saved sign-in</button>{/if}
+    <button onclick={begin} disabled={busy}>{busy ? "Connecting…" : "Sign in with Browser"}</button>
+    {#if message}<button onclick={clear} disabled={busy}>Clear Saved Sign-in</button>{/if}
   {/if}
   {#if message}<p role="status">{message}</p>{/if}
   <button onclick={() => dialog.close()}>Close</button>

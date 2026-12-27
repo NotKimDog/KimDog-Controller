@@ -35,6 +35,15 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: Two rows of devices fit in Device manager without scrolling.
 - Improved: Device manager keeps to details about the device. Temperatures show when you open the wheel base, and its settings are on the wheel base page.
 - Improved: A device’s details show its picture and every button, in the same panels as the rest of the app.
+- Improved: The bar at the top of each device page no longer shows the COM port.
+- Improved: Headings, buttons and setting names now use capital letters throughout.
+- New: Hover the i beside a setting to see what it does.
+- New: Game force feedback and Torque limit show the torque in N·m for your base.
+- New: Click the number beside a slider to type your own value, with its limits shown.
+- Improved: The base’s temperature setting is now called Performance output, with Reserved and Full. It sits under Soft stop strength.
+- Improved: Settings that change how the wheel feels sit with the other sliders, and Base settings keeps just the light, Bluetooth, standby and startup sound.
+- Improved: The wheel base page has more room, with Soft stop and Safety in columns of their own.
+- New: KimDog sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
 - Bug Fix: The pedal travel graph stopped short of the left edge.
 - Improved: Bigger wheel and stalk pictures, so the button numbers are easier to read.
 

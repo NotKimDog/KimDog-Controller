@@ -51,18 +51,18 @@
 </script>
 
 <form onsubmit={save}>
-  <h3>Also send this game's telemetry to</h3>
+  <h3>Also Send This Game's Telemetry To</h3>
   {#each programs as program (program.port)}
     <label class="program">
       <input type="checkbox" checked={entries.includes(String(program.port))} onchange={(event) => tick(program.port, event.currentTarget.checked)} />
       <span><b>{program.name}</b><small>Port {program.port}. {program.hint}</small></span>
     </label>
   {/each}
-  <label>Other ports or devices
+  <label>Other Ports or Devices
     <input type={privacy.enabled ? "password" : "text"} autocomplete="off" placeholder="192.168.1.20:4000" bind:value={text} />
   </label>
   <small>Separated by commas. A number is a port on this PC.</small>
-  <button class="control">Save ports</button>
+  <button class="control">Save Ports</button>
   {#if message}<p role="status">{message}</p>{/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </form>

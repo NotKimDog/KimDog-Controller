@@ -73,16 +73,16 @@
   const viewed = $derived(presets.find((preset) => preset.id === looking));
 
   const SUMMARY: [string, string, string, number][] = [
-    ["maximumSteeringAngle", "Steering range", "°", 2700],
-    ["gameForceFeedbackStrength", "Game force feedback", "%", 100],
-    ["maximumTorque", "Torque limit", "%", 100],
+    ["maximumSteeringAngle", "Steering Range", "°", 2700],
+    ["gameForceFeedbackStrength", "Game Force Feedback", "%", 100],
+    ["maximumTorque", "Torque Limit", "%", 100],
     ["gameForceFeedbackFilter", "Smoothing", "%", 100],
-    ["maximumSteeringSpeed", "Wheel speed", "%", 200],
-    ["mechanicalDamper", "Natural damping", "%", 100],
-    ["mechanicalFriction", "Natural friction", "%", 100],
-    ["naturalInertiaV2", "Natural inertia", "%", 500],
-    ["mechanicalSpringStrength", "Wheel spring", "%", 100],
-    ["speedDependentDamping", "Speed damping", "%", 100],
+    ["maximumSteeringSpeed", "Wheel Speed", "%", 200],
+    ["mechanicalDamper", "Natural Damping", "%", 100],
+    ["mechanicalFriction", "Natural Friction", "%", 100],
+    ["naturalInertiaV2", "Natural Inertia", "%", 500],
+    ["mechanicalSpringStrength", "Wheel Spring", "%", 100],
+    ["speedDependentDamping", "Speed Damping", "%", 100],
   ];
   const BANDS = [10, 15, 25, 40, 60, 100];
   const line = (values: Values) => ["0,100",
@@ -171,17 +171,17 @@
 {/snippet}
 
 <button class="current" disabled={busy} onclick={open} aria-haspopup="dialog">
-  <span><small>Preset</small><b>{current?.name ?? "Choose a preset"}</b></span><span aria-hidden="true">▾</span>
+  <span><small>Preset</small><b>{current?.name ?? "Choose a Preset"}</b></span><span aria-hidden="true">▾</span>
 </button>
 
-<dialog bind:this={dialog} aria-label="Wheel base presets">
+<dialog bind:this={dialog} aria-label="Wheel Base Presets">
   <div class="top">
-    {#if editing && viewed}<h2>Edit preset <small>{viewed.name}</small></h2>
-    {:else}<h2>Presets for this base <small>{shown.length} of {presets.length}</small></h2>{/if}
+    {#if editing && viewed}<h2>Edit Preset <small>{viewed.name}</small></h2>
+    {:else}<h2>Presets for This Base <small>{shown.length} of {presets.length}</small></h2>{/if}
     <button class="tool" onclick={() => dialog.close()} aria-label="Close">✕</button>
   </div>
   <div class="tools" hidden={editing}>
-    <input type="search" placeholder="Search by name or author" aria-label="Search presets" bind:value={search} />
+    <input type="search" placeholder="Search by Name or Author" aria-label="Search Presets" bind:value={search} />
     {#each [["all", "All"], ["favourites", "★ Favourites"], ["mine", "Yours"]] as const as [value, label] (value)}
       <button class="filter" aria-pressed={filter === value} onclick={() => filter = value}>{label}</button>
     {/each}
@@ -198,9 +198,9 @@
             {#if boundTo(preset.id).length}<span class="bound" title={boundTo(preset.id).join(", ")}>Follows {boundTo(preset.id).join(", ")}</span>{/if}
           </button>
           {#if !BUILT_IN.includes(preset.id)}
-            <button class="tool hover" disabled={busy} aria-label={`Edit ${preset.name}`} title="Name, author and games"
+            <button class="tool hover" disabled={busy} aria-label={`Edit ${preset.name}`} title="Name, Author and Games"
               onclick={() => { void look(preset.id); void startEdit(preset); }}><Icon name="pencil" size={16} /></button>
-            <button class="tool hover delete" disabled={busy} aria-label={`Delete ${preset.name}`} title="Delete preset" onclick={() => onDelete(preset)}><Icon name="trash" size={16} /></button>
+            <button class="tool hover delete" disabled={busy} aria-label={`Delete ${preset.name}`} title="Delete Preset" onclick={() => onDelete(preset)}><Icon name="trash" size={16} /></button>
           {/if}
         </li>
       {:else}
@@ -219,10 +219,10 @@
                 <label>Author <input maxlength="64" bind:value={newAuthor} /></label>
               </div>
               <div>
-                <h3>Game binding</h3>
+                <h3>Game Binding</h3>
                 <p>With Follow game on, the base switches to this preset when a ticked game starts. A game holds one preset.</p>
               </div>
-              <input type="search" placeholder="Search games" aria-label="Search games" bind:value={gameSearch} />
+              <input type="search" placeholder="Search Games" aria-label="Search Games" bind:value={gameSearch} />
               <div class="games">
                 {#each shownGames as game (game)}
                   {@const other = holder(game, viewed.id)}
@@ -246,7 +246,7 @@
 
           <div class="charts">
             <figure>
-              <svg viewBox="-2 -2 104 104" aria-label="Force feedback curve">
+              <svg viewBox="-2 -2 104 104" aria-label="Force Feedback Curve">
                 {#each [0, 25, 50, 75, 100] as at (at)}<path class="grid" d="M{at} 0 V100 M0 {at} H100" />{/each}
                 {#if differs("ffbCurveY1") || differs("ffbCurveY2") || differs("ffbCurveY3") || differs("ffbCurveY4")}
                   <polyline class="was" points={line(inUse!)} />
@@ -290,13 +290,13 @@
         </footer>
       {:else if viewed && preview}
         <footer>
-          <small>{viewed.id === selected ? "This preset is on the base." : changes ? `${changes} settings would change` : "Same settings as now"}</small>
-          <button class="primary" disabled={busy || viewed.id === selected} onclick={() => use(viewed.id)}>{viewed.id === selected ? "In use" : "Use this preset"}</button>
+          <small>{viewed.id === selected ? "This preset is on the base." : changes ? `${changes} settings would change` : "Same Settings as Now"}</small>
+          <button class="primary" disabled={busy || viewed.id === selected} onclick={() => use(viewed.id)}>{viewed.id === selected ? "In Use" : "Use This Preset"}</button>
         </footer>
       {/if}
     </section>
   </div>
-  {#if deleted && !editing}<button class="restore" disabled={busy} onclick={onRestore}>Restore deleted {MOZA} presets</button>{/if}
+  {#if deleted && !editing}<button class="restore" disabled={busy} onclick={onRestore}>Restore Deleted {MOZA} presets</button>{/if}
 </dialog>
 
 <style>

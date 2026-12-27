@@ -112,7 +112,7 @@
   });
 </script>
 
-<nav class="dock" aria-label="Your devices">
+<nav class="dock" aria-label="Your Devices">
   <ul>
     {#each slots as slot (slot.key)}
       {@const device = slot.device}

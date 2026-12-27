@@ -23,7 +23,7 @@
     <div class="tools">
       {#if live?.active_game}
         <button class="game" onclick={() => onNavigate("game-telemetry")}>
-          <span class="pill" class:live={live.connected} class:warn={!live.connected}>{live.connected ? "Live" : "No feed"}</span>
+          <span class="pill" class:live={live.connected} class:warn={!live.connected}>{live.connected ? "Live" : "No Feed"}</span>
           {live.active_game}
         </button>
       {/if}
