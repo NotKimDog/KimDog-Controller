@@ -11,6 +11,7 @@
   import { privacy } from "../privacy.svelte";
   import UpdatesPanel from "../components/UpdatesPanel.svelte";
   import DeviceControl from "../components/DeviceControl.svelte";
+  import DashboardDesigner from "../components/DashboardDesigner.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
@@ -19,14 +20,17 @@
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string;font:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Appearance" | "Units" | "Audio" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
+  type Section = "General" | "Devices" | "Dashboards" | "Appearance" | "Units" | "Audio" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
   const sections: [Section, string][] = [
-    ["General", "power"], ["Appearance", "sidebar"], ["Units", "thermometer"], ["Audio", "bell"], ["Controller", "steering-wheel"],
-    ["Backups", "cloud"], ["Updates", "refresh"], ["Status", "plug"], ["Advanced", "wrench"], ["About", "info"],
+    ["General", "power"], ["Devices", "plug"], ["Dashboards", "games"], ["Appearance", "sidebar"], ["Units", "thermometer"], ["Audio", "bell"], ["Controller", "steering-wheel"],
+    ["Backups", "cloud"], ["Updates", "refresh"], ["Status", "info"], ["Advanced", "wrench"], ["About", "info"],
   ];
   const UNIT_ROWS: { key: keyof Units; icon: string; title: string; hint: string; choices: [string, string][] }[] = [
     { key: "distance", icon: "games", title: "Speed and Distance", hint: "Drive history, the speed readout and telemetry.", choices: [["mi", "Miles and mph"], ["km", "Kilometres and km/h"]] },
     { key: "temperature", icon: "thermometer", title: "Temperature", hint: "The wheel base and anything a game reports.", choices: [["C", "Celsius °C"], ["F", "Fahrenheit °F"]] },
+    { key: "power", icon: "power", title: "Engine Power", hint: "What a game reports the engine is making.", choices: [["bhp", "bhp"], ["kW", "kW"], ["PS", "PS"]] },
+    { key: "torque", icon: "wrench", title: "Torque", hint: "Engine and steering torque from games.", choices: [["Nm", "Newton Metres"], ["lbft", "Pound-Feet"]] },
+    { key: "fuel", icon: "library", title: "Fuel", hint: "Fuel level, capacity and use.", choices: [["L", "Litres"], ["gal", "UK Gallons"], ["usgal", "US Gallons"]] },
     { key: "weight", icon: "library", title: "Weight", hint: "Cargo, fuel and other weights from games. Tonnes shows kilograms below one tonne.", choices: [["kg", "Kilograms"], ["lb", "Pounds"], ["t", "Tonnes"]] },
     { key: "pressure", icon: "info", title: "Pressure", hint: "Tyre and boost pressures from games.", choices: [["psi", "PSI"], ["bar", "Bar"]] },
     { key: "time", icon: "history", title: "Clock", hint: "Times in drive history and elsewhere in the app.", choices: [["12", "12-hour · 1:00 pm"], ["24", "24-hour · 13:00"]] },
@@ -62,6 +66,7 @@
   let keyboardOutput = $state(false);
   let autostart = $state<boolean | null>(null);
   let autostartPending = $state(false);
+  let asAdmin = $state(false);
   let busy = $state(false);
   let message = $state("");
   let error = $state("");
@@ -74,7 +79,10 @@
       ]);
       void syncNow();
       info = identity; preferences = settings; backups = inventory; followGame = presets.follow_game; keyboardOutput = input.settings.enabled;
-      if (identity.platform === "Windows") autostart = await invoke<boolean>("get_windows_autostart");
+      if (identity.platform === "Windows") {
+        autostart = await invoke<boolean>("get_windows_autostart");
+        asAdmin = await invoke<boolean>("get_run_as_admin");
+      }
     } catch (reason) { error = String(reason); }
   });
 
@@ -104,6 +112,15 @@
       message = autostart ? "KimDog will start when you sign in to Windows." : "Windows startup disabled.";
     } catch (reason) { error = String(reason); }
     finally { autostartPending = false; }
+  }
+
+  async function toggleAdmin(enabled: boolean) {
+    error = ""; message = "";
+    try {
+      await invoke("set_run_as_admin", { enabled });
+      asAdmin = enabled;
+      message = enabled ? "Close KimDog and open it again. Windows will ask you to allow it." : "KimDog opens normally from next time.";
+    } catch (reason) { asAdmin = !enabled; error = String(reason); }
   }
 
   // The account's copy may be newer, or this PC's may not have reached it yet.
@@ -197,6 +214,7 @@
           {@render heading("power", "Startup and Tray", "How KimDog opens, hides and closes.")}
           {#if info?.platform === "Windows"}
             {@render row("power", "Start with Windows", "Open KimDog when you sign in.", autostart ?? false, (value) => void toggleAutostart(value), autostart === null || autostartPending)}
+            {@render row("wrench", "Run as Administrator", "Only needed when a game runs as administrator and will not take KimDog's keys. Windows asks you to allow it each time KimDog starts, and games KimDog starts may run as administrator too.", asAdmin, (value) => void toggleAdmin(value))}
           {/if}
           {@render pref("start_minimized", "minimise", "Start Minimised", "Takes effect next time KimDog starts.")}
           {@render pref("minimize_to_tray", "tray", "Minimise to the System Tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
@@ -218,8 +236,11 @@
           {/if}
         </section>
         </div>
-        <DeviceControl />
         <p class="hint">Shortcuts: Ctrl+1 to Ctrl+9 switch pages in sidebar order, Ctrl+, opens Settings.</p>
+      {:else if section === "Devices"}
+        <DeviceControl />
+      {:else if section === "Dashboards"}
+        <DashboardDesigner />
       {:else if section === "Appearance" && preferences}
         <ThemeSettings theme={preferences.theme || "dark"} accent={preferences.accent} weight={preferences.text_weight} font={preferences.font}
           onSet={set} />
@@ -229,7 +250,7 @@
         </section>
       {:else if section === "Units"}
         <section class="card">
-          {@render heading("thermometer", "Units", "How measurements are shown. Kept on this PC.")}
+          {@render heading("thermometer", "Units", "How measurements are shown, here and on your phone or tablet.")}
           {#each UNIT_ROWS as item (item.key)}
             <div class="row-setting choice">
               <span class="badge"><Icon name={item.icon} /></span>

@@ -1,4 +1,7 @@
 #[cfg(windows)]
+mod aids;
+#[cfg(windows)]
+mod alerts;
 mod carx_setup;
 pub mod forward;
 mod games;
@@ -8,6 +11,8 @@ use games::decode_scs;
 #[cfg(windows)]
 use games::farming;
 pub mod install;
+#[cfg(windows)]
+pub use aids::DriveAids;
 
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Weak};
@@ -31,6 +36,13 @@ pub struct TelemetryStatus {
     pub native_channels: Vec<NativeChannel>,
     pub inputs: DriverInputs,
     pub extra: std::collections::BTreeMap<String, f32>,
+    /// What to tell the driver at once, such as "Low Fuel".
+    #[serde(default)]
+    pub alerts: Vec<String>,
+    /// The flag, the forces on the car and fuel use per lap.
+    #[cfg(windows)]
+    #[serde(default)]
+    pub drive: aids::DriveAids,
     pub engine_ready: bool,
     pub active_game: Option<String>,
     pub connected: bool,
@@ -151,6 +163,9 @@ impl TelemetryStatus {
             native_channels: Vec::new(),
             inputs: DriverInputs::default(),
             extra: Default::default(),
+            alerts: Vec::new(),
+            #[cfg(windows)]
+            drive: Default::default(),
             engine_ready: true,
             active_game: None,
             connected: false,
@@ -914,6 +929,28 @@ fn update(status: &mut TelemetryStatus, sample: &Sample) {
     status.metadata.clone_from(&sample.metadata);
     status.inputs = sample.inputs;
     status.extra.clone_from(&sample.extra);
+    // Braking on the engine reads as below zero in some games; show none being made instead.
+    for (name, value) in &mut status.extra {
+        if name.starts_with("Engine power") || name.starts_with("Engine torque") {
+            *value = value.max(0.0);
+        }
+    }
+    for channel in &mut status.native_channels {
+        if channel.label.starts_with("Engine power") || channel.label.starts_with("Engine torque") {
+            channel.value = channel.value.max(0.0);
+        }
+    }
+    status.alerts = alerts::check(
+        status.active_game.as_deref().unwrap_or_default(),
+        &status.extra,
+        &status.native_channels,
+    );
+    status.drive = aids::check(
+        status.active_game.as_deref().unwrap_or_default(),
+        &status.extra,
+        &status.native_channels,
+        &status.metadata,
+    );
     status.connected = true;
     status.note = "Receiving live game telemetry".into();
     status.rpm = sample.rpm;

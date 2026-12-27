@@ -47,6 +47,8 @@ final class SetupWizard {
     private String status = "";
     private boolean busy;
     private String typed = "";
+    /** A code read from the PC's QR code, waiting for the PC to answer. */
+    private String scanned = "";
 
     SetupWizard(Activity activity, SharedPreferences preferences, Host host) {
         this.activity = activity;
@@ -117,7 +119,12 @@ final class SetupWizard {
 
     private void connect(LinearLayout column) {
         heading(column, "Connect to Your PC", "A USB cable is quickest. Wi-Fi works without one.");
-        column.addView(button("USB Cable", "Wired".equals(mode), () -> reach(WIRED_URL, "Wired")), gap(22));
+        column.addView(button("Scan the QR Code on Your PC", false, () -> QrScan.open(activity, look, found -> {
+            scanned = found.code;
+            reach(found.address, "Wireless");
+        })), gap(22));
+        column.addView(words("On your PC open Settings, then Devices, and press Show QR Code.", 12, look.muted), gap(6));
+        column.addView(button("USB Cable", "Wired".equals(mode), () -> reach(WIRED_URL, "Wired")), gap(16));
         column.addView(words("Turn on USB debugging on this device and allow your PC when it asks.", 12, look.muted), gap(6));
         column.addView(button("Find My PC on Wi-Fi", "Wireless".equals(mode), this::search), gap(16));
         EditText address = field("Or type its address, e.g. 192.168.1.10", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -175,6 +182,14 @@ final class SetupWizard {
                     url = address;
                     pcName = found;
                     status = "Connected to " + found;
+                    if (!scanned.isEmpty() && step == 1) {
+                        String code = scanned;
+                        scanned = "";
+                        step = 2;
+                        status = "";
+                        sendCode(code);
+                        return;
+                    }
                 }
                 showIf(1);
             });
@@ -190,14 +205,15 @@ final class SetupWizard {
             column.addView(button("Next", true, () -> { step = 3; status = ""; show(); }), gap(16));
             return;
         }
-        column.addView(words("On your PC open Settings, then General, turn on Phone and Tablet Control, and type the code it shows.", 13, look.muted), gap(14));
+        column.addView(words("On your PC open Settings, then Devices, turn on Phone and Tablet Control, then show the QR code or the number.", 13, look.muted), gap(14));
+        column.addView(button("Scan QR Code", true, () -> QrScan.open(activity, look, found -> sendCode(found.code))), gap(12));
         EditText code = field("000000", InputType.TYPE_CLASS_NUMBER);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         code.setGravity(Gravity.CENTER);
         code.setTextSize(26);
         code.setTypeface(look.mono);
         column.addView(code, tall(12));
-        column.addView(button("Pair", true, () -> sendCode(code.getText().toString().trim())), gap(10));
+        column.addView(button("Pair", false, () -> sendCode(code.getText().toString().trim())), gap(10));
         if (!status.isEmpty()) column.addView(words(status, 13, look.warning), gap(10));
         column.addView(button("Skip for Now", false, () -> { step = 3; status = ""; show(); }), gap(18));
     }
@@ -249,12 +265,13 @@ final class SetupWizard {
             host.restyle();
             show();
         }), 22);
-        boolean miles = !preferences.getString("units", "").equals("metric");
+        String shared = Units.from(preferences).distance;
+        boolean miles = shared.equals("mi");
         LinearLayout units = new LinearLayout(activity);
-        units.addView(button("mph", miles, () -> { preferences.edit().putString("units", "imperial").apply(); show(); }), new LinearLayout.LayoutParams(look.dp(78), -2));
+        units.addView(button("mph", miles, () -> speed("mi", shared)), new LinearLayout.LayoutParams(look.dp(78), -2));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(look.dp(78), -2);
         second.leftMargin = look.dp(6);
-        units.addView(button("km/h", !miles, () -> { preferences.edit().putString("units", "metric").apply(); show(); }), second);
+        units.addView(button("km/h", !miles, () -> speed("km", shared)), second);
         row(column, "Speed", units, 10);
         row(column, "Keep Screen Awake While Driving", toggle(preferences.getBoolean("awake", true),
                 on -> preferences.edit().putBoolean("awake", on).apply()), 10);
@@ -262,6 +279,14 @@ final class SetupWizard {
             preferences.edit().putBoolean("setup_done", true).apply();
             host.finished(url, mode);
         }), gap(26));
+    }
+
+    /** A speed unit other than the one shown is this device's own choice, so it stops following the PC's. */
+    private void speed(String wanted, String shown) {
+        SharedPreferences.Editor own = preferences.edit().putString("units", wanted.equals("mi") ? "imperial" : "metric");
+        if (!wanted.equals(shown)) own.putBoolean("match_units", false);
+        own.apply();
+        show();
     }
 
     // ----- Pieces -----

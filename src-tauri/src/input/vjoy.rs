@@ -374,6 +374,8 @@ impl Output {
             }
         }
         if buttons_enabled {
+            let mut buttons = buttons;
+            super::tablet::add_to(&mut buttons, self.button_count);
             for (index, pressed) in buttons.iter().take(self.button_count).enumerate() {
                 if *pressed {
                     let mask = 1 << (index % 32);

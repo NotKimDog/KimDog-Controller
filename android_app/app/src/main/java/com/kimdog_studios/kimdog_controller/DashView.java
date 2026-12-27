@@ -22,9 +22,13 @@ final class DashView extends View {
     private boolean fresh;
     private String speedUnit = "mph";
 
-    DashView(Context context, Look look) {
+    /** How far up the revs the screen flashes, from 0 to 1. */
+    private final double shiftAt;
+
+    DashView(Context context, Look look, double shiftAt) {
         super(context);
         this.look = look;
+        this.shiftAt = shiftAt;
         colours = new int[]{look.live, look.danger, look.accent};
         setContentDescription("Driving dashboard");
     }
@@ -55,7 +59,7 @@ final class DashView extends View {
     @Override protected void onDraw(Canvas canvas) {
         float width = getWidth(), height = getHeight(), gap = look.dp(10);
         boolean wide = width > height * 1.15f;
-        boolean redline = fresh && revs() >= 0.95;
+        boolean redline = fresh && revs() >= shiftAt;
         boolean flash = redline && (SystemClock.uptimeMillis() / 110) % 2 == 0;
 
         float barHeight = Math.min(height * 0.085f, look.dp(54));

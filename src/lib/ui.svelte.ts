@@ -1,5 +1,5 @@
 // Display preferences shared by every page.
-export const ui = $state({ compactDensity: false, performanceMode: false, gaming: false, hidden: false });
+export const ui = $state({ compactDensity: false, compactSidebar: false, performanceMode: false, gaming: false, hidden: false });
 
 /** Refresh rate while unfocused in Performance Mode. */
 const BACKGROUND_MS = 500;

@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use crate::telemetry::TelemetryStatus;
 use discord_rich_presence::{
-    activity::{Activity, Timestamps},
+    activity::{Activity, Assets, Button, Timestamps},
     DiscordIpc, DiscordIpcClient,
 };
 use std::sync::{atomic::Ordering, Arc, Weak};
@@ -11,20 +11,44 @@ const APPLICATION_ID: &str = "1578444012996661476";
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const CHANGE_INTERVAL: Duration = Duration::from_secs(4);
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+const WEBSITE: &str = "https://kimdog-logistics.com/controller";
+const COVERS: &str = include_str!("../web_server/game-artwork.json");
+
+/// The picture of a game, from the same list the app shows covers from.
+fn cover(game: &str) -> Option<String> {
+    static LIST: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| serde_json::from_str(COVERS).unwrap_or_default())[game]["source"]
+        .as_str()
+        .map(str::to_owned)
+}
 
 #[derive(Clone, PartialEq, Eq)]
 struct Session {
     game: String,
-    state: &'static str,
+    details: String,
+    /// The second line, when there is something to add.
+    state: Option<String>,
+    cover: Option<String>,
     started_at: i64,
 }
 
 impl Session {
     fn activity(&self) -> Activity<'_> {
-        Activity::new()
-            .details(self.game.as_str())
-            .state(self.state)
+        let mut activity = Activity::new()
+            .details(self.details.as_str())
             .timestamps(Timestamps::new().start(self.started_at))
+            .buttons(vec![Button::new("Get KimDog Controller", WEBSITE)]);
+        if let Some(state) = &self.state {
+            activity = activity.state(state.as_str());
+        }
+        match &self.cover {
+            Some(cover) => activity.assets(
+                Assets::new()
+                    .large_image(cover.as_str())
+                    .large_text(self.game.as_str()),
+            ),
+            None => activity,
+        }
     }
 }
 
@@ -60,9 +84,14 @@ fn run(state: Weak<AppState>) {
                     || chrono::Utc::now().timestamp(),
                     |previous| previous.started_at,
                 );
+            // In a truck game, who the chosen profile drives for.
+            let company = crate::games::game_keys::company(game);
+            let (details, state) = lines(game, activity, company);
             Some(Session {
                 game: game.into(),
-                state: activity,
+                details,
+                state,
+                cover: cover(game),
                 started_at,
             })
         } else {
@@ -111,6 +140,19 @@ fn run(state: Weak<AppState>) {
     }
 }
 
+/// The lines under the app's name, which Discord already shows as the title. Out of a game
+/// that is what is being done; in one, the game and how it is going.
+fn lines(game: &str, activity: &str, company: Option<String>) -> (String, Option<String>) {
+    if game == "KimDog Controller" {
+        return (activity.into(), None);
+    }
+    let state = match company {
+        Some(company) => format!("Driving for {company}"),
+        None => activity.into(),
+    };
+    (game.into(), Some(state.chars().take(128).collect()))
+}
+
 fn choose_game<'a>(running: &'a [String], telemetry: &TelemetryStatus) -> Option<&'a str> {
     telemetry
         .active_game
@@ -147,7 +189,7 @@ pub(crate) fn page_activity(page: &str) -> &'static str {
         "debug" => "Checking diagnostics",
         "settings" => "Tweaking app settings",
         "setup" => "Setting up KimDog Controller",
-        _ => "Idle",
+        _ => "At the rig",
     }
 }
 
@@ -190,7 +232,26 @@ mod tests {
     #[test]
     fn uses_idle_page_only_when_no_game_is_running() {
         let telemetry = TelemetryStatus::default_status();
-        assert_eq!(page_activity("overview"), "Idle");
+        assert_eq!(page_activity("overview"), "At the rig");
+        assert_eq!(
+            lines("KimDog Controller", "At the rig", None),
+            ("At the rig".into(), None)
+        );
+        assert_eq!(
+            lines(
+                "American Truck Simulator",
+                "In game",
+                Some("Armstrong Haulage".into())
+            ),
+            (
+                "American Truck Simulator".into(),
+                Some("Driving for Armstrong Haulage".into())
+            )
+        );
+        assert_eq!(
+            lines("Assetto Corsa", "Driving", None),
+            ("Assetto Corsa".into(), Some("Driving".into()))
+        );
         let page = page_activity("handbrake");
         assert_eq!(
             activity_context(&[], &telemetry, page),
@@ -203,6 +264,12 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn shows_a_game_cover_and_none_for_the_app_itself() {
+        assert!(cover("Assetto Corsa").is_some_and(|url| url.starts_with("https://")));
+        assert_eq!(cover("KimDog Controller"), None);
+    }
 
     #[test]
     fn selects_the_telemetry_game_only_while_it_is_running() {

@@ -218,6 +218,11 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the single-instance check, which would otherwise turn the new copy away.
+    #[cfg(windows)]
+    if app::admin::relaunch_if_wanted() {
+        return;
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -249,6 +254,8 @@ pub fn run() {
             commands::set_discord_page,
             account::account_profile,
             web_server::control::get_device_control,
+            web_server::control::get_pairing_qr,
+            web_server::control::remove_control_device,
             web_server::control::set_device_control,
             web_server::control::forget_control_devices,
             account::start_account_sign_in,
@@ -302,6 +309,17 @@ pub fn run() {
             commands::get_input,
             commands::get_application_settings,
             commands::save_application_settings,
+            commands::get_units,
+            commands::save_units,
+            commands::get_run_as_admin,
+            commands::set_run_as_admin,
+            commands::get_game_keys,
+            commands::choose_game_folder,
+            commands::choose_game_profile,
+            commands::get_profile_picture,
+            commands::forget_game_folder,
+            commands::get_tablet_dashboards,
+            commands::save_tablet_dashboards,
             commands::list_settings_backups,
             commands::sync_settings,
             account::cloud_sync::cloud_sync,
@@ -418,6 +436,10 @@ pub fn run() {
             let start_minimized =
                 account::settings_sync::preferences(&controller_folder).start_minimized;
             let state = AppState::new(documents.clone(), legacy, safe_mode);
+            games::game_keys::start(
+                documents.clone(),
+                app.path().app_local_data_dir()?.join("game-profiles.json"),
+            );
             for category in presets::Category::ALL {
                 let folder = state.preset_folder.join(category.folder());
                 if let Err(error) = std::fs::create_dir_all(folder) {

@@ -34,6 +34,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -107,6 +108,9 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private String artShown;
     private String lastGame;
     private String gameTitle = "";
+    private BoardView board;
+    /** Whether the PC last said a game was running, kept across a lost connection. */
+    private boolean gameOn;
     private int statusColour;
     private WifiManager.WifiLock wifi;
     private long lostAt;
@@ -117,6 +121,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refresh();
+            dimWhenIdle();
             if (screen == Screen.APP && client != null) loadAppearance(serverUrl);
             preferCable();
             findPcAgain();
@@ -186,6 +191,11 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     /** Awake and full screen while driving; the system bars stay elsewhere. */
     private void applyWindow() {
         boolean driving = screen == Screen.APP && page == Page.DRIVE;
+        String direction = preferences().getString("direction", "auto");
+        int wanted = direction.equals("landscape") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : direction.equals("portrait") ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if (getRequestedOrientation() != wanted) setRequestedOrientation(wanted);
         if (screen == Screen.APP && preferences().getBoolean("awake", true)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -387,7 +397,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         accountName = "";
         accountEmail = "";
         accountPicture = null;
-        page = Page.DRIVE;
+        page = startPage();
         showBoot();
     }
 
@@ -438,7 +448,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         stopClient();
         lostAt = SystemClock.elapsedRealtime();
         client = new TelemetryClient(serverUrl, this);
-        client.wantEverything(page == Page.DATA);
+        client.wantEverything(everything());
         client.start();
         if (wired()) return;
         // Stops Wi-Fi power saving from holding updates back while the dashboard is up.
@@ -522,6 +532,8 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     // ----- The app -----
 
     private void showApp() {
+        units = Units.from(preferences());
+        if (client != null) client.wantEverything(everything());
         screen = Screen.APP;
         appRoot = new FrameLayout(this);
         appRoot.setBackgroundColor(look.canvas);
@@ -686,7 +698,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         item.setOnClickListener(v -> {
             if (page == target) { closeMenu(); return; }
             page = target;
-            if (client != null) client.wantEverything(target == Page.DATA);
+            if (client != null) preferences().edit().putString("last_page", target.name()).apply();
             showApp();
         });
         bar.addView(item, new LinearLayout.LayoutParams(-1, look.dp(58)));
@@ -710,15 +722,105 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         art.setBackground(look.box(look.surface, look.stroke, 9));
         art.setClipToOutline(true);
         header.addView(art, new LinearLayout.LayoutParams(look.dp(58), look.dp(36)));
+        // A phone held upright has no room for the picture and the name both.
+        if (getResources().getConfiguration().screenWidthDp < 600) art.setVisibility(View.GONE);
         gameName = look.text(this, "", 16, look.text, look.heavy);
         gameName.setSingleLine(true);
+        gameName.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1);
         name.leftMargin = look.dp(10);
         header.addView(gameName, name);
+        header.addView(layoutPicker());
         status = statusPill();
         header.addView(status);
         artShown = null;
         return header;
+    }
+
+    private static final String[] CAR_LAYOUTS = {"Race", "Tyres", "Timing", "Engine", "Map", "Strategy", "Custom", "Buttons"};
+    /** A truck has no laps and no tyre readings, so it has a screen of its own in their place. */
+    private static final String[] TRUCK_LAYOUTS = {"Race", "Truck", "Engine", "Map", "Custom", "Buttons"};
+    /** Whether the layouts on offer are a truck's. */
+    private boolean trucking;
+
+    private static boolean isTruck(String game) { return game.contains("Truck Simulator"); }
+
+    /** The built-in layouts, with any drawn on the PC before the button box. */
+    private String[] layouts() {
+        List<String> all = new ArrayList<>(java.util.Arrays.asList(trucking ? TRUCK_LAYOUTS : CAR_LAYOUTS));
+        JSONArray boards = boards();
+        for (int i = 0; i < boards.length(); i++) {
+            JSONObject board = boards.optJSONObject(i);
+            if (board != null) all.add(all.size() - 1, board.optString("name"));
+        }
+        return all.toArray(new String[0]);
+    }
+
+    private JSONArray boards() {
+        try { return new JSONArray(preferences().getString("pc_boards", "[]")); }
+        catch (org.json.JSONException damaged) { return new JSONArray(); }
+    }
+
+    /** The tiles of a dashboard drawn on the PC, or null if the name is a built-in layout. */
+    private JSONArray designed(String name) {
+        JSONArray boards = boards();
+        for (int i = 0; i < boards.length(); i++) {
+            JSONObject board = boards.optJSONObject(i);
+            if (board != null && board.optString("name").equals(name)) return board.optJSONArray("tiles");
+        }
+        return null;
+    }
+
+    private int layout() {
+        String saved = preferences().getString("layout", "Race");
+        if (trucking && (saved.equals("Tyres") || saved.equals("Timing"))) saved = "Truck";
+        return indexOf(layouts(), saved);
+    }
+
+    private String layoutName() { return layouts()[layout()]; }
+
+    /** Whether the screen in view needs everything the game sends, not only the driving figures. */
+    private boolean everything() { return page == Page.DATA || (page == Page.DRIVE && !layoutName().equals("Race") && !layoutName().equals("Buttons")); }
+
+    private void chooseLayout(int wanted) {
+        preferences().edit().putString("layout", layouts()[Math.floorMod(wanted, layouts().length)]).apply();
+        showApp();
+    }
+
+    /** Every layout by name where there is room, or one button that steps through them. */
+    private View layoutPicker() {
+        String[] all = layouts();
+        // Every name fits side by side on a wide screen with few of them; otherwise they are listed.
+        View picker = getResources().getConfiguration().screenWidthDp >= 900 && all.length <= 9
+                ? pills(all, layout(), 36, picked -> chooseLayout(picked))
+                : pills(new String[]{layoutName() + " \u25be"}, -1, 36, picked ->
+                        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle("Drive Layout")
+                                .setItems(all, (dialog, which) -> chooseLayout(which))
+                                .show());
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, -2);
+        size.rightMargin = look.dp(10);
+        picker.setLayoutParams(size);
+        return picker;
+    }
+
+    private float swipeFrom;
+
+    /** A swipe across the Drive screen moves to the next layout, or back. */
+    private void swipeable(View view) {
+        view.setOnTouchListener((touched, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) swipeFrom = event.getRawX();
+            else if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                float moved = event.getRawX() - swipeFrom;
+                if (Math.abs(moved) > look.dp(120)) {
+                    chooseLayout(layout() + (moved < 0 ? 1 : -1));
+                    return true;
+                }
+            }
+            // The custom layout also takes taps of its own.
+            touched.onTouchEvent(event);
+            return true;
+        });
     }
 
     /** The desktop app's title bar: mark, name, the page you are on. */
@@ -786,6 +888,9 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         body.removeAllViews();
         closeRig();
         dash = null;
+        board = null;
+        warning = null;
+        flag = null;
         dataList = null;
         dataCount = null;
         dataPlaces.clear();
@@ -793,8 +898,36 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         dataShape = "";
         settingsScroll = null;
         if (page == Page.DRIVE) {
-            dash = new DashView(this, look);
-            body.addView(dash, new FrameLayout.LayoutParams(-1, -1));
+            double shift = preferences().getInt("shift_at", 95) / 100.0;
+            View drive;
+            warning = null;
+            if (layoutName().equals("Buttons")) {
+                // Buttons are touched, not read in a windscreen, and a swipe would press them.
+                body.addView(new ButtonBox(this, look, preferences(), this::pressButton), new FrameLayout.LayoutParams(-1, -1));
+            } else {
+                if (layoutName().equals("Race")) drive = dash = new DashView(this, look, shift);
+                else drive = board = new BoardView(this, look, layoutName(), shift, preferences(), designed(layoutName()));
+                body.addView(drive, new FrameLayout.LayoutParams(-1, -1));
+                drive.setScaleX(preferences().getBoolean("mirror", false) ? -1 : 1);
+                swipeable(drive);
+            }
+            warning = look.text(this, "", 20, 0xffffffff, look.heavy);
+            warning.setGravity(Gravity.CENTER);
+            warning.setPadding(look.dp(22), look.dp(10), look.dp(22), look.dp(10));
+            warning.setBackground(look.box(look.danger, 0xffffffff, 14));
+            warning.setVisibility(View.GONE);
+            warning.setScaleX(preferences().getBoolean("mirror", false) ? -1 : 1);
+            FrameLayout.LayoutParams above = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            above.bottomMargin = look.dp(28);
+            body.addView(warning, above);
+            flag = look.text(this, "", 22, 0xff000000, look.heavy);
+            flag.setGravity(Gravity.CENTER);
+            flag.setPadding(look.dp(34), look.dp(9), look.dp(34), look.dp(9));
+            flag.setVisibility(View.GONE);
+            flag.setScaleX(preferences().getBoolean("mirror", false) ? -1 : 1);
+            FrameLayout.LayoutParams below = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            below.topMargin = look.dp(54);
+            body.addView(flag, below);
         } else if (page == Page.GAMES) {
             gamesPage = new GamesPage(this, look, () -> serverUrl, this::picture, this::startGame, preferences().getString("pc_games", ""),
                     getResources().getConfiguration().screenWidthDp);
@@ -830,6 +963,18 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     // ----- Live values -----
 
+    private void openDrive() {
+        if (screen != Screen.APP || page == Page.DRIVE) return;
+        page = Page.DRIVE;
+        if (client != null) client.wantEverything(everything());
+        showApp();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        QrScan.permissionAnswered(this, request, results);
+    }
+
     private boolean fresh() {
         return connected && frameAt > 0 && SystemClock.elapsedRealtime() - frameAt < STALE_AFTER_MS;
     }
@@ -842,6 +987,16 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         if (!raw.equals(lastGame)) {
             lastGame = raw;
             gameTitle = raw.trim().isEmpty() ? "" : pretty(raw);
+        }
+        // With no game the layouts stay as they were, so a pause does not move things about.
+        if (!raw.trim().isEmpty() && isTruck(raw) != trucking) {
+            trucking = isTruck(raw);
+            if (page == Page.DRIVE) main.post(() -> { if (screen == Screen.APP && page == Page.DRIVE) showApp(); });
+        }
+        if (connected && now != null) {
+            boolean started = !gameOn && !raw.trim().isEmpty();
+            gameOn = !raw.trim().isEmpty();
+            if (started && page != Page.DRIVE && preferences().getBoolean("auto_drive", true)) main.post(this::openDrive);
         }
 
         String state;
@@ -866,17 +1021,121 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         if (gameChip != null) set(gameChip, gameTitle.isEmpty() ? "Not Running" : gameTitle);
         if (linkChip != null) set(linkChip, !connected ? "Not Connected" : wired() ? "USB Cable" : "Wi-Fi");
         showArt(raw);
-        if (dash != null) dash.show(now, live && fresh(), speedUnit());
+        if (dash != null) dash.show(now, live && fresh(), units.speed());
+        if (board != null) board.show(now, live && fresh(), units);
+        if (live && fresh()) liveAt = SystemClock.elapsedRealtime();
+        showWarning(now, live && fresh());
+        showFlag(now, live && fresh());
+        wheelButtons(now);
         if (dataList != null) showData(now);
     }
 
-    private String speedUnit() {
-        String saved = preferences().getString("units", "");
-        if (saved.equals("imperial")) return "mph";
-        if (saved.equals("metric")) return "km/h";
-        String country = Locale.getDefault().getCountry();
-        return country.equals("GB") || country.equals("US") ? "mph" : "km/h";
+    private TextView warning;
+
+    /** The PC's warnings, flashing over whichever layout is up. */
+    private void showWarning(TelemetryFrame now, boolean live) {
+        if (warning == null) return;
+        boolean wanted = live && now != null && !now.alerts.isEmpty() && preferences().getBoolean("warnings", true);
+        warning.setVisibility(wanted ? View.VISIBLE : View.GONE);
+        if (!wanted) return;
+        set(warning, "\u26a0  " + android.text.TextUtils.join("  \u00b7  ", now.alerts));
+        warning.setAlpha((SystemClock.elapsedRealtime() / 450) % 2 == 0 ? 1f : 0.55f);
     }
+
+    private TextView flag;
+    private String flagShown = "";
+
+    private void showFlag(TelemetryFrame now, boolean live) {
+        if (flag == null) return;
+        String name = live && now != null && preferences().getBoolean("flags", true) ? now.flag : "";
+        flag.setVisibility(name.isEmpty() ? View.GONE : View.VISIBLE);
+        if (name.isEmpty()) return;
+        if (!name.equals(flagShown) || flag.getBackground() == null) {
+            flagShown = name;
+            int colour = name.equals("Yellow") ? 0xffffd60a : name.equals("Blue") ? 0xff3d8bff : name.equals("Red") ? 0xffff3b30
+                    : name.equals("Black") ? 0xff111111 : 0xffffffff;
+            flag.setBackground(look.box(colour, 0xffffffff, 14));
+            flag.setTextColor(name.equals("Black") || name.equals("Blue") || name.equals("Red") ? 0xffffffff : 0xff000000);
+            set(flag, "\u2691  " + name.toUpperCase(java.util.Locale.getDefault()) + (name.equals("Penalty") ? "" : " FLAG"));
+        }
+        flag.setAlpha((SystemClock.elapsedRealtime() / 450) % 2 == 0 ? 1f : 0.7f);
+    }
+
+    /** The wheel button being waited for in Settings: "wheel_next", "wheel_prev" or none. */
+    private String learning;
+    /** The press last seen, so that only new ones count. */
+    private long pressSeen = -1;
+
+    /** Changes layout with the wheel buttons chosen for it. Off until turned on in Settings. */
+    private void wheelButtons(TelemetryFrame now) {
+        if (!connected || now == null) {
+            pressSeen = -1;
+            return;
+        }
+        long before = pressSeen;
+        pressSeen = now.pressSequence;
+        if (before < 0 || before == now.pressSequence || now.pressKey.isEmpty()) return;
+        if (learning != null) {
+            preferences().edit().putString(learning, now.pressKey).putString(learning + "_name", now.pressName).apply();
+            learning = null;
+            main.post(this::restyle);
+            return;
+        }
+        if (page != Page.DRIVE || !preferences().getBoolean("wheel_pages", false)) return;
+        int step = now.pressKey.equals(preferences().getString("wheel_next", "")) ? 1
+                : now.pressKey.equals(preferences().getString("wheel_prev", "")) ? -1 : 0;
+        // Posted, as changing the layout redraws the screen this is being called for.
+        if (step != 0) main.post(() -> { if (screen == Screen.APP && page == Page.DRIVE) chooseLayout(layout() + step); });
+    }
+
+    private void wheelChoice(LinearLayout card, String title, String key) {
+        String chosen = preferences().getString(key + "_name", "");
+        boolean waiting = key.equals(learning);
+        option(card, title, pills(new String[]{waiting ? "Cancel" : chosen.isEmpty() ? "Set" : "Change"}, -1, 36, picked -> {
+            learning = waiting ? null : key;
+            restyle();
+        }));
+        card.addView(look.text(this, waiting ? "Press the button on your wheel now." : chosen.isEmpty() ? "No button chosen." : chosen,
+                11, waiting ? look.accent : look.muted, look.regular));
+    }
+
+    private void pressButton(int button) {
+        if (preferences().getString("control_token", "").isEmpty()) {
+            tell("Pair on the Rig page to use these buttons.");
+            return;
+        }
+        try {
+            act(new JSONObject().put("action", "button").put("button", button), answer -> {
+                if (answer != 200) tell(answer == 401 ? "Pair on the Rig page again, and check it is allowed on your PC."
+                        : answer == 0 ? "Cannot reach your PC." : "Your PC could not press it. It needs vJoy, and an up to date KimDog Controller.");
+            });
+        } catch (org.json.JSONException never) { /* Only plain values are put in. */ }
+    }
+
+    // ----- Dimming -----
+
+    /** How long with no game and no touch before the screen is turned down. */
+    private static final long DIM_AFTER_MS = 60_000;
+    private long touchedAt = SystemClock.elapsedRealtime(), liveAt;
+
+    private void dimWhenIdle() {
+        boolean idle = screen == Screen.APP && preferences().getBoolean("dim", true)
+                && SystemClock.elapsedRealtime() - Math.max(touchedAt, liveAt) > DIM_AFTER_MS;
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        float wanted = idle ? 0.02f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        if (window.screenBrightness == wanted) return;
+        window.screenBrightness = wanted;
+        getWindow().setAttributes(window);
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        touchedAt = SystemClock.elapsedRealtime();
+        dimWhenIdle();
+        return super.dispatchTouchEvent(event);
+    }
+
+    /** What readings are shown in, read again whenever the screen is rebuilt. */
+    private Units units;
 
     // ----- Data -----
 
@@ -903,9 +1162,14 @@ public final class MainActivity extends Activity implements TelemetryClient.List
             steady.setMinimumFractionDigits(2);
             steady.setMaximumFractionDigits(2);
             // Each row is {key, name, value, how to write it, unit}.
-            for (Map.Entry<String, Double> entry : now.extra.entrySet()) rows.add(new Object[]{"e" + entry.getKey(), entry.getKey(), entry.getValue(), format, ""});
-            for (TelemetryFrame.Channel channel : now.nativeChannels)
-                rows.add(new Object[]{"n" + channel.id, channel.label, channel.value, steady, channel.unit});
+            for (Map.Entry<String, Double> entry : now.extra.entrySet()) {
+                Units.Reading shown = units.show(entry.getKey(), entry.getValue(), "");
+                rows.add(new Object[]{"e" + entry.getKey(), shown.name, shown.value, format, shown.unit});
+            }
+            for (TelemetryFrame.Channel channel : now.nativeChannels) {
+                Units.Reading shown = units.show(channel.label, channel.value, channel.unit);
+                rows.add(new Object[]{"n" + channel.id, shown.name, shown.value, steady, shown.unit});
+            }
             for (Map.Entry<String, String> entry : now.metadata.entrySet()) rows.add(new Object[]{"m" + entry.getKey(), entry.getKey(), entry.getValue(), null, ""});
         }
         StringBuilder shape = new StringBuilder(dataTab);
@@ -996,22 +1260,62 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     // ----- Settings -----
 
+    private static final String[] SETTING_TABS = {"General", "Dashboard", "Units", "Appearance"};
+    private int settingsTab;
+
     private void settings(LinearLayout list) {
-        boolean two = getResources().getConfiguration().screenWidthDp >= 700;
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(two ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        line.setBaselineAligned(false);
-        LinearLayout first = new LinearLayout(this), second = new LinearLayout(this);
-        first.setOrientation(LinearLayout.VERTICAL);
-        second.setOrientation(LinearLayout.VERTICAL);
-        line.addView(first, two ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams beside = two ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-1, -2);
-        if (two) beside.leftMargin = look.dp(10);
-        line.addView(second, beside);
-        list.addView(line);
-        pcCard(first);
-        dashboardCard(first);
-        appearanceCard(second);
+        list.addView(pills(SETTING_TABS, settingsTab, 44, picked -> {
+            if (picked == settingsTab) return;
+            settingsTab = picked;
+            showPage();
+        }));
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 700;
+        LinearLayout first = column(), second = column();
+        if (settingsTab < 2 && wide) {
+            LinearLayout line = new LinearLayout(this);
+            line.setBaselineAligned(false);
+            line.addView(first, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(0, -2, 1);
+            beside.leftMargin = look.dp(10);
+            line.addView(second, beside);
+            list.addView(line, gapAbove(2));
+        } else {
+            // One card alone is easier to read than one stretched right across.
+            int width = Math.min(getResources().getConfiguration().screenWidthDp - 24, 760);
+            list.addView(first, new LinearLayout.LayoutParams(look.dp(width), -2));
+            list.addView(second, new LinearLayout.LayoutParams(look.dp(width), -2));
+        }
+        if (settingsTab == 0) {
+            pcCard(first);
+            startCard(second);
+        } else if (settingsTab == 1) {
+            dashboardCard(first);
+            screenCard(second);
+        } else if (settingsTab == 2) unitsCard(first);
+        else appearanceCard(first);
+    }
+
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    /** Where the app opens: Drive, or wherever it was left. */
+    private Page startPage() {
+        if (!preferences().getString("open_on", "drive").equals("last")) return Page.DRIVE;
+        try { return Page.valueOf(preferences().getString("last_page", Page.DRIVE.name())); }
+        catch (IllegalArgumentException gone) { return Page.DRIVE; }
+    }
+
+    private void startCard(LinearLayout column) {
+        LinearLayout card = card(column, "Starting Up", "What you see when the app and your games start.");
+        option(card, "Open On", pills(new String[]{"Drive", "Last Page"}, preferences().getString("open_on", "drive").equals("last") ? 1 : 0, 36, picked -> {
+            preferences().edit().putString("open_on", picked == 1 ? "last" : "drive").putString("last_page", page.name()).apply();
+            restyle();
+        }));
+        option(card, "Open Drive When a Game Starts", toggle(preferences().getBoolean("auto_drive", true),
+                on -> preferences().edit().putBoolean("auto_drive", on).apply()));
     }
 
     private JSONObject pcLook() {
@@ -1038,14 +1342,94 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     private void dashboardCard(LinearLayout column) {
         LinearLayout card = card(column, "Dashboard", "How this device reads while you drive.");
-        option(card, "Speed", pills(new String[]{"mph", "km/h"}, speedUnit().equals("mph") ? 0 : 1, 36, picked -> {
-            preferences().edit().putString("units", picked == 0 ? "imperial" : "metric").apply();
-            showApp();
+        int shiftAt = preferences().getInt("shift_at", 95);
+        option(card, "Shift Flash at Max Revs", pills(new String[]{"−", shiftAt + "%", "+"}, 1, 36, picked -> {
+            if (picked == 1) return;
+            preferences().edit().putInt("shift_at", Math.max(70, Math.min(99, shiftAt + picked - 1))).apply();
+            restyle();
+        }));
+        option(card, "Mirror for a Windscreen", toggle(preferences().getBoolean("mirror", false),
+                on -> preferences().edit().putBoolean("mirror", on).apply()));
+        card.addView(look.text(this, "Flips Drive back to front, to reflect off glass as a head-up display.", 11, look.muted, look.regular));
+        option(card, "Warnings While Driving", toggle(preferences().getBoolean("warnings", true),
+                on -> preferences().edit().putBoolean("warnings", on).apply()));
+        option(card, "Race Flags", toggle(preferences().getBoolean("flags", true),
+                on -> preferences().edit().putBoolean("flags", on).apply()));
+        option(card, "Wheel Buttons Change Pages", toggle(preferences().getBoolean("wheel_pages", false), on -> {
+            preferences().edit().putBoolean("wheel_pages", on).apply();
+            learning = null;
+            restyle();
+        }));
+        if (preferences().getBoolean("wheel_pages", false)) {
+            wheelChoice(card, "Next Page", "wheel_next");
+            wheelChoice(card, "Previous Page", "wheel_prev");
+            card.addView(look.text(this, "Your game still sees these buttons, so pick ones it does not use.", 11, look.muted, look.regular));
+        }
+    }
+
+    private static final String[] DIRECTIONS = {"auto", "landscape", "portrait"};
+
+    private void screenCard(LinearLayout column) {
+        LinearLayout card = card(column, "Screen", "How the screen behaves on your rig.");
+        option(card, "Direction", pills(new String[]{"Auto", "Landscape", "Portrait"},
+                indexOf(DIRECTIONS, preferences().getString("direction", "auto")), 36, picked -> {
+            preferences().edit().putString("direction", DIRECTIONS[picked]).apply();
+            applyWindow();
+            restyle();
         }));
         option(card, "Keep Screen Awake", toggle(preferences().getBoolean("awake", true), on -> {
             preferences().edit().putBoolean("awake", on).apply();
             applyWindow();
         }));
+        option(card, "Dim When No Game", toggle(preferences().getBoolean("dim", true),
+                on -> preferences().edit().putBoolean("dim", on).apply()));
+    }
+
+    private void unitsCard(LinearLayout column) {
+        boolean same = preferences().getBoolean("match_units", true);
+        boolean paired = !preferences().getString("control_token", "").isEmpty();
+        LinearLayout card = card(column, "Units", !same ? "This device has its own units."
+                : !units.fromPc ? "Your PC has not sent its units yet, so these are this device's own."
+                : paired ? "The same as your PC. A change on either one shows on both."
+                : "The same as your PC. To change them from here, pair on the Rig page.");
+        option(card, "Same Units as PC", toggle(same, on -> {
+            preferences().edit().putBoolean("match_units", on).apply();
+            restyle();
+        }));
+        unit(card, "Speed", "distance", units.distance, new String[]{"mi", "km"}, "mph", "km/h");
+        unit(card, "Temperature", "temperature", units.temperature, new String[]{"C", "F"}, "°C", "°F");
+        unit(card, "Pressure", "pressure", units.pressure, new String[]{"psi", "bar"}, "psi", "bar");
+        unit(card, "Engine Power", "power", units.power, new String[]{"bhp", "kW", "PS"}, "bhp", "kW", "PS");
+        unit(card, "Torque", "torque", units.torque, new String[]{"Nm", "lbft"}, "N·m", "lb·ft");
+        unit(card, "Fuel", "fuel", units.fuel, new String[]{"L", "gal", "usgal"}, "L", "UK gal", "US gal");
+        unit(card, "Weight", "weight", units.weight, new String[]{"kg", "lb", "t"}, "kg", "lb", "t");
+    }
+
+    private void unit(LinearLayout card, String name, String key, String chosen, String[] values, String... labels) {
+        option(card, name, pills(labels, indexOf(values, chosen), 36, picked -> chooseUnit(key, values[picked])));
+    }
+
+    /** A unit: the PC's while sharing its units, or else this device's own. */
+    private void chooseUnit(String key, String value) {
+        if (!units.fromPc) {
+            SharedPreferences.Editor own = preferences().edit();
+            if (key.equals("distance")) own.putString("units", value.equals("mi") ? "imperial" : "metric");
+            else own.putString("unit_" + key, value);
+            own.apply();
+            restyle();
+            return;
+        }
+        if (preferences().getString("control_token", "").isEmpty()) {
+            tell("Pair on the Rig page to change your PC's units from here.");
+            return;
+        }
+        final String base = serverUrl;
+        try {
+            act(new JSONObject().put("action", "units").put("key", key).put("value", value), answer -> {
+                if (answer == 200) loadAppearance(base);
+                else tell(answer == 401 ? "Pair on the Rig page again, and check it is allowed on your PC." : "Your PC did not take that change.");
+            });
+        } catch (org.json.JSONException never) { /* Only plain values are put in. */ }
     }
 
     private static final String[][] ACCENTS = {{Look.PURPLE, "Purple"}, {"#8c00ff", "KimDog Studios Purple"}, {"#3b82f6", "Blue"},
@@ -1230,17 +1614,29 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private void loadAppearance(String base) {
         if (loadingLook) return;
         loadingLook = true;
+        final String token = preferences().getString("control_token", "");
         Thread worker = new Thread(() -> {
             String body = "";
-            try { body = new String(read(base + "/api/appearance"), StandardCharsets.UTF_8); }
+            // A paired device says who it is, so the PC can show when it was last used.
+            try { body = new String(read(base + "/api/appearance", token), StandardCharsets.UTF_8); }
             catch (Exception unavailable) { /* Away, or an older PC app. */ }
             final String heard = body;
+            String drawn = "";
+            try { drawn = new String(read(base + "/api/dashboards"), StandardCharsets.UTF_8); }
+            catch (Exception unavailable) { /* Away, or an older PC app. */ }
+            final String boards = drawn;
             main.post(() -> {
                 loadingLook = false;
+                if (boards.startsWith("[") && base.equals(serverUrl) && !boards.equals(preferences().getString("pc_boards", "[]"))) {
+                    preferences().edit().putString("pc_boards", boards).apply();
+                    if (screen == Screen.APP && page == Page.DRIVE) showApp();
+                }
                 if (!heard.startsWith("{") || !base.equals(serverUrl) || heard.equals(preferences().getString("pc_look", ""))) return;
                 preferences().edit().putString("pc_look", heard).apply();
-                // Only a change of look or of PC redraws anything.
-                if (preferences().getBoolean("match_pc", false) || page == Page.SETTINGS) restyle();
+                // Only a change of look, units or PC redraws anything.
+                boolean otherUnits = units != null && !units.show("", 1, "W").unit.equals(Units.from(preferences()).show("", 1, "W").unit);
+                units = Units.from(preferences());
+                if (preferences().getBoolean("match_pc", false) || page == Page.SETTINGS || page == Page.RIG || otherUnits) restyle();
             });
         }, "kimdog-appearance");
         worker.setDaemon(true);
@@ -1309,8 +1705,11 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     // ----- From the PC -----
 
-    private static byte[] read(String url) throws Exception {
+    private static byte[] read(String url) throws Exception { return read(url, ""); }
+
+    private static byte[] read(String url, String token) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
         connection.setConnectTimeout(4000);
         connection.setReadTimeout(6000);
         try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {

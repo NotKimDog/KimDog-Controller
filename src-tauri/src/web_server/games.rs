@@ -10,8 +10,11 @@ use std::time::{Duration, Instant};
 /// Looking for installed games reads drives and every process, so it is not done for each request.
 const SCAN_KEPT_FOR: Duration = Duration::from_secs(60);
 
-/// When the last look was, and each installed game with whether it can be started.
-type Scan = Option<(Instant, HashMap<String, bool>)>;
+/// Each installed game: whether it can be started, and the store it came from.
+type Found = HashMap<String, (bool, Option<&'static str>)>;
+
+/// When the last look was, and what it found.
+type Scan = Option<(Instant, Found)>;
 
 static INSTALLED: Mutex<Scan> = Mutex::new(None);
 
@@ -19,17 +22,17 @@ fn key(name: &str) -> String {
     name.replace(['®', '™'], "").trim().to_lowercase()
 }
 
-fn installed(state: &AppState) -> HashMap<String, bool> {
+fn installed(state: &AppState) -> Found {
     let mut kept = INSTALLED.lock();
     if let Some((at, found)) = kept.as_ref() {
         if at.elapsed() < SCAN_KEPT_FOR {
             return found.clone();
         }
     }
-    let found: HashMap<String, bool> = crate::games::installations::found(&state.documents)
+    let found: Found = crate::games::installations::found(&state.documents)
         .unwrap_or_default()
         .into_iter()
-        .map(|(name, can_launch)| (key(&name), can_launch))
+        .map(|game| (key(&game.name), (game.can_launch, game.store)))
         .collect();
     *kept = Some((Instant::now(), found.clone()));
     found
@@ -63,7 +66,8 @@ pub(super) fn list(state: &AppState) -> Value {
                 // The exact name, which is what starting it asks for.
                 "id": game.name,
                 "installed": installed.contains_key(&id),
-                "canLaunch": installed.get(&id).copied().unwrap_or(false),
+                "canLaunch": installed.get(&id).is_some_and(|found| found.0),
+                "store": installed.get(&id).and_then(|found| found.1),
                 "running": running.contains(&id),
                 "telemetry": integration.is_some(),
                 "setup": integration.map(|integration| &integration.setup_mode),

@@ -141,6 +141,7 @@
     privacy.enabled = prefs.privacy_mode;
     developerMode = prefs.developer_mode;
     ui.compactDensity = prefs.compact_density;
+    ui.compactSidebar = prefs.compact_sidebar;
     ui.performanceMode = prefs.performance_mode;
     applyAppearance(prefs.theme, prefs.accent, prefs.text_weight, prefs.font);
     void invoke<CustomTheme[]>("get_themes").then(setThemes).catch(() => {});

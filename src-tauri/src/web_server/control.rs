@@ -71,9 +71,61 @@ fn running_game(state: &AppState) -> Option<String> {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Saved {
     enabled: bool,
+    /// How devices were kept before they had names. Read once, then moved to `devices`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     tokens: Vec<String>,
+    devices: Vec<Device>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Device {
+    /// Names the device to the window, which is never given its token.
+    id: String,
+    token: String,
+    name: String,
+    /// Seconds since 1970. Nothing for a device paired before this was recorded.
+    paired_at: u64,
+    last_used: u64,
+    /// "USB Cable" or "Wi-Fi".
+    via: String,
+}
+
+/// One device as Settings lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    id: String,
+    name: String,
+    paired_at: u64,
+    last_used: u64,
+    via: String,
+    online: bool,
+}
+
+/// How long a device may be quiet and still count as connected.
+const QUIET_FOR: u64 = 10;
+/// How often a device's last use is written to disk.
+const WRITE_EVERY: u64 = 60;
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+/// The model an Android device says it is, such as "Lenovo TB-X306F".
+fn device_name(agent: &str) -> Option<String> {
+    let details = agent.split_once("(Linux;")?.1.split_once(')')?.0;
+    let model = details.split(';').next_back()?.trim();
+    let model = model.split(" Build/").next()?.trim();
+    let usable =
+        !model.is_empty() && !model.starts_with("Android") && model != "K" && model != "wv";
+    usable.then(|| model.chars().filter(|c| !c.is_control()).take(40).collect())
 }
 
 #[derive(Default)]
@@ -82,6 +134,8 @@ struct Inner {
     code: String,
     wrong: u8,
     locked_until: Option<Instant>,
+    /// When the device list was last written.
+    written: u64,
 }
 
 #[derive(Clone)]
@@ -98,6 +152,7 @@ pub struct Access {
     enabled: bool,
     code: String,
     paired: usize,
+    devices: Vec<Listed>,
 }
 
 fn new_code() -> String {
@@ -114,10 +169,18 @@ fn refuse(message: impl Into<String>) -> Refusal {
 
 impl Control {
     pub fn new(path: PathBuf) -> Self {
-        let saved = std::fs::read(&path)
+        let mut saved: Saved = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        for token in std::mem::take(&mut saved.tokens) {
+            saved.devices.push(Device {
+                id: uuid::Uuid::new_v4().simple().to_string(),
+                token,
+                name: "Phone or Tablet".into(),
+                ..Device::default()
+            });
+        }
         Self {
             path,
             window: Arc::default(),
@@ -140,8 +203,56 @@ impl Control {
         Access {
             enabled: inner.saved.enabled,
             code: inner.code.clone(),
-            paired: inner.saved.tokens.len(),
+            paired: inner.saved.devices.len(),
+            devices: inner
+                .saved
+                .devices
+                .iter()
+                .map(|device| Listed {
+                    id: device.id.clone(),
+                    name: device.name.clone(),
+                    paired_at: device.paired_at,
+                    last_used: device.last_used,
+                    via: device.via.clone(),
+                    online: now().saturating_sub(device.last_used) <= QUIET_FOR,
+                })
+                .collect(),
         }
+    }
+
+    /// Notes that a paired device is here, keeping its name and when it was last used.
+    pub(super) fn seen(&self, token: &str, agent: &str, over_usb: bool) {
+        let mut inner = self.inner.lock();
+        let now = now();
+        let Some(device) = inner
+            .saved
+            .devices
+            .iter_mut()
+            .find(|device| device.token == token)
+        else {
+            return;
+        };
+        let via = if over_usb { "USB Cable" } else { "Wi-Fi" };
+        let name = device_name(agent).unwrap_or_else(|| device.name.clone());
+        let renamed = device.name != name || device.via != via;
+        device.name = name;
+        device.via = via.into();
+        device.last_used = now;
+        if renamed || now.saturating_sub(inner.written) >= WRITE_EVERY {
+            inner.written = now;
+            if let Err(error) = self.keep(&inner.saved) {
+                tracing::debug!("{error}");
+            }
+        }
+    }
+
+    fn remove(&self, id: &str) -> Result<Access, String> {
+        {
+            let mut inner = self.inner.lock();
+            inner.saved.devices.retain(|device| device.id != id);
+            self.keep(&inner.saved)?;
+        }
+        Ok(self.access())
     }
 
     pub fn on_change(&self, tell: impl Fn() + Send + Sync + 'static) {
@@ -171,7 +282,7 @@ impl Control {
     fn forget(&self) -> Result<Access, String> {
         {
             let mut inner = self.inner.lock();
-            inner.saved.tokens.clear();
+            inner.saved.devices.clear();
             inner.code = new_code();
             self.keep(&inner.saved)?;
         }
@@ -179,7 +290,7 @@ impl Control {
     }
 
     /// Swaps the code on the PC's screen for a token the device keeps.
-    pub(super) fn pair(&self, code: &str) -> Result<String, Refusal> {
+    pub(super) fn pair(&self, code: &str, agent: &str) -> Result<String, Refusal> {
         let mut inner = self.inner.lock();
         if !inner.saved.enabled {
             return Err(refuse("Turn on device control in Settings on your PC."));
@@ -205,9 +316,21 @@ impl Control {
             ));
         }
         let token = uuid::Uuid::new_v4().simple().to_string();
-        inner.saved.tokens.push(token.clone());
-        let extra = inner.saved.tokens.len().saturating_sub(PAIRED_DEVICES_KEPT);
-        inner.saved.tokens.drain(..extra);
+        let now = now();
+        inner.saved.devices.push(Device {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            token: token.clone(),
+            name: device_name(agent).unwrap_or_else(|| "Phone or Tablet".into()),
+            paired_at: now,
+            last_used: now,
+            via: String::new(),
+        });
+        let extra = inner
+            .saved
+            .devices
+            .len()
+            .saturating_sub(PAIRED_DEVICES_KEPT);
+        inner.saved.devices.drain(..extra);
         inner.wrong = 0;
         // Each code pairs one device.
         inner.code = new_code();
@@ -218,7 +341,13 @@ impl Control {
     pub(super) fn allows(&self, token: Option<&str>) -> bool {
         let inner = self.inner.lock();
         inner.saved.enabled
-            && token.is_some_and(|token| inner.saved.tokens.iter().any(|known| known == token))
+            && token.is_some_and(|token| {
+                inner
+                    .saved
+                    .devices
+                    .iter()
+                    .any(|device| device.token == token)
+            })
     }
 }
 
@@ -227,12 +356,49 @@ pub fn get_device_control(control: tauri::State<'_, Control>) -> Access {
     control.access()
 }
 
+/// This PC's address on the home network. Nothing is sent to find it.
+fn home_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("10.254.254.254:9").ok()?;
+    socket.local_addr().ok().map(|address| address.ip())
+}
+
+/// A QR code a device can scan to find this PC and pair with it, as an SVG.
+#[tauri::command]
+pub fn get_pairing_qr(control: tauri::State<'_, Control>) -> Result<String, String> {
+    let access = control.access();
+    if !access.enabled {
+        return Err("Turn on Phone and Tablet Control first.".into());
+    }
+    let host = home_address().ok_or("This PC is not on a network.")?;
+    pairing_svg(&format!(
+        "kimdog://pair?host={host}&port=8765&code={}",
+        access.code
+    ))
+}
+
+fn pairing_svg(link: &str) -> Result<String, String> {
+    let code = qrcode::QrCode::new(link.as_bytes()).map_err(|error| error.to_string())?;
+    Ok(code
+        .render::<qrcode::render::svg::Color>()
+        .min_dimensions(440, 440)
+        .build())
+}
+
 #[tauri::command]
 pub fn set_device_control(
     control: tauri::State<'_, Control>,
     enabled: bool,
 ) -> Result<Access, String> {
     control.set_enabled(enabled)
+}
+
+#[tauri::command]
+pub fn remove_control_device(
+    control: tauri::State<'_, Control>,
+    id: String,
+) -> Result<Access, String> {
+    control.remove(&id)
 }
 
 #[tauri::command]
@@ -319,6 +485,8 @@ pub(super) enum Action {
     Lights { paused: bool },
     Launch { game: String },
     Appearance { key: String, value: String },
+    Units { key: String, value: String },
+    Button { button: u8 },
 }
 
 pub(super) fn act(state: &AppState, action: Action) -> Result<(), Refusal> {
@@ -330,6 +498,11 @@ pub(super) fn act(state: &AppState, action: Action) -> Result<(), Refusal> {
         Action::Appearance { key, value } => {
             super::appearance::change(state, &key, &value).map_err(refuse)
         }
+        Action::Units { key, value } => {
+            let root = state.documents.join("KimDog Controller");
+            crate::app::units::save(&root, &[(key, value)].into()).map_err(refuse)
+        }
+        Action::Button { button } => crate::input::tablet::press(button).map_err(refuse),
         Action::Preset { id } => crate::commands::select_profile(state, id).map_err(refuse),
         Action::Wheel { key, value } => adjust(state, &key, value).map_err(refuse),
         Action::Centre => crate::wheelbase::apply::center(state).map_err(refuse),
@@ -396,15 +569,15 @@ mod tests {
     fn a_device_needs_control_switched_on_and_the_code_from_the_screen() {
         let control = control();
         let code = control.access().code;
-        assert!(control.pair(&code).is_err(), "off until switched on");
+        assert!(control.pair(&code, "").is_err(), "off until switched on");
 
         control.set_enabled(true).unwrap();
         let code = control.access().code;
-        let token = control.pair(&code).unwrap();
+        let token = control.pair(&code, "").unwrap();
         assert!(control.allows(Some(&token)));
         assert!(!control.allows(Some("guess")));
         assert!(!control.allows(None));
-        assert!(control.pair(&code).is_err(), "a code pairs once");
+        assert!(control.pair(&code, "").is_err(), "a code pairs once");
 
         control.set_enabled(false).unwrap();
         assert!(!control.allows(Some(&token)));
@@ -418,9 +591,47 @@ mod tests {
         let control = control();
         control.set_enabled(true).unwrap();
         for _ in 0..WRONG_CODES_ALLOWED {
-            assert!(control.pair("not it").is_err());
+            assert!(control.pair("not it", "").is_err());
         }
         let right = control.access().code;
-        assert_eq!(control.pair(&right).unwrap_err().0, "429 Too Many Requests");
+        assert_eq!(
+            control.pair(&right, "").unwrap_err().0,
+            "429 Too Many Requests"
+        );
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    #[test]
+    fn names_a_device_from_what_it_says_it_is() {
+        let tablet = "Dalvik/2.1.0 (Linux; U; Android 11; Lenovo TB-X306F Build/RP1A.200720.011)";
+        assert_eq!(device_name(tablet).as_deref(), Some("Lenovo TB-X306F"));
+        assert_eq!(device_name("Mozilla/5.0 (Linux; Android 10; K)"), None);
+        assert_eq!(device_name("curl/8.0"), None);
+    }
+
+    #[test]
+    fn keeps_devices_paired_before_they_had_names() {
+        let path = std::env::temp_dir().join(format!("kimdog-devices-{}.json", std::process::id()));
+        std::fs::write(&path, br#"{"enabled":true,"tokens":["abc"]}"#).unwrap();
+        let control = Control::new(path.clone());
+        assert!(control.allows(Some("abc")));
+        control.seen(
+            "abc",
+            "Dalvik/2.1.0 (Linux; U; Android 11; Pixel 7 Build/X)",
+            true,
+        );
+        let listed = control.access().devices;
+        assert_eq!(
+            (listed[0].name.as_str(), listed[0].via.as_str()),
+            ("Pixel 7", "USB Cable")
+        );
+        assert!(listed[0].online);
+        control.remove(&listed[0].id).unwrap();
+        assert!(!control.allows(Some("abc")));
+        std::fs::remove_file(path).unwrap();
     }
 }

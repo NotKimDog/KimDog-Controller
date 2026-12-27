@@ -459,7 +459,11 @@ pub fn run(weak: Weak<crate::state::AppState>, window: isize) {
         let mut pressed = HashSet::new();
         let mut pressed_edges = HashMap::<_, usize>::new();
         let mut released_edges = HashMap::<_, usize>::new();
-        let settings = state.input.read().view.settings.clone();
+        let mut settings = state.input.read().view.settings.clone();
+        // Only the running game's buttons, so the same one can differ between games.
+        let game = state.telemetry.read().active_game.clone();
+        settings.bindings = super::settings::for_game(&settings.bindings, game.as_deref());
+        crate::games::game_keys::resolve(&mut settings.bindings, game.as_deref());
         let virtual_pedals = &settings.virtual_pedals;
         let handbrake = &settings.handbrake;
         let handbrake_button = (handbrake.enabled
@@ -468,7 +472,8 @@ pub fn run(weak: Weak<crate::state::AppState>, window: isize) {
         .then_some(handbrake.virtual_button);
         let digital_enabled = settings.virtual_buttons_enabled
             || settings.shifter.enabled
-            || handbrake_button.is_some();
+            || handbrake_button.is_some()
+            || super::tablet::in_use();
         let virtual_enabled = virtual_pedals.enabled || digital_enabled || handbrake.enabled;
         let publish_axes = last_axes.elapsed() >= Duration::from_millis(16);
         let mut axes = Vec::new();

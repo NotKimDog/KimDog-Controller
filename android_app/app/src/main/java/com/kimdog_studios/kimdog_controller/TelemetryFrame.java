@@ -27,10 +27,35 @@ final class TelemetryFrame {
     final Map<String, Double> extra;
     final List<Channel> nativeChannels;
     final Map<String, String> metadata;
+    /** What the PC says the driver should be told at once. */
+    final List<String> alerts = new java.util.ArrayList<>();
+
+    /** The flag that is out, or empty. */
+    final String flag;
+    /** Sideways and forwards in g, not a number where the game does not send them. */
+    final double gSide, gForward;
+    /** Fuel a lap costs and how many are left, worked out by the PC. */
+    final double fuelPerLap, lapsLeft;
+    final String fuelUnit;
+    /** The last wheel button pressed: a count that goes up with each, and which button. */
+    long pressSequence;
+    String pressKey = "", pressName = "";
 
     private TelemetryFrame(JSONObject telemetry, boolean includeAll) {
+        JSONObject drive = telemetry.optJSONObject("drive");
+        flag = drive == null || drive.isNull("flag") ? "" : drive.optString("flag", "");
+        JSONArray forces = drive == null ? null : drive.optJSONArray("g_force");
+        gSide = forces == null ? Double.NaN : forces.optDouble(0, Double.NaN);
+        gForward = forces == null ? Double.NaN : forces.optDouble(1, Double.NaN);
+        JSONObject fuel = drive == null ? null : drive.optJSONObject("fuel");
+        fuelPerLap = fuel == null ? Double.NaN : fuel.optDouble("per_lap", Double.NaN);
+        lapsLeft = fuel == null ? Double.NaN : fuel.optDouble("laps_left", Double.NaN);
+        fuelUnit = fuel == null ? "" : fuel.optString("unit", "");
+
         game = telemetry.isNull("active_game") ? "" : telemetry.optString("active_game", "");
         note = telemetry.optString("note", "");
+        JSONArray warnings = telemetry.optJSONArray("alerts");
+        for (int i = 0; warnings != null && i < warnings.length(); i++) alerts.add(warnings.optString(i));
         feedState = telemetry.optString("feed_state", "waiting");
         feedConnected = telemetry.optBoolean("connected", false);
         rpm = telemetry.optDouble("rpm", Double.NaN);
@@ -89,7 +114,14 @@ final class TelemetryFrame {
         JSONObject snapshot = new JSONObject(json);
         JSONObject telemetry = snapshot.optJSONObject("telemetry");
         if (telemetry == null) throw new JSONException("Telemetry payload is missing");
-        return new TelemetryFrame(telemetry, includeAll);
+        TelemetryFrame frame = new TelemetryFrame(telemetry, includeAll);
+        JSONObject press = snapshot.optJSONObject("press");
+        if (press != null) {
+            frame.pressSequence = press.optLong("sequence");
+            frame.pressKey = press.optString("device") + "|" + press.optInt("button");
+            frame.pressName = "Button " + press.optInt("button") + " on " + press.optString("label");
+        }
+        return frame;
     }
 
     private static boolean isPriority(String label) {

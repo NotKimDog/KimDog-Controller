@@ -21,6 +21,7 @@ pub(super) fn snapshot(state: &AppState) -> Value {
         "font": chosen.font,
         "textWeight": chosen.text_weight,
         "made": made,
+        "units": crate::app::units::read(&root),
     })
 }
 

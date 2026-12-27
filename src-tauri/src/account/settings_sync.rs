@@ -14,6 +14,8 @@ const ROOT_FILES: &[&str] = &[
     "wheel-lighting.json",
     "telemetry-forward.json",
     "themes.json",
+    "units.json",
+    "tablet-dashboards.json",
 ];
 const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 

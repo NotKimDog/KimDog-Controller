@@ -293,7 +293,7 @@ pub(in crate::telemetry) fn decode_physics_page(data: &[u8], u: &PhysicsUnits) -
             ("ABS", F32, ph!(abs)),
             ("KERS charge", F32, ph!(kers_charge)),
             ("KERS input", F32, ph!(kers_input)),
-            ("Turbo boost", F32, ph!(turbo_boost)),
+            ("Turbo boost (bar)", F32, ph!(turbo_boost)),
             ("Ballast (kg)", F32, ph!(ballast)),
             ("Air density (kg/m³)", F32, ph!(air_density)),
             (

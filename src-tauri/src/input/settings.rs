@@ -97,11 +97,43 @@ impl Settings {
                     milliseconds: 90,
                     virtual_button: Some(target),
                     name: String::new(),
+                    game: String::new(),
+                    action: String::new(),
                 });
             }
         }
         Ok(count)
     }
+}
+
+/// The buttons in force while `game` runs: its own, and the every-game ones on buttons it
+/// does not use itself.
+pub(super) fn for_game(all: &[Binding], game: Option<&str>) -> Vec<Binding> {
+    let map = game.map(|name| {
+        if name.contains("Truck Simulator") {
+            "trucks"
+        } else {
+            name
+        }
+    });
+    let own: Vec<&Binding> = all
+        .iter()
+        .filter(|binding| Some(binding.game.as_str()) == map)
+        .collect();
+    // A controller's id changes between some drivers, so its name counts too.
+    let replaced = |shared: &Binding| {
+        own.iter().any(|binding| {
+            binding.button == shared.button
+                && (binding.device == shared.device
+                    || binding.label.eq_ignore_ascii_case(&shared.label))
+        })
+    };
+    all.iter()
+        .filter(|binding| {
+            Some(binding.game.as_str()) == map || (binding.game.is_empty() && !replaced(binding))
+        })
+        .cloned()
+        .collect()
 }
 
 pub(super) fn write(path: &Path, settings: &Settings) -> Result<(), String> {
@@ -134,6 +166,8 @@ pub(super) fn migrate(data: &serde_json::Value) -> Settings {
                 key: item["Key"].as_str()?.into(),
                 virtual_button: None,
                 name: String::new(),
+                game: String::new(),
+                action: String::new(),
                 mode: item["Mode"].as_str().unwrap_or("Hold").into(),
                 milliseconds: item["PulseMilliseconds"]
                     .as_u64()

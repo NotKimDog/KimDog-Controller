@@ -5,6 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { images } from "../artwork";
+  import StoreLogo from "../components/StoreLogo.svelte";
   import TelemetryForward from "../components/TelemetryForward.svelte";
   import TelemetryData from "../components/TelemetryData.svelte";
   import { privacy } from "../privacy.svelte";
@@ -20,7 +21,7 @@
     setup_mode: "automatic" | "built_in" | "guided"; setup_steps: string[];
   };
   type Game = { name: string; rank: number; path: string; program: string };
-  type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean };
+  type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean; store: string | null };
   type GameConfig = { path: string; games: Game[] };
 
   let { windows, onNavigate }: { windows: boolean; onNavigate: (page: string) => void } = $props();
@@ -273,6 +274,7 @@
                       <strong>{name}</strong>
                       <span class="tags">
                         {#if isRunning}<span class="tag live">Running</span>{:else if installedByName.has(key(name))}<span class="tag">Installed</span>{/if}
+                        {#if installedByName.get(key(name))?.store}<span class="tag"><StoreLogo store={installedByName.get(key(name))?.store} size={12} /></span>{/if}
                         {#if integrations.get(key(name))?.status === "available"}<span class="tag accent">Telemetry</span>{/if}
                       </span>
                     </span>
@@ -306,6 +308,7 @@
               <h1>{name}</h1>
               <p class="tags">
                 <span class="tag" class:live={isRunning}>{isRunning ? "Running Now" : selectedInstall ? "Installed" : "Not Installed"}</span>
+                {#if selectedInstall?.store}<span class="tag"><StoreLogo store={selectedInstall.store} size={15} /></span>{/if}
                 <span class="tag">{supportedHere ? "Telemetry Supported" : "No Telemetry"}</span>
               </p>
             </div>

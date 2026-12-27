@@ -144,6 +144,14 @@ fn create_output() -> io::Result<VirtualDevice> {
     builder.build()
 }
 
+/// The settings with only the running game's buttons, on the keys the game is set to.
+fn keys_in_force(settings: &super::Settings, game: Option<&str>) -> super::Settings {
+    let mut settings = settings.clone();
+    settings.bindings = super::settings::for_game(&settings.bindings, game);
+    crate::games::game_keys::resolve(&mut settings.bindings, game);
+    settings
+}
+
 pub(super) fn run(weak: Weak<AppState>) {
     let mut devices = BTreeMap::<String, Controller>::new();
     let mut keyboard = Keyboard::new(weak.clone());
@@ -253,11 +261,12 @@ pub(super) fn run(weak: Weak<AppState>) {
         let mut wanted = Report::NEUTRAL;
         let mut pedal_trace = [None; 3];
         let mut alerts = Vec::new();
+        let game = state.telemetry.read().active_game.clone();
         let (enabled, gear, conflict, keyboard_status) = {
             let store = state.input.read();
             let settings = &store.view.settings;
             if settings.virtual_buttons_enabled {
-                for binding in &settings.bindings {
+                for binding in &super::settings::for_game(&settings.bindings, game.as_deref()) {
                     let (Some(source), Some(target)) = (
                         binding.button.checked_sub(1),
                         binding.virtual_button.and_then(output_button),
@@ -362,7 +371,7 @@ pub(super) fn run(weak: Weak<AppState>) {
                     || handbrake.enabled,
                 gear.filter(|_| !conflict),
                 conflict,
-                keyboard.update(settings, now, |binding| {
+                keyboard.update(&keys_in_force(settings, game.as_deref()), now, |binding| {
                     let source = binding.button.checked_sub(1)?;
                     devices.get(&binding.device)?.held.get(source).copied()
                 }),

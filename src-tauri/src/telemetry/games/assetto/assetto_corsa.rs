@@ -133,7 +133,7 @@ fn decode(physics: &[u8], graphics: &[u8], info: Option<&[u8]>) -> Sample {
             ("KERS input", 260),
             ("Front ride height (m)", 268),
             ("Rear ride height (m)", 272),
-            ("Turbo boost", 276),
+            ("Turbo boost (bar)", 276),
             ("Ballast (kg)", 280),
             ("Air density (kg/m³)", 284),
             ("Air temperature (°C)", 288),

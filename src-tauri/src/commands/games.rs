@@ -219,3 +219,36 @@ pub async fn update_game_list(state: State<'_, Arc<AppState>>) -> Result<usize, 
     let xml = String::from_utf8(bytes).map_err(|_| "The game list is not text.")?;
     crate::games::config::add_games(&state.documents, &xml)
 }
+
+/// The keys each truck game is set to, and where they were read from.
+#[tauri::command]
+pub fn get_game_keys() -> Vec<crate::games::game_keys::GameKeys> {
+    crate::games::game_keys::status()
+}
+
+/// Asks for a game's folder, for when it cannot be found by itself.
+#[tauri::command]
+pub async fn choose_game_folder(app: tauri::AppHandle, game: String) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(());
+    };
+    let folder = folder.into_path().map_err(|error| error.to_string())?;
+    crate::games::game_keys::choose_folder(&game, Some(folder))
+}
+
+#[tauri::command]
+pub fn forget_game_folder(game: String) -> Result<(), String> {
+    crate::games::game_keys::choose_folder(&game, None)
+}
+
+/// Follows one profile's keys for a truck game.
+#[tauri::command]
+pub fn choose_game_profile(game: String, profile: String) -> Result<(), String> {
+    crate::games::game_keys::choose_profile(&game, profile)
+}
+
+#[tauri::command]
+pub fn get_profile_picture(game: String, profile: String) -> Option<String> {
+    crate::games::game_keys::picture(&game, &profile)
+}

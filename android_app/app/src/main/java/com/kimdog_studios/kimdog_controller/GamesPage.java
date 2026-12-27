@@ -214,7 +214,9 @@ final class GamesPage {
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
         words.addView(name);
-        words.addView(words(tags(game), 11, game.optBoolean("running") ? look.live : look.muted), gap(3));
+        TextView about = words(tags(game), 11, game.optBoolean("running") ? look.live : look.muted);
+        storeLogo(about, game.optString("store"));
+        words.addView(about, gap(3));
         LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(0, -2, 1);
         beside.leftMargin = look.dp(10);
         row.addView(words, beside);
@@ -222,6 +224,19 @@ final class GamesPage {
         row.setFocusable(true);
         row.setOnClickListener(v -> details(game));
         return row;
+    }
+
+    /** The mark of the store a game came from, in front of what is true of it. */
+    private void storeLogo(TextView beside, String store) {
+        int mark = store.equals("steam") ? R.drawable.store_steam : store.equals("epic") ? R.drawable.store_epic
+                : store.equals("xbox") ? R.drawable.store_xbox : 0;
+        if (mark == 0) return;
+        android.graphics.drawable.Drawable logo = context.getDrawable(mark).mutate();
+        logo.setTint(look.text);
+        logo.setBounds(0, 0, look.dp(14), look.dp(14));
+        beside.setCompoundDrawables(logo, null, null, null);
+        beside.setCompoundDrawablePadding(look.dp(6));
+        beside.setGravity(Gravity.CENTER_VERTICAL);
     }
 
     private static String tags(JSONObject game) {

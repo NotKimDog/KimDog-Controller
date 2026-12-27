@@ -5,6 +5,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { apkFolder, latestNotes } from "./android.mjs";
 import { saveRelease } from "./git-release.mjs";
 import { attachInstaller } from "./github-release.mjs";
 
@@ -44,11 +46,38 @@ const releaseNotes = (version) =>
   JSON.parse(readFileSync(join(root, "src", "lib", "changelog.json"), "utf8")).find((entry) => entry.version === version)
     ?.notes ?? [];
 
+/** The APK `npm run android` built, if there is one. */
+function androidApp() {
+  const file = existsSync(apkFolder) && readdirSync(apkFolder).find((name) => name.endsWith(".apk"));
+  return file ? { file, path: join(apkFolder, file), version: file.match(/_([\d.]+)\.apk$/)[1] } : null;
+}
+
+function publishAndroid(releases) {
+  const apk = androidApp();
+  if (!apk) {
+    console.warn("No Android app built, so only the PC app was published.");
+    return;
+  }
+  const bytes = readFileSync(apk.path);
+  copyFileSync(apk.path, join(releases, apk.file));
+  writeFileSync(join(releases, "android.json"), JSON.stringify({
+    version: apk.version,
+    file: apk.file,
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    pub_date: new Date().toISOString(),
+    notes: latestNotes().map((note) => `• ${note}`).join("\n"),
+  }, null, 2));
+  console.log(`Android app ${apk.version} published: https://cdn.kimdog-logistics.com/KimDog_Controller/releases/${apk.file}`);
+}
+
 async function publishInstaller(version) {
   const installer = join(root, "builds", "win64", "upload", `KimDog-Controller_${version}_x64-setup.exe`);
   if (!existsSync(installer)) fail(`There is no ${version} installer: npm run tauri build`);
   try {
     console.log(`Installer added to ${await attachInstaller(root, version, installer, releaseNotes(version))}`);
+    const apk = androidApp();
+    if (apk) console.log(`Android app added to ${await attachInstaller(root, version, apk.path, releaseNotes(version))}`);
   } catch (error) {
     console.warn(`Installer not added to GitHub: ${error.message} Try again with: npm run publish github`);
   }
@@ -71,6 +100,7 @@ async function publishRelease() {
     copyFileSync(join(built, file), join(releases, file));
   }
   console.log(`Version ${version} published.`);
+  publishAndroid(releases);
 
   // The download is already live, so a GitHub problem is only reported.
   try {

@@ -172,7 +172,7 @@ final class RigPage {
                 if (status.status == 0) showOnce("lost", () -> note("Rig", "Cannot reach your PC. Trying again…"));
                 else if (status.status != 200) showOnce("old", () -> note("Rig", "Update KimDog Controller on your PC to control it from here."));
                 else if (!enabled) showOnce("off", () -> note("Turn It On on Your PC",
-                        "In KimDog Controller on your PC, open Settings, then General, and allow paired devices to control the rig."));
+                        "In KimDog Controller on your PC, open Settings, then Devices, and allow paired devices to control the rig."));
                 else if (now == null || now.status == 401) {
                     preferences.edit().remove(TOKEN).apply();
                     showOnce("pair", this::pairing);
@@ -226,7 +226,7 @@ final class RigPage {
     private void pairing() {
         list.removeAllViews();
         LinearLayout card = card(list, "Pair With Your PC");
-        card.addView(words("Enter the 6-digit code from Settings, then General, on your PC.", 13, look.muted), gap(10));
+        card.addView(words("On your PC open Settings, then Devices. Scan its QR code, or type the 6-digit number.", 13, look.muted), gap(10));
         EditText code = new EditText(context);
         code.setInputType(InputType.TYPE_CLASS_NUMBER);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
@@ -241,7 +241,12 @@ final class RigPage {
         field.height = look.dp(62);
         card.addView(code, field);
         TextView result = words("", 13, look.warning);
-        card.addView(button("Pair", true, () -> {
+        final View[] send = new View[1];
+        card.addView(button("Scan QR Code", true, () -> QrScan.open((android.app.Activity) context, look, found -> {
+            code.setText(found.code);
+            send[0].performClick();
+        })), gap(10));
+        card.addView(send[0] = button("Pair", false, () -> {
             String typed = code.getText().toString().trim();
             if (typed.length() != 6) { result.setText("The code has 6 digits."); return; }
             result.setText("Pairing…");
@@ -490,7 +495,7 @@ final class RigPage {
         String[][] parts = {{"motor", "Motor"}, {"mosfet", "MOSFET (motor power)"}, {"controller", "Controller board"}};
         for (String[] part : parts) {
             if (heat == null || heat.isNull(part[0])) continue;
-            TextView value = words(Math.round(heat.optDouble(part[0])) + " °C", 14, look.live);
+            TextView value = words(Units.from(preferences).degrees(heat.optDouble(part[0])), 14, look.live);
             value.setTypeface(look.mono);
             row(temperatures, part[1], value);
         }

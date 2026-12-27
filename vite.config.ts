@@ -19,7 +19,7 @@ export default defineConfig({
       : undefined,
     watch: {
       // Release builds write into builds/, and watching a file Cargo has open stops the dev server.
-      ignored: ["**/src-tauri/**", "**/builds/**"],
+      ignored: ["**/src-tauri/**", "**/builds/**", "**/android_app/**"],
     },
   },
 });

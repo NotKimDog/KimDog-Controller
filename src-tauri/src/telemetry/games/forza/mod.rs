@@ -35,11 +35,9 @@ pub(in crate::telemetry) fn supports(name: &str) -> bool {
 
 pub(in crate::telemetry) fn setup(name: &str) -> SetupGuide {
     let destination = if motorsport(name) {
-        "Enter 127.0.0.1 for Data Out IP Address and select the Dash packet format."
-    } else if name == forza_horizon_6::NAME {
-        "Enter 127.0.0.1 for Data Out IP Address."
+        "Enter 127.0.0.1 for Data Out IP Address and select the Dash packet format. This PC’s local IPv4 address works too."
     } else {
-        "Enter the KimDog PC’s local IPv4 address for Data Out IP Address."
+        "Enter 127.0.0.1 for Data Out IP Address. If nothing arrives, as can happen with the Microsoft Store version, use this PC’s local IPv4 address."
     };
     SetupGuide {
         game: name.into(),
@@ -139,11 +137,11 @@ fn decode(data: &[u8], name: &str) -> Option<Sample> {
             "Speed (m/s)",
             "Engine power (W)",
             "Engine torque (N·m)",
-            "Front left tyre temperature",
-            "Front right tyre temperature",
-            "Rear left tyre temperature",
-            "Rear right tyre temperature",
-            "Boost",
+            "Front left tyre temperature (°C)",
+            "Front right tyre temperature (°C)",
+            "Rear left tyre temperature (°C)",
+            "Rear right tyre temperature (°C)",
+            "Boost (psi)",
             "Fuel (0–1)",
             "Distance travelled (m)",
             "Best lap time (s)",
@@ -154,7 +152,14 @@ fn decode(data: &[u8], name: &str) -> Option<Sample> {
         .into_iter()
         .enumerate()
         {
-            record(label, float(data, base + index * 4));
+            let value = float(data, base + index * 4);
+            let value = if label.ends_with("(°C)") {
+                // Forza sends tyre temperatures in Fahrenheit.
+                (value - 32.0) / 1.8
+            } else {
+                value
+            };
+            record(label, value);
         }
         record(
             "Lap number",
@@ -214,12 +219,9 @@ impl Receiver {
     ) -> Result<Option<Sample>, &'static str> {
         if self.socket.is_none() && now >= self.next_bind {
             self.next_bind = now + Duration::from_secs(2);
-            let address = if motorsport(&self.name) || self.name == forza_horizon_6::NAME {
-                Ipv4Addr::LOCALHOST
-            } else {
-                Ipv4Addr::UNSPECIFIED
-            };
-            let socket = UdpSocket::bind((address, port(&self.name))).map_err(|_| ERROR)?;
+            // Every address, so the game may be told 127.0.0.1 or this PC's own.
+            let socket =
+                UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port(&self.name))).map_err(|_| ERROR)?;
             socket.set_nonblocking(true).map_err(|_| ERROR)?;
             self.socket = Some(socket);
         }
@@ -259,6 +261,19 @@ pub(in crate::telemetry) fn demo(name: &str) -> Vec<Sample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tyres_are_read_as_celsius_and_boost_as_psi() {
+        let name = super::forza_horizon_4::NAME;
+        let mut packet = vec![0; 324];
+        packet[..4].copy_from_slice(&1i32.to_le_bytes());
+        for (at, value) in [(268, 212.0f32), (284, -14.7)] {
+            packet[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let extra = decode(&packet, name).unwrap().extra;
+        assert_eq!(extra["Front left tyre temperature (°C)"], 100.0);
+        assert_eq!(extra["Boost (psi)"], -14.7);
+    }
 
     #[test]
     fn reads_dash_at_each_games_offset_and_ignores_menus() {

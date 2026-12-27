@@ -735,6 +735,8 @@ mod tests {
             milliseconds: 90,
             virtual_button: None,
             name: "Horn".into(),
+            game: String::new(),
+            action: String::new(),
         }
     }
 

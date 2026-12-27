@@ -1,6 +1,6 @@
 {
   "name": "kimdog-controller",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "KimDog Controller – Rust rewrite (Early Access)",
   "type": "module",
@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "node scripts/tauri.mjs",
-    "publish": "node scripts/publish.mjs"
+    "publish": "node scripts/publish.mjs",
+    "android": "node scripts/android.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

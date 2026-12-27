@@ -256,6 +256,44 @@ pub fn save_application_settings(
     )
 }
 
+#[tauri::command]
+pub fn get_units(state: State<'_, Arc<AppState>>) -> crate::app::units::Units {
+    crate::app::units::read(&state.documents.join("KimDog Controller"))
+}
+
+#[tauri::command]
+pub fn save_units(
+    state: State<'_, Arc<AppState>>,
+    units: crate::app::units::Units,
+) -> Result<(), String> {
+    crate::app::units::save(&state.documents.join("KimDog Controller"), &units)
+}
+
+#[tauri::command]
+pub fn get_run_as_admin() -> bool {
+    crate::app::admin::wanted()
+}
+
+#[tauri::command]
+pub fn set_run_as_admin(enabled: bool) -> Result<(), String> {
+    crate::app::admin::set(enabled)
+}
+
+#[tauri::command]
+pub fn get_tablet_dashboards(
+    state: State<'_, Arc<AppState>>,
+) -> Vec<crate::app::dashboards::Dashboard> {
+    crate::app::dashboards::read(&state.documents.join("KimDog Controller"))
+}
+
+#[tauri::command]
+pub fn save_tablet_dashboards(
+    state: State<'_, Arc<AppState>>,
+    dashboards: Vec<crate::app::dashboards::Dashboard>,
+) -> Result<(), String> {
+    crate::app::dashboards::save(&state.documents.join("KimDog Controller"), &dashboards)
+}
+
 #[derive(serde::Serialize)]
 pub struct SettingsSync {
     preferences: crate::account::settings_sync::Preferences,

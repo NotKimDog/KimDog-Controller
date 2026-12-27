@@ -7,42 +7,45 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
-- New: Control the rig from the Android app: wheel base preset, force feedback, torque limit, steering range, wheel speed, centring, lights and starting games.
-- New: Phone and Tablet Control under Settings, off until you switch it on, with a pairing code for each device.
-- Improved: The Android app uses the USB cable whenever it is plugged in, even if Wi-Fi was picked, as the cable is noticeably smoother.
-- New: The Android app has a sidebar behind a menu button, showing the account your PC is signed in to with no second sign-in.
-- Improved: The Android app asks the PC only for what the open page shows, so driving updates arrive in real time on old tablets and use far less processor.
-- Improved: The Android rev bar and gear box flash at 95% of the engine's maximum RPM.
-- Bug Fix: Finding your PC over Wi-Fi now works on routers that do not pass searches from Wi-Fi to wired PCs, and finds it again if its address changes.
-- Improved: The Android app has a new look to match the desktop app, with a full-screen driving dashboard, Data and Settings pages.
-- Improved: The Android app reconnects the way you left it, can keep the screen awake and no longer drops the connection when rotated.
-- Bug Fix: The Android app shows how old its numbers really are instead of always saying "just now".
-- Bug Fix: Only this PC can sign the KimDog account in or out; devices on your network can no longer ask it to.
-- Improved: The app uses the Geist font from the KimDog website, built in so it looks the same on every PC.
-- Improved: A new title bar with the current page and a search box in the middle.
-- Bug Fix: The Light theme now covers the whole app, including the title bar, sidebar and temperatures.
-- New: Choose the font under Appearance: Geist, Geist Mono or your Windows default.
+## 0.2.1 - 2026-12-27
+- New: Buttons can follow your ATS and ETS2 keys. Change a key in the game and the button changes with it. KimDog finds your game folders by itself and asks which profile you play.
+- New: Each game can have its own button map. A game uses its own buttons, and the every-game ones on any it does not use.
+- New: Set Up a Game asks for each control in turn, so you only press the button you want.
+- New: A much bigger Android app (version 1.2) for phones and tablets, with driving layouts, rig controls, a button box, game warnings and a look that matches your PC.
+- New: Phone and Tablet Control under Settings, off until you switch it on. Pair by scanning a QR code or with a code that stays hidden until you ask for it.
+- New: Phones and tablets have their own Devices section under Settings, listing each one and when it was last used.
+- New: Design your own tablet dashboards under Settings, Dashboards, and share them with a friend.
+- New: Choose your units in Settings: miles or kilometres, °C or °F, kilograms, pounds or tonnes, PSI or bar, engine power, torque, fuel and a 12 or 24-hour clock.
+- New: Settings, Audio, with separate switches and volumes for notification, alert and connection sounds.
 - New: Pick from five sounds for device connections, notifications and alerts, each with a preview.
-- New: choose your units in Settings: miles or kilometres, °C or °F, kilograms, pounds or tonnes, PSI or bar, and a 12 or 24-hour clock.
-- New: Settings > Audio, with separate switches and volumes for notification, alert and connection sounds.
-- Improved: Settings has a new layout with its sections down the side.
-- New: Drive History is saved to your KimDog account when signed in, so it follows you to another PC.
-- Improved: closing a game now clears its telemetry, so the app goes back to showing no game.
-- Improved: car and track names in Drive History are written properly.
-- Improved: KimDog keeps updating at full speed while you play, so it stays live on a second screen.
-- New: a green light beside each Game Effect that the running game is using.
-- Bug Fix: Game Effect strengths are now read correctly while a game is using them.
-- Improved: the Wheelbase page saves changes to your preset by itself, marks each changed setting with a dot you can click to undo, describes each column, and dims effects set to 0%.
-- Bug Fix: the live steering angle no longer shows wrong degrees on bases that are not MOZA. Without a known range it shows a percentage.
-- Improved: Steering Range now sets the in-game range too, so there is one slider instead of two and a switch.
-- New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got.
+- New: Run as Administrator, for games that run as administrator. Off unless you turn it on.
+- New: The games library shows whether each game came from Steam, Epic Games or Xbox, and finds Epic and Xbox installs.
+- New: In ATS and ETS2, Discord shows the company your chosen profile drives for. Privacy mode hides it along with the rest.
+- New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got. It is saved to your KimDog account when signed in.
+- New: A green light beside each Game Effect that the running game is using.
 - New: Gear Shift Jolt strength on the Wheelbase page, on bases that support it.
 - New: Wheelbase Soft Restart under Steer Settings, to restart the base without switching its power off.
 - New: Game Compatibility Mode for the base and pedals, and screen auto-rotate on wheels with a screen.
-- Improved: The Android Rig page has tabs for Presets, Wheel Settings, Rig & Lights and Games, explains each setting, and shows what a preset sets before you use it.
-- Improved: Android Settings shows which PC you are on, and Appearance can match your PC’s theme, accent colour, font and text weight, live in both directions once paired.
-- New: A Games page in the Android app shows what is running, what you have installed and what KimDog supports, and can start a game once paired.
-- New: The Android app has a first-time setup and a startup screen that loads your account, look, rig and game pictures.
+- New: Choose the font under Appearance: Geist, Geist Mono or your Windows default.
+- Improved: Controls now show a card for each button you use, named by what it does, with key names in plain words.
+- Improved: A new sidebar with names beside the icons and grouped pages. It can be narrowed to icons only.
+- Improved: A new title bar with the current page and a search box in the middle.
+- Improved: Settings has a new layout with its sections down the side.
+- Improved: The app uses the Geist font from the KimDog website, built in so it looks the same on every PC.
+- Improved: The Wheelbase page saves changes to your preset by itself, marks each changed setting with a dot you can click to undo, describes each column, and dims effects set to 0%.
+- Improved: Steering Range now sets the in-game range too, so there is one slider instead of two and a switch.
+- Improved: Discord shows the game's cover and a button to get KimDog Controller, without repeating the app's name or listing your hardware.
+- Improved: Every Forza game can be pointed at 127.0.0.1 or your PC's own address.
+- Improved: Forza boost shows its unit, and engine power and torque no longer read below zero.
+- Improved: KimDog keeps updating at full speed while you play, so it stays live on a second screen.
+- Improved: Closing a game now clears its telemetry, so the app goes back to showing no game.
+- Improved: Car and track names in Drive History are written properly.
+- Bug Fix: Forza tyre temperatures were shown in Fahrenheit without saying so; they now follow your temperature setting.
+- Bug Fix: Turbo boost in the Assetto Corsa games now shows its unit and follows your psi or bar setting.
+- Bug Fix: Game Effect strengths are now read correctly while a game is using them.
+- Bug Fix: The live steering angle no longer shows wrong degrees on bases that are not MOZA. Without a known range it shows a percentage.
+- Bug Fix: Only this PC can sign the KimDog account in or out; devices on your network can no longer ask it to.
+- Bug Fix: The Light theme now covers the whole app, including the title bar, sidebar and temperatures.
 
 ## 0.2.0 - 2026-12-27
 - New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.

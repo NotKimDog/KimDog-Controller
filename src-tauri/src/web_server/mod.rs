@@ -45,6 +45,8 @@ struct Snapshot<'a> {
     schema_version: u32,
     timestamp_unix_ms: u128,
     telemetry: &'a TelemetryStatus,
+    /// The last wheel button pressed, for a tablet that changes pages with one.
+    press: Option<&'a crate::input::Press>,
 }
 
 /// What a driving dashboard draws and nothing else, a few hundred bytes a time. The full snapshot
@@ -53,6 +55,7 @@ struct Snapshot<'a> {
 struct SlimSnapshot<'a> {
     schema_version: u32,
     telemetry: SlimStatus<'a>,
+    press: Option<&'a crate::input::Press>,
 }
 
 #[derive(serde::Serialize)]
@@ -66,6 +69,9 @@ struct SlimStatus<'a> {
     speed_kmh: Option<f32>,
     gear: Option<i8>,
     inputs: &'a crate::telemetry::DriverInputs,
+    alerts: &'a [String],
+    #[cfg(windows)]
+    drive: &'a crate::telemetry::DriveAids,
 }
 
 /// One update, in both sizes.
@@ -191,7 +197,10 @@ impl Drop for ConnectionGuard {
     }
 }
 
-fn snapshot_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error> {
+fn snapshot_status(
+    live: &TelemetryStatus,
+    press: Option<&crate::input::Press>,
+) -> Result<Vec<u8>, serde_json::Error> {
     serde_json::to_vec(&Snapshot {
         schema_version: 1,
         timestamp_unix_ms: SystemTime::now()
@@ -199,10 +208,14 @@ fn snapshot_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error>
             .unwrap_or_default()
             .as_millis(),
         telemetry: live,
+        press,
     })
 }
 
-fn slim_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error> {
+fn slim_status(
+    live: &TelemetryStatus,
+    press: Option<&crate::input::Press>,
+) -> Result<Vec<u8>, serde_json::Error> {
     serde_json::to_vec(&SlimSnapshot {
         schema_version: 1,
         telemetry: SlimStatus {
@@ -215,7 +228,11 @@ fn slim_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error> {
             speed_kmh: live.speed_kmh,
             gear: live.gear,
             inputs: &live.inputs,
+            alerts: &live.alerts,
+            #[cfg(windows)]
+            drive: &live.drive,
         },
+        press,
     })
 }
 
@@ -560,6 +577,10 @@ fn serve(
     };
     let method = request.method.as_str();
     let requested_path = request.path.as_str();
+    // A paired device says who it is on the requests it makes while in view.
+    if let Some(token) = request.token.as_deref() {
+        control.seen(token, &request.agent, is_this_pc(stream.peer_addr().ok()));
+    }
     let cors = site_cors(&request);
     if method == "OPTIONS" && !cors.is_empty() {
         // Browsers ask first before a public page reaches a server on this PC.
@@ -625,7 +646,7 @@ fn serve(
         "/controller-icon.png" => {
             respond(&stream, "200 OK", "image/png", CONTROLLER_ICON, head_only)
         }
-        "/api/telemetry" => match snapshot_status(&state.telemetry.read()) {
+        "/api/telemetry" => match snapshot_status(&state.telemetry.read(), None) {
             Ok(body) => respond_with(
                 &stream,
                 "200 OK",
@@ -642,6 +663,16 @@ fn serve(
                 head_only,
             ),
         },
+        "/api/dashboards" if method == "GET" => respond(
+            &stream,
+            "200 OK",
+            "application/json; charset=utf-8",
+            &serde_json::to_vec(&crate::app::dashboards::read(
+                &state.documents.join("KimDog Controller"),
+            ))
+            .unwrap_or_else(|_| b"[]".to_vec()),
+            head_only,
+        ),
         "/api/appearance" if method == "GET" => respond(
             &stream,
             "200 OK",
@@ -881,7 +912,7 @@ fn serve_control(
                 .ok()
                 .and_then(|body| body["code"].as_str().map(str::to_owned))
                 .unwrap_or_default();
-            match control.pair(&code) {
+            match control.pair(&code, &request.agent) {
                 Ok(token) => answer("200 OK", serde_json::json!({ "token": token })),
                 Err(refusal) => refuse(refusal),
             }
@@ -907,13 +938,7 @@ fn serve_control(
 }
 
 fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
-    let mut last_key: Option<(
-        Option<String>,
-        Option<u64>,
-        bool,
-        crate::telemetry::FeedState,
-        String,
-    )> = None;
+    let mut last_key = None;
     let mut last_without_sequence: Option<Vec<u8>> = None;
     let mut last_fallback_check = Instant::now();
 
@@ -924,6 +949,8 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
         }
 
         let mut in_game = false;
+        // Taken before the telemetry lock, so the two are never held together.
+        let press = state.input.read().view.last_press.clone();
         let changed = {
             let live = state.telemetry.read();
             in_game |= live.connected;
@@ -933,6 +960,7 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
                 live.connected,
                 live.feed_state,
                 live.note.clone(),
+                press.as_ref().map(|press| press.sequence),
             );
             let should_check_fallback = live.source_sequence.is_none()
                 && last_fallback_check.elapsed() >= Duration::from_millis(16);
@@ -957,7 +985,9 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
             if changed {
                 last_key = Some(key);
                 last_without_sequence = fallback;
-                match snapshot_status(&live).and_then(|full| Ok((full, slim_status(&live)?))) {
+                match snapshot_status(&live, press.as_ref())
+                    .and_then(|full| Ok((full, slim_status(&live, press.as_ref())?)))
+                {
                     Ok(bodies) => Some(bodies),
                     Err(error) => {
                         tracing::debug!("Could not serialize telemetry event: {error}");

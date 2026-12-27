@@ -4,6 +4,7 @@ pub mod haptics;
 mod settings;
 mod shifter;
 pub mod stalks;
+pub mod tablet;
 
 pub use axis::*;
 pub use handbrake::*;
@@ -28,6 +29,12 @@ pub struct Binding {
     /// The driver's own name for the button, such as "Horn".
     #[serde(default)]
     pub name: String,
+    /// The game this is for: empty for every game, "trucks" for both truck games.
+    #[serde(default)]
+    pub game: String,
+    /// The game action whose key this follows, such as "horn". Empty keeps `key`.
+    #[serde(default)]
+    pub action: String,
 }
 
 /// Feeds every assigned pedal and handbrake axis to the fault monitor.
@@ -358,6 +365,9 @@ pub fn keycode(name: &str) -> Option<u16> {
         "PAGEUP" | "PRIOR" => 0x21,
         "PAGEDOWN" | "NEXT" => 0x22,
         "NUMLOCK" => 0x90,
+        "SCROLLLOCK" => 0x91,
+        "CAPSLOCK" => 0x14,
+        "PAUSE" => 0x13,
         "NUMPADADD" | "ADD" => 0x6b,
         "NUMPADSUBTRACT" | "SUBTRACT" => 0x6d,
         "NUMPADDECIMAL" | "DECIMAL" => 0x6e,

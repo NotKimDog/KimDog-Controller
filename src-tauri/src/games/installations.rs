@@ -21,8 +21,10 @@ pub struct Installed {
     pub(crate) name: String,
     pub(crate) executable: PathBuf,
     pub(crate) folder: PathBuf,
-    can_launch: bool,
+    pub(crate) can_launch: bool,
     custom_path: bool,
+    /// The store it came from: "steam", "epic" or "xbox", where that can be told.
+    pub(crate) store: Option<&'static str>,
     #[serde(skip)]
     steam: Option<(PathBuf, u32)>,
 }
@@ -181,8 +183,83 @@ fn make_entry(game: &str, executable: PathBuf, steam: Option<(PathBuf, u32)>) ->
         folder,
         can_launch: cfg!(windows) || !windows_exe || steam.is_some(),
         custom_path: false,
+        store: None,
         steam,
     })
+}
+
+/// A game Epic's launcher says it installed, from the launcher's own records.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct EpicManifest {
+    #[serde(default)]
+    display_name: String,
+    install_location: PathBuf,
+    #[serde(default)]
+    launch_executable: PathBuf,
+}
+
+fn epic_games() -> Vec<EpicManifest> {
+    let Some(data) = std::env::var_os("ProgramData") else {
+        return Vec::new();
+    };
+    let folder = PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests");
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "item"))
+        .filter_map(|entry| {
+            serde_json::from_slice::<EpicManifest>(&fs::read(entry.path()).ok()?).ok()
+        })
+        .filter_map(|mut game| {
+            game.install_location = game.install_location.canonicalize().ok()?;
+            Some(game)
+        })
+        .collect()
+}
+
+/// A title as it can be compared with a folder's: letters and numbers only.
+fn plain(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The folders the Xbox app has put games in, on whichever drives it uses.
+fn xbox_games() -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    ('C'..='Z')
+        .filter_map(|drive| fs::read_dir(format!("{drive}:\\XboxGames")).ok())
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect()
+}
+
+fn store_of(executable: &Path, epic: &[EpicManifest]) -> Option<&'static str> {
+    let inside = |folder: &str| {
+        executable.components().any(|part| {
+            part.as_os_str()
+                .to_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(folder))
+        })
+    };
+    if inside("steamapps") {
+        Some("steam")
+    } else if inside("XboxGames") || inside("WindowsApps") {
+        Some("xbox")
+    } else if epic
+        .iter()
+        .any(|game| executable.starts_with(&game.install_location))
+    {
+        Some("epic")
+    } else {
+        None
+    }
 }
 
 const PATHS_FILE: &str = "KimDog Controller/game-launch-paths.json";
@@ -283,6 +360,8 @@ pub(crate) fn discover(documents: &Path, only: Option<&str>) -> Result<Vec<Insta
         .collect();
     let libraries = steam_libraries(&steam_roots(&process_paths));
     let overrides = custom_paths(documents);
+    let epic = epic_games();
+    let xbox = xbox_games();
 
     let mut installed = Vec::new();
     for game in config
@@ -331,11 +410,34 @@ pub(crate) fn discover(documents: &Path, only: Option<&str>) -> Result<Vec<Insta
             }
         }
         if found.is_none() && expected.is_some() {
+            let title = plain(&game.name);
+            // Only a folder that is plainly this game's is searched, so one look stays quick.
+            found = epic
+                .iter()
+                .filter(|entry| {
+                    plain(&entry.display_name) == title
+                        || executable_name(&entry.launch_executable) == expected
+                })
+                .map(|entry| &entry.install_location)
+                .chain(xbox.iter().filter(|folder| {
+                    folder
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| plain(name) == title)
+                }))
+                .find_map(|folder| {
+                    make_entry(&game.name, find_executable(folder, &program)?, None)
+                });
+        }
+        if found.is_none() && expected.is_some() {
             found = process_paths
                 .iter()
                 .find_map(|path| make_entry(&game.name, exact_path(path)?, None));
         }
         installed.extend(found);
+    }
+    for entry in &mut installed {
+        entry.store = store_of(&entry.executable, &epic);
     }
     Ok(installed)
 }
@@ -397,11 +499,8 @@ pub async fn launch_installed_game(
 }
 
 /// Each installed game, and whether it can be started from here.
-pub(crate) fn found(documents: &Path) -> Result<Vec<(String, bool)>, String> {
-    Ok(as_one_game(discover(documents, None)?)
-        .into_iter()
-        .map(|game| (game.name, game.can_launch))
-        .collect())
+pub(crate) fn found(documents: &Path) -> Result<Vec<Installed>, String> {
+    Ok(as_one_game(discover(documents, None)?))
 }
 
 pub(crate) fn launch(documents: &Path, game: &str) -> Result<(), String> {
@@ -464,6 +563,23 @@ mod tests {
         assert!(discover(&root, Some(name)).unwrap().is_empty());
         assert!(running(&mut system).is_empty());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tells_which_store_a_game_came_from() {
+        let epic = [EpicManifest {
+            display_name: "Rally".into(),
+            install_location: PathBuf::from("D:/Epic/Rally"),
+            launch_executable: PathBuf::from("rally.exe"),
+        }];
+        for (path, store) in [
+            ("E:/Library/SteamApps/common/Forza/forza.exe", Some("steam")),
+            ("C:/XboxGames/Forza/Content/forza.exe", Some("xbox")),
+            ("D:/Epic/Rally/rally.exe", Some("epic")),
+            ("D:/Games/Rally/rally.exe", None),
+        ] {
+            assert_eq!(store_of(Path::new(path), &epic), store, "{path}");
+        }
     }
 
     #[test]

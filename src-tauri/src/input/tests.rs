@@ -21,6 +21,8 @@ fn mirroring_preserves_keyboard_and_skips_reserved_gear_outputs() {
         milliseconds: 90,
         virtual_button: None,
         name: String::new(),
+        game: Default::default(),
+        action: String::new(),
     });
     assert!(settings.mirror_buttons(&device, 2).is_err());
     assert_eq!(settings.bindings[0].virtual_button, None);
@@ -186,4 +188,36 @@ fn saving_keyboard_mappings_preserves_virtual_pedal_assignments() {
     assert!(saved.axes[1].invert);
     assert_eq!(saved.axes[1].deadzone_percent, 5);
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn a_games_own_buttons_replace_the_every_game_ones() {
+    let one = |id: &str, button: usize, game: &str| Binding {
+        id: id.into(),
+        device: "wheel".into(),
+        label: "Wheel".into(),
+        button,
+        key: "H".into(),
+        mode: "Hold".into(),
+        milliseconds: 90,
+        virtual_button: None,
+        name: String::new(),
+        game: game.into(),
+        action: String::new(),
+    };
+    let all = [
+        one("every", 1, ""),
+        one("shared", 2, ""),
+        one("truck", 1, "trucks"),
+        one("rally", 1, "DiRT Rally 2.0"),
+    ];
+    let ids = |game| -> Vec<String> {
+        for_game(&all, game)
+            .into_iter()
+            .map(|binding| binding.id)
+            .collect()
+    };
+    assert_eq!(ids(Some("American Truck Simulator")), ["shared", "truck"]);
+    assert_eq!(ids(Some("DiRT Rally 2.0")), ["shared", "rally"]);
+    assert_eq!(ids(None), ["every", "shared"]);
 }

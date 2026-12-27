@@ -1,6 +1,6 @@
 [package]
 name = "kimdog-controller"
-version = "0.2.0"
+version = "0.2.1"
 description = "KimDog Controller – Rust rewrite (Early Access)"
 authors = ["KimDog Studios"]
 edition = "2021"
@@ -50,6 +50,9 @@ zip = { version = "4", default-features = false, features = ["deflate-flate2", "
 serialport = "4"
 bytemuck = { version = "1", features = ["derive"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+aes = "0.9.4"
+cbc = "0.2.1"
 
 # Libraries are optimised even in development, so the app runs closer to its real speed.
 [profile.dev.package."*"]
