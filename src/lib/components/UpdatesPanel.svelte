@@ -8,6 +8,7 @@
   const history = changelog as { version: string; date: string; notes: string[] }[];
 
   const LABEL = /^(New|Improved|Bug Fix): /;
+  const COLOURS: Record<string, string> = { "New": "var(--kmd-accent)", "Improved": "#3ea8ff", "Bug Fix": "#2fd28a" };
 
   type Channel = "early_access" | "stable";
   type Release = { tag_name: string; name: string | null; body: string | null };
@@ -123,7 +124,7 @@
     {#each history as entry, index (entry.version)}
       <details open={index === 0}>
         <summary>Version {entry.version} · {new Date(entry.date).toLocaleDateString("en-GB")}</summary>
-        <ul>{#each entry.notes as note (note)}<li>{#if LABEL.test(note)}<strong>{note.match(LABEL)![0]}</strong>{/if}{note.replace(LABEL, "")}</li>{/each}</ul>
+        <ul>{#each entry.notes as note (note)}<li>{#if LABEL.test(note)}<b class="tag" style:--kind={COLOURS[note.match(LABEL)![1]]}>{note.match(LABEL)![1]}</b>{/if}{note.replace(LABEL, "")}</li>{/each}</ul>
       </details>
     {/each}
   {/if}
@@ -135,5 +136,6 @@
   pre { max-height: 14rem; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); }
   summary { cursor: pointer; }
+  .tag { display: inline-block; margin-right: 8px; padding: 0 9px; border-radius: 999px; font-size: 11px; color: var(--kind); background: color-mix(in srgb, var(--kind) 15%, transparent); border: 1px solid color-mix(in srgb, var(--kind) 40%, transparent); }
   ul { margin: 6px 0; padding-left: 18px; line-height: 1.7; color: var(--kmd-muted); }
 </style>
