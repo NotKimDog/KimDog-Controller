@@ -514,7 +514,10 @@ impl<T: Read + Write> Session<T> {
             &probe[2 - reg.bytes.len()..],
             prefix,
         )?;
-        if reg.subkey.is_some() && bytes.len() == 2 {
+        if reg.key == 0x4f && bytes.len() == 2 && bytes[1] <= 1 {
+            // A game effect: its strength, then whether the game is using it.
+            bytes.pop();
+        } else if reg.subkey.is_some() && bytes.len() == 2 {
             // Some R5 firmware returns the one-byte gain with trailing zero padding.
             // Master also handles firmware that zero-extends it on the left.
             if bytes[0] == 0 {

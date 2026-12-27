@@ -65,7 +65,13 @@ pub fn get_wheelbase_settings(
     Ok(WheelbaseView {
         controls: crate::wheelbase::CONTROLS,
         values,
-        can_update: matches!(profile.category, crate::presets::Category::Wheelbase),
+        // Built-in presets cannot be written over.
+        can_update: matches!(profile.category, crate::presets::Category::Wheelbase)
+            && store
+                .preferences
+                .custom_profiles
+                .iter()
+                .any(|custom| custom.id == profile.id),
         profile_id: profile.id,
         profile_name: profile.name,
     })

@@ -23,6 +23,8 @@ const SHIFTER: usize = 1;
 const SHIFTER_TRIES: u8 = 3;
 /// The wheelbase itself, asked only for its firmware.
 const BASE: u8 = 0x13;
+/// Where the base answers its general settings.
+const MAIN: u8 = 0x12;
 const FIRMWARE_TRIES: u8 = 3;
 /// How the base's log names the shifter's socket.
 const SHIFTER_SOCKET: &str = "dev_id: 10 ";
@@ -39,9 +41,22 @@ pub struct BaseHealth {
     pub temperatures: [Option<f32>; 3],
     pub error: Option<u16>,
     pub at: Option<Instant>,
+    /// Whether the game is using the base's spring, damper, inertia and friction.
+    pub effects: [bool; 4],
 }
 
+/// The base's ids for those four, in that order.
+const EFFECTS: [u8; 4] = [8, 9, 10, 11];
+
 impl BaseHealth {
+    /// One reply about a game effect: its strength, then whether it is in use.
+    fn note_effect(&mut self, payload: &[u8]) {
+        let &[79, id, _, used] = payload else { return };
+        if let Some(index) = EFFECTS.iter().position(|&effect| effect == id) {
+            self.effects[index] = used == 1;
+        }
+    }
+
     /// One reply to a status question: which reading, then its value.
     fn note(&mut self, payload: &[u8], now: Instant) {
         let &[id, high, low] = payload else { return };
@@ -205,6 +220,8 @@ impl Watch {
                 }
             } else if reply.group == 43 | 0x80 && reply.device == response_device(BASE) {
                 app.base_health.write().note(&reply.payload, now);
+            } else if reply.group == 31 | 0x80 && reply.device == response_device(MAIN) {
+                app.base_health.write().note_effect(&reply.payload);
             } else if reply.group == 0x0e {
                 let line = String::from_utf8_lossy(&reply.payload);
                 self.hear(&line, now);
@@ -231,6 +248,9 @@ impl Watch {
             self.ask_firmware(port, app)?;
             for id in [2, 4, 5, 6] {
                 port.send(43, BASE, &[id], &[0, 1])?;
+            }
+            for id in EFFECTS {
+                port.send(31, MAIN, &[79, id], &[1])?;
             }
             self.asked = Some(now);
         }

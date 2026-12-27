@@ -1,4 +1,4 @@
-export type BaseHealth = { mcu: number | null; mosfet: number | null; motor: number | null; error: number | null };
+export type BaseHealth = { mcu: number | null; mosfet: number | null; motor: number | null; error: number | null; effects?: boolean[] };
 
 export type Reading = { label: string; short: string; info: string; celsius: number };
 

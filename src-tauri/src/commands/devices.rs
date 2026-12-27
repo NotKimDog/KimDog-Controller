@@ -74,6 +74,8 @@ pub struct BaseStatus {
     mosfet: Option<f32>,
     motor: Option<f32>,
     error: Option<u16>,
+    /// Game spring, damper, inertia and friction: whether the game is using each.
+    effects: [bool; 4],
 }
 
 /// The base's latest temperatures, or nothing while it is not being heard.
@@ -87,6 +89,7 @@ pub fn get_base_health(state: State<'_, Arc<AppState>>) -> Option<BaseStatus> {
         mosfet,
         motor,
         error: health.error,
+        effects: health.effects,
     })
 }
 

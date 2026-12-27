@@ -162,8 +162,8 @@
     let drawn = 0;
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      // Behind a game, ten times a second is plenty.
-      if ((ui.gaming || ui.performanceMode) && !document.hasFocus() && now - drawn < 100) return;
+      // In the background with Performance Mode on, ten times a second is plenty.
+      if (ui.performanceMode && !document.hasFocus() && now - drawn < 100) return;
       drawn = now;
       sample(now);
     };

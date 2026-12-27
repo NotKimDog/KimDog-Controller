@@ -317,6 +317,8 @@ fn patched(item: &Item, shown: f64, old: &[u8]) -> Result<Vec<u8>, String> {
 fn value_in(item: &Item, bytes: &[u8]) -> Option<Vec<u8>> {
     match *bytes {
         _ if bytes.len() == item.size => Some(bytes.to_vec()),
+        // A game effect's strength comes with a flag: whether the game is using it.
+        [value, 0 | 1] if item.read == 31 && item.read_id.first() == Some(&79) => Some(vec![value]),
         [0, value] | [value, 0] if item.size == 1 && item.read_id.len() == 2 => Some(vec![value]),
         _ => None,
     }
@@ -768,6 +770,9 @@ mod tests {
         assert_eq!(value_in(spring, &[0, 128]), Some(vec![128]));
         assert_eq!(value_in(spring, &[128, 0]), Some(vec![128]));
         assert_eq!(value_in(spring, &[1, 2]), None);
+        // While a game uses the effect.
+        assert_eq!(value_in(spring, &[200, 1]), Some(vec![200]));
+        assert_eq!(value_in(spring, &[0, 1]), Some(vec![0]));
     }
 
     #[test]

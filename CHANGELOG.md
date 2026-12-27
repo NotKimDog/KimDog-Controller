@@ -7,6 +7,12 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Improved: KimDog keeps updating at full speed while you play, so it stays live on a second screen.
+- New: a green light beside each Game Effect that the running game is using.
+- Bug Fix: Game Effect strengths are now read correctly while a game is using them.
+- Improved: the Wheelbase page saves changes to your preset by itself, marks each changed setting with a dot you can click to undo, describes each column, and dims effects set to 0%.
+- Bug Fix: the live steering angle no longer shows wrong degrees on bases that are not MOZA. Without a known range it shows a percentage.
+- Improved: Steering Range now sets the in-game range too, so there is one slider instead of two and a switch.
 - New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got.
 - New: Gear Shift Jolt strength on the Wheelbase page, on bases that support it.
 - New: Wheelbase Soft Restart under Steer Settings, to restart the base without switching its power off.
