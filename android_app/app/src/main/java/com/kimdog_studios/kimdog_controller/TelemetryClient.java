@@ -1,5 +1,8 @@
 package com.kimdog_studios.kimdog_controller;
 
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
 import android.os.SystemClock;
 
 import org.json.JSONException;
@@ -11,112 +14,131 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
+/**
+ * Listens to the PC. One thread only reads the connection and keeps the newest update; a second
+ * decodes it no more often than the screen needs, so a fast game cannot swamp a slow tablet.
+ */
 final class TelemetryClient implements Runnable {
     interface Listener {
         void onFrame(TelemetryFrame frame);
-        void onConnectionState(String message, boolean connected);
-        boolean wantsAllTelemetry();
+        void onConnectionState(boolean connected);
     }
+
+    /** The most lists of channels a second: every screen refresh. Driving updates are never held back. */
+    private static final int DATA_HZ = 60;
+    /** The PC says something at least every 5 seconds; twice that in silence means the link is dead. */
+    private static final int SILENCE_MS = 12000;
 
     private final String baseUrl;
     private final Listener listener;
     private final AtomicBoolean stopped = new AtomicBoolean(false);
+    private final AtomicReference<String> newest = new AtomicReference<>();
+    private final AtomicBoolean queued = new AtomicBoolean(false);
     private volatile HttpURLConnection activeConnection;
+    private volatile boolean everything;
+    private volatile long decodedAt, decodeCost;
+    private HandlerThread decoder;
+    private Handler decode;
     private Thread worker;
 
     TelemetryClient(String baseUrl, Listener listener) {
-        String normalized = baseUrl == null ? "" : baseUrl.trim();
-        while (normalized.endsWith("/")) normalized = normalized.substring(0, normalized.length() - 1);
-        this.baseUrl = normalized;
+        this.baseUrl = baseUrl;
         this.listener = listener;
     }
 
     synchronized void start() {
         if (worker != null) return;
-        worker = new Thread(this, "kimdog-android-telemetry");
+        decoder = new HandlerThread("kimdog-decode", Process.THREAD_PRIORITY_DEFAULT);
+        decoder.start();
+        decode = new Handler(decoder.getLooper());
+        worker = new Thread(this, "kimdog-telemetry");
         worker.setDaemon(true);
         worker.start();
     }
 
     void stop() {
         stopped.set(true);
+        drop();
+        if (worker != null) worker.interrupt();
+        if (decoder != null) decoder.quit();
+    }
+
+    /** Ask for every channel (the Data page) or only what the dashboard draws. */
+    void wantEverything(boolean wanted) {
+        if (everything == wanted) return;
+        everything = wanted;
+        drop();
+    }
+
+    private void drop() {
         HttpURLConnection connection = activeConnection;
         if (connection != null) connection.disconnect();
-        Thread thread = worker;
-        if (thread != null) thread.interrupt();
     }
 
-    @Override
-    public void run() {
-        long retryDelay = 500;
+    @Override public void run() {
+        long retryDelay = 250;
         while (!stopped.get()) {
+            boolean asked = everything;
+            boolean[] reached = {false};
             try {
-                fetchSnapshot();
-                streamEvents();
-                retryDelay = 500;
-            } catch (IOException | JSONException error) {
-                if (stopped.get()) break;
-                listener.onConnectionState("Reconnecting to PC…", false);
-                SystemClock.sleep(retryDelay);
-                retryDelay = Math.min(retryDelay * 2, 8000);
+                stream(asked, reached);
+            } catch (IOException | RuntimeException error) {
+                // Closing the connection to change what is asked for also lands here.
             }
+            if (stopped.get()) break;
+            if (asked != everything) continue;
+            listener.onConnectionState(false);
+            retryDelay = reached[0] ? 250 : Math.min(retryDelay * 2, 2000);
+            SystemClock.sleep(retryDelay);
         }
     }
 
-    private void fetchSnapshot() throws IOException, JSONException {
-        HttpURLConnection connection = open("/api/telemetry", 4000, 6000);
-        try {
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("The PC returned HTTP " + connection.getResponseCode());
-            }
-            StringBuilder body = new StringBuilder(4096);
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    connection.getInputStream(), StandardCharsets.UTF_8))) {
-                char[] buffer = new char[4096];
-                int count;
-                while ((count = reader.read(buffer)) != -1) body.append(buffer, 0, count);
-            }
-            listener.onFrame(TelemetryFrame.fromSnapshot(body.toString(), listener.wantsAllTelemetry()));
-        } finally {
-            connection.disconnect();
-            activeConnection = null;
-        }
-    }
-
-    private void streamEvents() throws IOException, JSONException {
-        HttpURLConnection connection = open("/api/telemetry/events", 4000, 45000);
+    private void stream(boolean asked, boolean[] reached) throws IOException {
+        // Older PC apps ignore what follows the "?" and send everything, which still works.
+        String path = "/api/telemetry/events?" + (asked ? "hz=" + DATA_HZ : "slim=1");
+        HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + path).openConnection();
+        connection.setConnectTimeout(3000);
+        connection.setReadTimeout(SILENCE_MS);
+        connection.setUseCaches(false);
         connection.setRequestProperty("Accept", "text/event-stream");
+        activeConnection = connection;
         try {
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("The telemetry stream returned HTTP " + connection.getResponseCode());
-            }
-            listener.onConnectionState("Connected to KimDog Controller", true);
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    connection.getInputStream(), StandardCharsets.UTF_8), 16384)) {
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + connection.getResponseCode());
+            reached[0] = true;
+            listener.onConnectionState(true);
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8), 16384)) {
                 String line;
-                while (!stopped.get() && (line = reader.readLine()) != null) {
-                    if (!line.startsWith("data:")) continue;
-                    String payload = line.substring(5).trim();
-                    if (!payload.isEmpty()) listener.onFrame(TelemetryFrame.fromSnapshot(payload, listener.wantsAllTelemetry()));
+                while (!stopped.get() && asked == everything && (line = reader.readLine()) != null) {
+                    if (line.startsWith("data:")) keep(line.substring(5));
                 }
             }
-            if (!stopped.get()) throw new IOException("Telemetry stream ended");
         } finally {
             connection.disconnect();
             activeConnection = null;
         }
     }
 
-    private HttpURLConnection open(String path, int connectTimeout, int readTimeout) throws IOException {
-        if (baseUrl.isEmpty()) throw new IOException("Enter your PC dashboard address");
-        HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + path).openConnection();
-        connection.setRequestMethod("GET");
-        connection.setConnectTimeout(connectTimeout);
-        connection.setReadTimeout(readTimeout);
-        connection.setUseCaches(false);
-        connection.setRequestProperty("Cache-Control", "no-cache");
-        activeConnection = connection;
-        return connection;
+    private void keep(String payload) {
+        newest.set(payload);
+        if (!queued.compareAndSet(false, true)) return;
+        // A second timer on the Data page would beat against the PC's and make numbers stutter, so it
+        // only waits when decoding is taking most of the time.
+        long wait = decodedAt + (everything ? decodeCost * 2 : 0) - SystemClock.uptimeMillis();
+        decode.postDelayed(this::decodeNewest, Math.max(0, wait));
+    }
+
+    private void decodeNewest() {
+        queued.set(false);
+        String payload = newest.getAndSet(null);
+        if (payload == null || stopped.get()) return;
+        decodedAt = SystemClock.uptimeMillis();
+        try {
+            listener.onFrame(TelemetryFrame.fromSnapshot(payload, everything));
+            decodeCost = SystemClock.uptimeMillis() - decodedAt;
+        } catch (JSONException damaged) {
+            // The next update replaces it.
+        }
     }
 }

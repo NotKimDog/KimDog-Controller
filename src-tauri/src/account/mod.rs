@@ -31,12 +31,18 @@ pub struct Profile {
     picture: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     email: Option<String>,
+    /// The address with most of it hidden, enough to tell accounts apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    email_hint: Option<String>,
 }
 
 impl Profile {
     /// For the web dashboard, which anyone on the home network can open.
     pub fn without_email(mut self) -> Self {
-        self.email = None;
+        self.email_hint = self.email.take().and_then(|email| {
+            let (name, domain) = email.split_once('@')?;
+            Some(format!("{}***@{domain}", name.chars().next()?))
+        });
         self
     }
 }
@@ -598,6 +604,7 @@ mod tests {
                 has_picture: false,
                 picture: None,
                 email: None,
+                email_hint: None,
             },
         };
         assert!(serde_json::to_value(view).unwrap().get("token").is_none());
@@ -612,6 +619,7 @@ mod tests {
         assert_eq!(profile.email.as_deref(), Some("driver@example.com"));
         let shared = serde_json::to_value(profile.without_email()).unwrap();
         assert!(shared.get("email").is_none());
+        assert_eq!(shared["emailHint"], "d***@example.com");
     }
 
     #[cfg(windows)]

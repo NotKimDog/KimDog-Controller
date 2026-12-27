@@ -7,6 +7,14 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: The Android app has a sidebar behind a menu button, showing the account your PC is signed in to with no second sign-in.
+- Improved: The Android app asks the PC only for what the open page shows, so driving updates arrive in real time on old tablets and use far less processor.
+- Improved: The Android rev bar and gear box flash at 95% of the engine's maximum RPM.
+- Bug Fix: Finding your PC over Wi-Fi now works on routers that do not pass searches from Wi-Fi to wired PCs, and finds it again if its address changes.
+- Improved: The Android app has a new look to match the desktop app, with a full-screen driving dashboard, Data and Settings pages.
+- Improved: The Android app reconnects the way you left it, can keep the screen awake and no longer drops the connection when rotated.
+- Bug Fix: The Android app shows how old its numbers really are instead of always saying "just now".
+- Bug Fix: Only this PC can sign the KimDog account in or out; devices on your network can no longer ask it to.
 - Improved: The app uses the Geist font from the KimDog website, built in so it looks the same on every PC.
 - Improved: A new title bar with the current page and a search box in the middle.
 - Bug Fix: The Light theme now covers the whole app, including the title bar, sidebar and temperatures.

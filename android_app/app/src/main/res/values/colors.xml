@@ -2,7 +2,7 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="brand_navy">#07182B</color>
-    <color name="brand_blue">#1677D2</color>
-    <color name="brand_cyan">#63B5FF</color>
+    <color name="brand_navy">#07080B</color>
+    <color name="brand_purple">#9D6BFF</color>
+    <color name="brand_violet">#8B5CF6</color>
 </resources>

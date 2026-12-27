@@ -21,8 +21,12 @@ const MOBILE_DISCOVERY_ADDRESS: &str = "0.0.0.0:8766";
 const MOBILE_DISCOVERY_REQUEST: &[u8] = b"KIMDOG_CONTROLLER_DISCOVER_V1";
 const MOBILE_DISCOVERY_RESPONSE: &[u8] = b"KIMDOG_CONTROLLER_SERVER_V1:8765";
 const MAX_CONNECTIONS: usize = 64;
-const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(16);
+const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(4);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
+/// With no game running there is nothing to hurry for.
+const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// The most full snapshots a second any one listener is sent, however fast the game is.
+const MOST_FULL_PER_SECOND: u32 = 60;
 const REQUEST_LINE_LIMIT: usize = 2048;
 const REQUEST_HEADER_LIMIT: usize = 8192;
 /// The dashboard on the KimDog website, which may read telemetry and nothing else.
@@ -36,6 +40,64 @@ struct Snapshot<'a> {
     schema_version: u32,
     timestamp_unix_ms: u128,
     telemetry: &'a TelemetryStatus,
+}
+
+/// What a driving dashboard draws and nothing else, a few hundred bytes a time. The full snapshot
+/// carries every channel and setup note, which a small tablet cannot decode at game speed.
+#[derive(serde::Serialize)]
+struct SlimSnapshot<'a> {
+    schema_version: u32,
+    telemetry: SlimStatus<'a>,
+}
+
+#[derive(serde::Serialize)]
+struct SlimStatus<'a> {
+    active_game: &'a Option<String>,
+    connected: bool,
+    feed_state: &'a crate::telemetry::FeedState,
+    note: &'a str,
+    rpm: Option<u32>,
+    max_rpm: Option<u32>,
+    speed_kmh: Option<f32>,
+    gear: Option<i8>,
+    inputs: &'a crate::telemetry::DriverInputs,
+}
+
+/// One update, in both sizes.
+#[derive(Clone)]
+struct Event {
+    full: Arc<[u8]>,
+    slim: Arc<[u8]>,
+}
+
+/// What a listener asked for in the address: `?slim=1` and `?hz=10`.
+#[derive(Default, Debug, PartialEq)]
+struct StreamOptions {
+    slim: bool,
+    /// The least time between updates. The newest one is always the one sent.
+    gap: Duration,
+}
+
+fn stream_options(path: &str) -> StreamOptions {
+    let mut options = StreamOptions::default();
+    let query = path.split_once('?').map_or("", |(_, query)| query);
+    for pair in query.split('&') {
+        match pair.split_once('=') {
+            Some(("slim", "1")) => options.slim = true,
+            Some(("hz", value)) => {
+                if let Ok(hz @ 1..=120) = value.parse::<u32>() {
+                    options.gap = Duration::from_secs(1) / hz;
+                }
+            }
+            _ => {}
+        }
+    }
+    if !options.slim {
+        options.gap = options
+            .gap
+            .max(Duration::from_secs(1) / MOST_FULL_PER_SECOND);
+    }
+    options
 }
 
 struct HttpRequest {
@@ -56,22 +118,22 @@ struct EventHub {
 #[derive(Default)]
 struct EventHubInner {
     clients: HashMap<u64, Arc<ClientQueue>>,
-    latest: Option<Arc<[u8]>>,
+    latest: Option<Event>,
 }
 
 #[derive(Default)]
 struct ClientQueue {
-    latest: Mutex<Option<Arc<[u8]>>>,
+    latest: Mutex<Option<Event>>,
     ready: Condvar,
 }
 
 impl ClientQueue {
-    fn publish(&self, body: Arc<[u8]>) {
-        *self.latest.lock() = Some(body);
+    fn publish(&self, event: Event) {
+        *self.latest.lock() = Some(event);
         self.ready.notify_one();
     }
 
-    fn receive(&self, timeout: Duration) -> Option<Arc<[u8]>> {
+    fn receive(&self, timeout: Duration) -> Option<Event> {
         let mut latest = self.latest.lock();
         if latest.is_none() {
             self.ready.wait_for(&mut latest, timeout);
@@ -100,12 +162,15 @@ impl EventHub {
         self.inner.lock().clients.remove(&id);
     }
 
-    fn publish(&self, body: Vec<u8>) {
-        let body: Arc<[u8]> = body.into();
+    fn publish(&self, full: Vec<u8>, slim: Vec<u8>) {
+        let event = Event {
+            full: full.into(),
+            slim: slim.into(),
+        };
         let mut inner = self.inner.lock();
-        inner.latest = Some(body.clone());
+        inner.latest = Some(event.clone());
         for client in inner.clients.values() {
-            client.publish(body.clone());
+            client.publish(event.clone());
         }
     }
 }
@@ -126,6 +191,23 @@ fn snapshot_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error>
             .unwrap_or_default()
             .as_millis(),
         telemetry: live,
+    })
+}
+
+fn slim_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error> {
+    serde_json::to_vec(&SlimSnapshot {
+        schema_version: 1,
+        telemetry: SlimStatus {
+            active_game: &live.active_game,
+            connected: live.connected,
+            feed_state: &live.feed_state,
+            note: &live.note,
+            rpm: live.rpm,
+            max_rpm: live.max_rpm,
+            speed_kmh: live.speed_kmh,
+            gear: live.gear,
+            inputs: &live.inputs,
+        },
     })
 }
 
@@ -392,6 +474,12 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
     }))
 }
 
+/// The account belongs to this PC, so only this PC (or a device on its USB cable, which arrives as
+/// this PC) may sign it in or out. Phones on the network can still read the telemetry.
+fn is_this_pc(peer: Option<std::net::SocketAddr>) -> bool {
+    peer.is_some_and(|address| address.ip().is_loopback())
+}
+
 fn is_local_host(host: &str) -> bool {
     let host = if let Some(end) = host.find(']') {
         host.get(1..end).unwrap_or_default()
@@ -470,7 +558,9 @@ fn serve(
             .zip(expected_origin.as_deref())
             .is_some_and(|(origin, expected)| origin.eq_ignore_ascii_case(expected));
         let local_host = request.host.as_deref().is_some_and(is_local_host);
-        if !same_origin || !local_host || request.has_body {
+        // Every POST here changes the account.
+        let this_pc = is_this_pc(stream.peer_addr().ok());
+        if !same_origin || !local_host || !this_pc || request.has_body {
             respond(
                 &stream,
                 "403 Forbidden",
@@ -641,7 +731,7 @@ fn serve(
                 .peer_addr()
                 .ok()
                 .and_then(|peer| visitors::describe(peer.ip(), &request.agent, requested_path));
-            stream_events(stream, hub, cors, visitor)
+            stream_events(stream, hub, cors, visitor, stream_options(requested_path))
         }
         "/api/telemetry/events" => respond(
             &stream,
@@ -715,8 +805,10 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
             continue;
         }
 
+        let mut in_game = false;
         let changed = {
             let live = state.telemetry.read();
+            in_game |= live.connected;
             let key = (
                 live.active_game.clone(),
                 live.source_sequence,
@@ -725,7 +817,7 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
                 live.note.clone(),
             );
             let should_check_fallback = live.source_sequence.is_none()
-                && last_fallback_check.elapsed() >= Duration::from_millis(33);
+                && last_fallback_check.elapsed() >= Duration::from_millis(16);
             let fallback = if should_check_fallback {
                 last_fallback_check = Instant::now();
                 match serde_json::to_vec(&*live) {
@@ -747,8 +839,8 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
             if changed {
                 last_key = Some(key);
                 last_without_sequence = fallback;
-                match snapshot_status(&live) {
-                    Ok(body) => Some(body),
+                match snapshot_status(&live).and_then(|full| Ok((full, slim_status(&live)?))) {
+                    Ok(bodies) => Some(bodies),
                     Err(error) => {
                         tracing::debug!("Could not serialize telemetry event: {error}");
                         None
@@ -759,10 +851,14 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
             }
         };
 
-        if let Some(body) = changed {
-            hub.publish(body);
+        if let Some((full, slim)) = changed {
+            hub.publish(full, slim);
         }
-        thread::sleep(EVENT_POLL_INTERVAL);
+        thread::sleep(if in_game {
+            EVENT_POLL_INTERVAL
+        } else {
+            IDLE_POLL_INTERVAL
+        });
     }
 }
 
@@ -771,6 +867,7 @@ fn stream_events(
     hub: Arc<EventHub>,
     cors: &str,
     visitor: Option<visitors::Visitor>,
+    options: StreamOptions,
 ) {
     let _ = stream.set_read_timeout(None);
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
@@ -788,13 +885,21 @@ fn stream_events(
     }
     loop {
         match events.receive(HEARTBEAT_INTERVAL) {
-            Some(body) => {
+            Some(update) => {
+                let body = if options.slim {
+                    update.slim
+                } else {
+                    update.full
+                };
                 let mut event = Vec::with_capacity(body.len() + 8);
                 event.extend_from_slice(b"data: ");
                 event.extend_from_slice(&body);
                 event.extend_from_slice(b"\n\n");
                 if stream.write_all(&event).is_err() {
                     break;
+                }
+                if !options.gap.is_zero() {
+                    thread::sleep(options.gap);
                 }
             }
             None => {
@@ -806,4 +911,40 @@ fn stream_events(
     }
     hub.unsubscribe(client_id);
     visitors::left(client_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_this_pc, stream_options};
+    use std::time::Duration;
+
+    #[test]
+    fn a_listener_can_ask_for_less() {
+        let asked = stream_options("/api/telemetry/events?slim=1&hz=10");
+        assert!(asked.slim);
+        assert_eq!(asked.gap, Duration::from_millis(100));
+        // Full snapshots are limited however they are asked for.
+        let limit = Duration::from_secs(1) / 60;
+        for path in [
+            "/api/telemetry/events",
+            "/api/telemetry/events?hz=0&slim=no",
+            "/api/telemetry/events?hz=120",
+        ] {
+            let asked = stream_options(path);
+            assert!(!asked.slim);
+            assert_eq!(asked.gap, limit);
+        }
+        // The dashboard's few hundred bytes are not.
+        assert_eq!(
+            stream_options("/api/telemetry/events?slim=1").gap,
+            Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn only_this_pc_may_change_the_account() {
+        assert!(is_this_pc("127.0.0.1:50000".parse().ok()));
+        assert!(!is_this_pc("192.168.1.20:50000".parse().ok()));
+        assert!(!is_this_pc(None));
+    }
 }
