@@ -374,6 +374,7 @@ pub fn run() {
             devices::settings::read_device_settings,
             devices::settings::write_device_setting,
             devices::settings::calibrate_device,
+            devices::settings::preview_startup_tune,
             themes::get_themes,
             themes::save_themes,
             commands::save_ambient_preset,

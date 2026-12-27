@@ -4,6 +4,12 @@ Write what changed under Unreleased, in plain words for the people using the app
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
+- Play a startup tune to hear it, and two extra paddle modes on rims that report them.
+- More MOZA settings, shown when your device has them: force feedback smoothing, startup tune, wheel button combinations, sequential shifter lights and paddle mode, Universal Hub ports, and dash lights, colours and rev points.
+- Cards under Your rig on Home light up with your accent colour when you point at them.
+- Wheels with clutch paddles can have them calibrated, on the Wheel page.
+- A new About tab in Settings, with the version, updates and links to the website, help and GitHub.
 
 ## 0.1.3 - 2026-12-26
 - MOZA, Thrustmaster and VRS device pictures are much sharper, at the same size on screen. Photos you add yourself are kept sharper too.

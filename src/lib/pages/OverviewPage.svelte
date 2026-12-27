@@ -280,6 +280,7 @@
   .open:active:not(:disabled) { transform: none; filter: none; }
   .rig li { position: relative; cursor: pointer; display: grid; justify-items: start; gap: 6px; padding: 16px 18px 18px; border-radius: var(--radius); border: 1px solid var(--kmd-stroke); background: var(--panel); box-shadow: var(--shadow); transition: transform 0.18s ease, border-color 0.18s ease; }
   .rig li:hover { transform: translateY(-3px); border-color: var(--kmd-stroke-hover); }
+  .rig li:not(.off):hover, .rig li:not(.off):focus-within { border-color: var(--kmd-accent); box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--kmd-glow) 90%, transparent); }
   .corner { position: absolute; z-index: 2; top: 8px; right: 8px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); }
   .art { width: 100%; aspect-ratio: 4 / 3; min-height: 0; margin-bottom: 6px; }
   .rig strong { font-size: 15px; }

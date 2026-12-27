@@ -4,6 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import DeviceStage from "../components/DeviceStage.svelte";
   import { keep, recall } from "../page-cache";
+  import DeviceSettings from "../components/DeviceSettings.svelte";
   import RgbPanel from "../components/RgbPanel.svelte";
   import { privacy } from "../privacy.svelte";
 
@@ -21,6 +22,7 @@
   let message = $state("");
   let failed = $state(false);
   let busy = $state(false);
+  let rim = $state("");
   const shown = $derived(wheel?.settings.filter((setting) => setting.tab === tab) ?? []);
   const sections = $derived([...new Set(shown.map((setting) => setting.section))]);
 
@@ -34,9 +36,33 @@
   async function load() {
     if (busy) return;
     busy = true;
-    try { wheel = await invoke<Wheel>("get_wheel_settings"); problem = ""; }
+    try {
+      wheel = await invoke<Wheel>("get_wheel_settings");
+      problem = "";
+      rim = (await invoke<{ id: string; kind: string }[]>("list_devices")).find((device) => device.kind === "wheel")?.id ?? "";
+    }
     catch (reason) { problem = String(reason); }
     finally { busy = false; }
+  }
+
+  // Offered with the paddle settings, which only rims with clutch paddles report.
+  let calibrating = $state(false);
+  async function paddles(start: boolean) {
+    if (busy || (start && !window.confirm("Calibrate the clutch paddles? Pull both all the way in, then let go. This replaces their saved calibration."))) return;
+    message = "";
+    failed = false;
+    busy = true;
+    try {
+      const devices = await invoke<{ id: string; kind: string }[]>("list_devices");
+      const id = devices.find((device) => device.kind === "wheel")?.id;
+      if (!id) throw "The wheel is not connected.";
+      await invoke("calibrate_device", { id, name: "Clutch paddles", start });
+      calibrating = start;
+      if (!start) message = "Clutch paddle calibration saved.";
+    } catch (reason) {
+      failed = true;
+      message = String(reason);
+    } finally { busy = false; }
   }
 
   onMount(() => {
@@ -123,8 +149,22 @@
                 {/if}
               </label>
             {/each}
+            {#if section === "Paddles"}
+              <div class="calibrate">
+                {#if calibrating}
+                  <span>Pull both clutch paddles all the way in, then let go.</span>
+                  <button type="button" class="primary" disabled={busy} onclick={() => paddles(false)}>Done</button>
+                {:else}
+                  <span>Clutch paddle range</span>
+                  <button type="button" disabled={busy} onclick={() => paddles(true)}>Calibrate clutch paddles</button>
+                {/if}
+              </div>
+            {/if}
           </section>
         {/each}
+        {#if tab === "general" && rim}
+          {#key rim}<DeviceSettings id={rim} auto only={/^(combo|paddleAdaptive|paddleButton)/} />{/key}
+        {/if}
         {#if !shown.length}<p class="sub">This wheel did not report any settings for this tab.</p>{/if}
 
         {#if tab !== "general"}
@@ -153,6 +193,7 @@
 </div>
 
 <style>
+  .calibrate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 10px; }
   .page { display: grid; gap: 16px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .sub { color: var(--kmd-muted); font-size: 12.5px; }

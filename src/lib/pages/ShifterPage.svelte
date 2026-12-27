@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
-  type Settings = { enabled: boolean; device: string; device_name: string; source_buttons: number[]; output_buttons: number[] };
+  type Settings = { enabled: boolean; device: string; device_name: string; source_buttons: number[]; output_buttons: number[]; blip: boolean; blip_percent: number; blip_ms: number };
   type View = {
     settings: Settings;
     devices: { id: string; name: string }[];
@@ -89,6 +89,8 @@
       const settings = $state.snapshot(draft);
       settings.source_buttons = settings.source_buttons.map((button) => button || 0);
       settings.output_buttons = settings.output_buttons.map((button) => button || 0);
+      settings.blip_percent = Math.min(100, Math.max(0, Math.round(settings.blip_percent || 0)));
+      settings.blip_ms = Math.min(1000, Math.max(0, Math.round(settings.blip_ms || 0)));
       await invoke("save_shifter", { settings });
       saved = "Shifter settings saved.";
       await refresh();
@@ -151,6 +153,18 @@
         </div>
         {#if binding !== null}<p role="status">Return the shifter to neutral, then select {gears[binding]}.</p>{/if}
         <p>Use 0 for unassigned. Gear mappings take priority over other mappings to the same output button.</p>
+      </section>
+      <section class="card">
+        <label><input type="checkbox" bind:checked={draft.blip} onchange={() => {
+          if (draft) { draft.blip_percent ||= 35; draft.blip_ms ||= 150; }
+        }} /> Blip the throttle on a downshift</label>
+        <p>Raises the {output} throttle for a moment when you drop one gear. It needs {output} pedal output on, with your game using that throttle. Some online games do not allow input assists, so check theirs first.</p>
+        {#if draft.blip}
+          <div class="row">
+            <label>Throttle % <input type="number" min="1" max="100" bind:value={draft.blip_percent} /></label>
+            <label>For milliseconds <input type="number" min="20" max="1000" step="10" bind:value={draft.blip_ms} /></label>
+          </div>
+        {/if}
       </section>
       <button class="primary" disabled={busy}>Save shifter settings</button>
     </form>

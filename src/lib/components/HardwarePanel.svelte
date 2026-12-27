@@ -5,6 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
   import { repeat } from "../ui.svelte";
+  import DeviceSettings from "./DeviceSettings.svelte";
   import DeviceArt from "./DeviceArt.svelte";
   import DeviceCurve from "./DeviceCurve.svelte";
   import Spinner from "./Spinner.svelte";
@@ -209,6 +210,11 @@
   {#if error}<p class="error wide" role="alert">{privacy.text(error)}</p>{/if}
   {#if message}<p class="saved wide" role="status">{message}</p>{/if}
   {#if !found && busy}<Spinner label="Asking the device…" />{/if}
+
+  <!-- A sequential shifter's lights and paddle mode. Nothing shows for the H-pattern. -->
+  {#if kind === "shifter" && found}
+    {#key device.id}<div class="wide"><DeviceSettings id={device.id} auto only={/^(paddleSync|light)/} /></div>{/key}
+  {/if}
 
   {#if found}
     <div class="columns">

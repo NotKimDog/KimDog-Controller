@@ -8,10 +8,12 @@
   type Setting = {
     key: string; group: string; label: string; min: number; max: number; step: number; unit: string;
     choices: { label: string; value: number }[]; value: number | null; warning: string | null;
+    colour: boolean; readonly: boolean;
   };
   type Found = { settings: Setting[]; calibrations: [string, string][] };
-  // `auto` reads on opening; `skip` leaves out settings shown elsewhere.
-  let { id, auto = false, skip }: { id: string; auto?: boolean; skip?: RegExp } = $props();
+  // `auto` reads on opening; `skip` leaves out settings shown elsewhere, and
+  // `only` shows just some of them, with nothing at all if the device has none.
+  let { id, auto = false, skip, only }: { id: string; auto?: boolean; skip?: RegExp; only?: RegExp } = $props();
 
   let found = $state<Found | null>(null);
   let busy = $state("");
@@ -19,7 +21,8 @@
   let error = $state("");
   let saved = $state("");
 
-  const shown = $derived(found?.settings.filter((setting) => !skip?.test(setting.key)) ?? []);
+  const shown = $derived(found?.settings.filter((setting) => !skip?.test(setting.key) && (only?.test(setting.key) ?? true)) ?? []);
+  const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
   const groups = $derived([...new Set(shown.map((setting) => setting.group))]);
   onMount(() => { if (auto) void read(); });
   const fill = (setting: Setting) => `${((setting.value ?? setting.min) - setting.min) / (setting.max - setting.min) * 100}%`;
@@ -47,6 +50,13 @@
     } finally { busy = ""; }
   }
 
+  async function preview() {
+    busy = "preview"; error = ""; saved = "";
+    try { await invoke("preview_startup_tune", { id }); }
+    catch (reason) { error = String(reason); }
+    finally { busy = ""; }
+  }
+
   async function calibrate(name: string, start: boolean, how = "") {
     if (start && !window.confirm(`Calibrate the ${name.toLowerCase()}? ${how} This replaces its saved calibration.`)) return;
     busy = name; error = ""; saved = "";
@@ -59,6 +69,7 @@
   }
 </script>
 
+{#if !only || shown.length}
 <section class="panel">
   <div class="head">
     <h2>Settings on the device</h2>
@@ -70,7 +81,7 @@
   {#if busy === "read"}<Spinner label="Asking the device…" />{/if}
 
   {#if found}
-    {#if found.calibrations.length}
+    {#if found.calibrations.length && !only}
       <div class="calibrations">
         {#each found.calibrations as [name, how] (name)}
           {#if calibrating === name}
@@ -89,11 +100,17 @@
           {#each shown.filter((setting) => setting.group === group) as setting (setting.key)}
             {#if setting.value === null}
               <p class="unknown"><span>{setting.label}</span><span>Unrecognised value, left alone</span></p>
+            {:else if setting.readonly}
+              <p class="unknown"><span>{setting.label}</span><span>{setting.value ? "Connected" : "Nothing connected"}</span></p>
+            {:else if setting.colour}
+              <label class="choice"><span>{setting.label}</span>
+                <input type="color" value={hex(setting.value)} onchange={(event) => write(setting, parseInt(event.currentTarget.value.slice(1), 16), event.currentTarget)} /></label>
             {:else if setting.choices.length}
               <label class="choice"><span>{setting.label}</span>
                 <select value={String(setting.value)} onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)}>
                   {#each setting.choices as choice (choice.value)}<option value={String(choice.value)}>{choice.label}</option>{/each}
                 </select></label>
+              {#if setting.key === "startupTune"}<button type="button" onclick={preview} disabled={!!busy}>Play this tune</button>{/if}
             {:else}
               <label class="slider"><span>{setting.label}<output>{setting.value}{setting.unit}</output></span>
                 <input type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value}
@@ -105,6 +122,7 @@
     </div>
   {/if}
 </section>
+{/if}
 
 <style>
   .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); margin-bottom: 14px; }

@@ -4,7 +4,7 @@
   import ServiceStatus from "../components/ServiceStatus.svelte";
   import Spinner from "../components/Spinner.svelte";
   import Icon from "../components/Icon.svelte";
-  import { CREDIT } from "../pictures.svelte";
+  import AboutPanel from "../components/AboutPanel.svelte";
   import { privacy } from "../privacy.svelte";
   import UpdatesPanel from "../components/UpdatesPanel.svelte";
   import { onMount } from "svelte";
@@ -14,7 +14,7 @@
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Appearance" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced";
+  type Section = "General" | "Appearance" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
   const sections: { id: Section; hint: string; icon: string }[] = [
     { id: "General", hint: "Startup, tray and privacy", icon: "settings" },
     { id: "Appearance", hint: "Theme, colour and density", icon: "density" },
@@ -23,6 +23,7 @@
     { id: "Updates", hint: "Versions and channel", icon: "refresh" },
     { id: "Status", hint: "Services and pings", icon: "plug" },
     { id: "Advanced", hint: "Diagnostics and setup", icon: "wrench" },
+    { id: "About", hint: "Version, links and credits", icon: "info" },
   ];
   let sync = $state<"" | "saving" | "synced" | "signed_out" | "offline">("");
   const syncText = {
@@ -208,11 +209,8 @@
             keyboardOutput = enabled; return "Keyboard output updated.";
           }), busy || info.platform !== "Windows")}
         </section>
-        <section class="card">
-          {@render heading("info", "About", "This copy of KimDog Controller.")}
-          <p>{info.name} {info.version} · {info.platform}</p>
-          <p class="hint">{CREDIT}</p>
-        </section>
+      {:else if section === "About" && info}
+        <AboutPanel version={info.version} platform={info.platform} onUpdates={() => section = "Updates"} />
       {:else if section === "Status"}
         <ServiceStatus />
       {:else if section === "Updates"}

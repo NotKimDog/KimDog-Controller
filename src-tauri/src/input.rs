@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Binding {
@@ -216,6 +217,34 @@ pub struct Shifter {
     pub device_name: String,
     pub source_buttons: [u8; 8],
     pub output_buttons: [u8; 8],
+    /// Raises the vJoy throttle for a moment on a downshift.
+    pub blip: bool,
+    pub blip_percent: u8,
+    pub blip_ms: u16,
+}
+
+/// Watches the H-pattern for downshifts.
+#[derive(Default)]
+struct Blip {
+    last_gear: Option<usize>,
+    until: Option<Instant>,
+}
+
+impl Blip {
+    /// The throttle to hold, from 0 to 1, while a blip is running. Gear 0 is
+    /// reverse, and neutral between two gears is passed over.
+    fn step(&mut self, gear: Option<usize>, shifter: &Shifter, now: Instant) -> Option<f64> {
+        if let Some(gear) = gear {
+            let down_one = self.last_gear == Some(gear + 1) && gear >= 1;
+            if shifter.blip && down_one {
+                self.until = Some(now + Duration::from_millis(shifter.blip_ms.min(1000).into()));
+            }
+            self.last_gear = Some(gear);
+        }
+        self.until
+            .filter(|&until| shifter.blip && now < until)
+            .map(|_| f64::from(shifter.blip_percent.min(100)) / 100.)
+    }
 }
 
 impl Shifter {
@@ -1171,6 +1200,7 @@ mod windows_input {
         let mut last_filtered = Instant::now();
         let mut monitor = health::Monitor::default();
         let mut held_handbrake = false;
+        let mut blip = Blip::default();
         let mut previous_handbrake: Option<(String, bool, u8, u8)> = None;
         let mut last_axes = Instant::now() - Duration::from_millis(16);
         while let Some(state) = weak.upgrade() {
@@ -1453,7 +1483,12 @@ mod windows_input {
                 last_filtered = filtered_at;
             }
             if virtual_enabled || virtual_was_enabled {
-                let inputs = pedal_trace.map(|sample| sample.map(|sample| sample.output));
+                let mut inputs = pedal_trace.map(|sample| sample.map(|sample| sample.output));
+                // Only ever adds to the driver's own throttle.
+                let gear = gear.filter(|_| !conflict);
+                if let Some(level) = blip.step(gear, shifter, Instant::now()) {
+                    inputs[0] = inputs[0].map(|throttle| throttle.max(level));
+                }
                 virtual_output.submit(super::vjoy::Sample {
                     pedals_enabled: virtual_pedals.enabled,
                     inputs,
@@ -1791,6 +1826,32 @@ mod tests {
         assert!(settings.button_pressed(Some(0.48), true));
         assert!(!settings.button_pressed(Some(0.45), true));
         assert!(!settings.button_pressed(None, true));
+    }
+
+    #[test]
+    fn a_blip_follows_a_single_downshift_only() {
+        let shifter = Shifter {
+            blip: true,
+            blip_percent: 40,
+            blip_ms: 100,
+            ..Default::default()
+        };
+        let start = Instant::now();
+        let mut blip = Blip::default();
+        assert_eq!(blip.step(Some(3), &shifter, start), None);
+        assert_eq!(blip.step(None, &shifter, start), None);
+        assert_eq!(blip.step(Some(2), &shifter, start), Some(0.4));
+        assert_eq!(
+            blip.step(Some(2), &shifter, start + Duration::from_millis(101)),
+            None
+        );
+        // Up, two down at once and into reverse do nothing.
+        let later = start + Duration::from_secs(1);
+        for gear in [4, 2, 1, 0] {
+            let level = blip.step(Some(gear), &shifter, later);
+            assert_eq!(level.is_some(), gear == 1);
+            blip.until = None;
+        }
     }
 
     #[test]

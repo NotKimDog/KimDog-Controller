@@ -21,6 +21,7 @@ const WHEEL: u8 = 0x17;
 const PEDALS: u8 = 0x19;
 const SHIFTER: u8 = 0x1a;
 const HANDBRAKE: u8 = 0x1b;
+const DASH: u8 = 0x14;
 const ANSWER_WITHIN: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy)]
@@ -38,6 +39,16 @@ enum Kind {
     },
     /// Labels and the number each one is on the wire.
     Choice(&'static [(&'static str, u32)]),
+    /// Red, green and blue.
+    Colour,
+    /// One byte of a longer value, picked from a list.
+    BytePick(usize, &'static [(&'static str, u32)]),
+    /// One byte of a longer value, as a percentage.
+    BytePercent(usize),
+    /// One on/off bit of a longer value: which byte, which bit.
+    Bit(usize, u8),
+    /// Shown only: whether something is plugged into a hub port.
+    Port { pedals: bool },
 }
 
 struct Item {
@@ -79,6 +90,7 @@ const fn percent_float() -> Kind {
     }
 }
 const ON_OFF: Kind = Kind::Choice(&[("Off", 0), ("On", 1)]);
+const OFF_ON: &[(&str, u32)] = &[("Off", 0), ("On", 1)];
 const AXIS_DIRECTION: Kind = Kind::Choice(&[("Normal", 0), ("Reversed", 1)]);
 
 #[allow(clippy::too_many_arguments)]
@@ -294,6 +306,37 @@ static BASE_ITEMS: &[Item] = &[
         Kind::Choice(&[("Off", 0), ("On", 85)]),
     ),
     Item {
+        key: "startupTune",
+        group: "Base",
+        label: "Startup tune",
+        address: None,
+        read: 42,
+        write: 42,
+        read_id: &[67, 2],
+        write_id: &[67, 1],
+        size: 1,
+        kind: Kind::Choice(&[
+            ("Tune 1", 1),
+            ("Tune 2", 2),
+            ("Tune 3", 3),
+            ("Tune 4", 4),
+            ("Tune 5", 5),
+            ("Tune 6", 6),
+            ("Tune 7", 7),
+            ("Tune 8", 8),
+            ("Tune 9", 9),
+            ("Tune 10", 10),
+        ]),
+        warning: None,
+    },
+    main_item(
+        "interpolation",
+        "Force feedback smoothing",
+        &[77],
+        &[76],
+        range(0.0, 10.0, 1.0, "", 10.0, 0.0),
+    ),
+    Item {
         key: "startupSound",
         group: "Base",
         label: "Startup sound",
@@ -334,6 +377,36 @@ const fn knob(key: &'static str, label: &'static str, id: &'static [u8]) -> Item
     )
 }
 
+/// The rim's built-in shortcuts, one bit each of a four-byte value.
+const fn combination(key: &'static str, label: &'static str, byte: usize, bit: u8) -> Item {
+    item(
+        key,
+        "Button combinations",
+        label,
+        RIM_REGISTER,
+        &[19],
+        4,
+        Kind::Bit(byte, bit),
+    )
+}
+
+/// Boxflat names these two commands but not what their values do, so they are
+/// shown as numbers and only where the rim reports 0 or 1.
+const fn unnamed_mode(key: &'static str, label: &'static str, id: &'static [u8]) -> Item {
+    warn(
+        item(
+            key,
+            "Paddles",
+            label,
+            RIM_REGISTER,
+            id,
+            1,
+            Kind::Choice(&[("Setting 0", 0), ("Setting 1", 1)]),
+        ),
+        "What these two values do is not documented. Change it? You can change it back the same way.",
+    )
+}
+
 static WHEEL_ITEMS: &[Item] = &[
     item(
         "paddles",
@@ -362,11 +435,26 @@ static WHEEL_ITEMS: &[Item] = &[
         1,
         Kind::Choice(&[("None", 0), ("Left", 1), ("Right", 2)]),
     ),
+    unnamed_mode("paddleAdaptive", "Paddle adaptive mode", &[11]),
+    unnamed_mode("paddleButton", "Paddle button mode", &[13]),
     knob("knob1", "Knob 1", &[42, 0]),
     knob("knob2", "Knob 2", &[42, 1]),
     knob("knob3", "Knob 3", &[42, 2]),
     knob("knob4", "Knob 4", &[42, 3]),
     knob("knob5", "Knob 5", &[42, 4]),
+    combination("comboStick", "Left stick mode (hold both sticks)", 3, 0),
+    combination("comboBase", "Wheelbase settings (button 34 + d-pad)", 3, 3),
+    combination("combo360", "360 degrees (button 33 + up)", 1, 0),
+    combination("combo540", "540 degrees (button 33 + right)", 1, 1),
+    combination("combo720", "720 degrees (button 33 + down)", 1, 2),
+    combination("combo900", "900 degrees (button 33 + left)", 1, 3),
+    combination(
+        "comboDash",
+        "Switch dash display (button 32 + left or right)",
+        3,
+        1,
+    ),
+    combination("comboCentre", "Set centre (both paddles + button 1)", 3, 5),
 ];
 
 const PEDAL_REGISTER: (u8, u8) = (35, 36);
@@ -526,15 +614,203 @@ static HANDBRAKE_ITEMS: &[Item] = &[
     lever("y5", "At 100%", &[9]),
 ];
 
-static SHIFTER_ITEMS: &[Item] = &[item(
-    "direction",
-    "Shifter",
-    "Direction",
-    (81, 82),
-    &[5],
-    2,
-    AXIS_DIRECTION,
-)];
+const SHIFTER_REGISTER: (u8, u8) = (81, 82);
+const SHIFTER_LIGHTS: &[(&str, u32)] = &[
+    ("Red", 0),
+    ("Amber", 1),
+    ("Yellow", 2),
+    ("Green", 3),
+    ("Cyan", 4),
+    ("Blue", 5),
+    ("Purple", 6),
+    ("White", 7),
+];
+static SHIFTER_ITEMS: &[Item] = &[
+    item(
+        "direction",
+        "Shifter",
+        "Direction",
+        SHIFTER_REGISTER,
+        &[5],
+        2,
+        AXIS_DIRECTION,
+    ),
+    item(
+        "paddleSync",
+        "Sequential",
+        "Act as the paddle shifters",
+        SHIFTER_REGISTER,
+        &[6],
+        2,
+        Kind::Choice(&[("Off", 1), ("On", 2)]),
+    ),
+    item(
+        "lightBrightness",
+        "Sequential",
+        "Button light brightness",
+        SHIFTER_REGISTER,
+        &[3],
+        2,
+        range(0.0, 10.0, 1.0, "", 1.0, 0.0),
+    ),
+    item(
+        "lightOne",
+        "Sequential",
+        "First button colour",
+        SHIFTER_REGISTER,
+        &[4],
+        2,
+        Kind::BytePick(0, SHIFTER_LIGHTS),
+    ),
+    item(
+        "lightTwo",
+        "Sequential",
+        "Second button colour",
+        SHIFTER_REGISTER,
+        &[4],
+        2,
+        Kind::BytePick(1, SHIFTER_LIGHTS),
+    ),
+];
+
+const HUB_REGISTER: (u8, u8) = (100, 100);
+const fn port(key: &'static str, label: &'static str, id: &'static [u8], size: usize) -> Item {
+    item(
+        key,
+        "Ports",
+        label,
+        HUB_REGISTER,
+        id,
+        size,
+        Kind::Port { pedals: false },
+    )
+}
+static HUB_ITEMS: &[Item] = &[
+    item(
+        "pedalsPort",
+        "Ports",
+        "Pedals port",
+        HUB_REGISTER,
+        &[6],
+        2,
+        Kind::Port { pedals: true },
+    ),
+    port("port1", "Port 1", &[3], 2),
+    port("port2", "Port 2", &[4], 2),
+    port("port3", "Port 3", &[5, 1], 1),
+];
+
+const DASH_REGISTER: (u8, u8) = (51, 50);
+const fn dash(
+    key: &'static str,
+    group: &'static str,
+    label: &'static str,
+    id: &'static [u8],
+    size: usize,
+    kind: Kind,
+) -> Item {
+    item(key, group, label, DASH_REGISTER, id, size, kind)
+}
+macro_rules! rev_light {
+    ($number:literal, $index:literal) => {
+        [
+            dash(
+                concat!("revColour", $number),
+                "Rev light colours",
+                concat!("Light ", $number),
+                &[11, 0, $index],
+                3,
+                Kind::Colour,
+            ),
+            dash(
+                concat!("revPercent", $number),
+                "Rev points by percent",
+                concat!("Light ", $number),
+                &[5],
+                10,
+                Kind::BytePercent($index),
+            ),
+            dash(
+                concat!("revRpm", $number),
+                "Rev points by RPM",
+                concat!("Light ", $number),
+                &[14, $index],
+                4,
+                range(2000.0, 18000.0, 100.0, " rpm", 1.0, 0.0),
+            ),
+        ]
+    };
+}
+static REV_LIGHTS: [[Item; 3]; 10] = [
+    rev_light!("1", 0),
+    rev_light!("2", 1),
+    rev_light!("3", 2),
+    rev_light!("4", 3),
+    rev_light!("5", 4),
+    rev_light!("6", 5),
+    rev_light!("7", 6),
+    rev_light!("8", 7),
+    rev_light!("9", 8),
+    rev_light!("10", 9),
+];
+static DASH_ITEMS: &[Item] = &[
+    dash(
+        "revLights",
+        "Dash lights",
+        "Rev lights",
+        &[17, 0],
+        1,
+        Kind::Choice(&[("Off", 0), ("Follow revs", 1), ("Always on", 2)]),
+    ),
+    dash(
+        "flagLights",
+        "Dash lights",
+        "Flag lights",
+        &[17, 2],
+        1,
+        Kind::Choice(&[("Off", 0), ("Follow flags", 1), ("Always on", 2)]),
+    ),
+    dash(
+        "revStyle",
+        "Dash lights",
+        "Rev light style",
+        &[7],
+        1,
+        Kind::Choice(&[("Mode 1", 0), ("Mode 2", 1)]),
+    ),
+    dash(
+        "revBy",
+        "Dash lights",
+        "Rev points are set by",
+        &[13],
+        1,
+        Kind::Choice(&[("Percent", 0), ("RPM", 1)]),
+    ),
+    dash(
+        "revBrightness",
+        "Dash lights",
+        "Rev light brightness",
+        &[10, 0],
+        1,
+        range(0.0, 15.0, 1.0, "", 1.0, 0.0),
+    ),
+    dash(
+        "flagBrightness",
+        "Dash lights",
+        "Flag light brightness",
+        &[10, 2],
+        1,
+        range(0.0, 15.0, 1.0, "", 1.0, 0.0),
+    ),
+    dash(
+        "revBlink",
+        "Dash lights",
+        "Redline blink interval",
+        &[12],
+        4,
+        range(0.0, 1000.0, 50.0, " ms", 1.0, 0.0),
+    ),
+];
 
 fn items(kind: &DeviceKind) -> Vec<&'static Item> {
     match kind {
@@ -548,51 +824,102 @@ fn items(kind: &DeviceKind) -> Vec<&'static Item> {
             .collect(),
         DeviceKind::Handbrake => HANDBRAKE_ITEMS.iter().collect(),
         DeviceKind::Shifter => SHIFTER_ITEMS.iter().collect(),
+        DeviceKind::Meter => DASH_ITEMS
+            .iter()
+            .chain(REV_LIGHTS.iter().flatten())
+            .collect(),
         _ => Vec::new(),
     }
 }
 
-/// What each device can be calibrated for: name, instruction, group, start id, stop id.
-type Calibration = (&'static str, &'static str, u8, u8, u8);
+/// One write of a calibration: the command id and what it carries.
+type Step = (u8, &'static [u8]);
+
+/// What a device can be calibrated for, and the writes that start and finish it.
+struct Calibration {
+    name: &'static str,
+    how: &'static str,
+    group: u8,
+    start: &'static [Step],
+    stop: &'static [Step],
+}
+
+/// Pedals, handbrake and shifter carry the same two bytes either way.
+const fn simple(
+    name: &'static str,
+    how: &'static str,
+    group: u8,
+    start: &'static [Step],
+    stop: &'static [Step],
+) -> Calibration {
+    Calibration {
+        name,
+        how,
+        group,
+        start,
+        stop,
+    }
+}
+
 fn calibrations(kind: &DeviceKind) -> &'static [Calibration] {
     match kind {
-        DeviceKind::Pedals => &[
-            (
-                "Throttle",
-                "Press the throttle all the way down once, then let go.",
-                38,
-                12,
-                16,
-            ),
-            (
-                "Brake",
-                "Press the brake as hard as you ever would once, then let go.",
-                38,
-                13,
-                17,
-            ),
-            (
-                "Clutch",
-                "Press the clutch all the way down once, then let go.",
-                38,
-                14,
-                18,
-            ),
-        ],
-        DeviceKind::Handbrake => &[(
-            "Handbrake",
-            "Pull the handbrake fully once, then release it.",
-            94,
-            3,
-            4,
-        )],
-        DeviceKind::Shifter => &[(
-            "Shifter",
-            "Shift into reverse, then 7th, then reverse again, then neutral.",
-            84,
-            3,
-            4,
-        )],
+        DeviceKind::Pedals => {
+            const PEDALS: &[Calibration] = &[
+                simple(
+                    "Throttle",
+                    "Press the throttle all the way down once, then let go.",
+                    38,
+                    &[(12, &[0, 1])],
+                    &[(16, &[0, 1])],
+                ),
+                simple(
+                    "Brake",
+                    "Press the brake as hard as you ever would once, then let go.",
+                    38,
+                    &[(13, &[0, 1])],
+                    &[(17, &[0, 1])],
+                ),
+                simple(
+                    "Clutch",
+                    "Press the clutch all the way down once, then let go.",
+                    38,
+                    &[(14, &[0, 1])],
+                    &[(18, &[0, 1])],
+                ),
+            ];
+            PEDALS
+        }
+        DeviceKind::Handbrake => {
+            const HANDBRAKE: &[Calibration] = &[simple(
+                "Handbrake",
+                "Pull the handbrake fully once, then release it.",
+                94,
+                &[(3, &[0, 1])],
+                &[(4, &[0, 1])],
+            )];
+            HANDBRAKE
+        }
+        DeviceKind::Shifter => {
+            const SHIFTER: &[Calibration] = &[simple(
+                "Shifter",
+                "Shift into reverse, then 7th, then reverse again, then neutral.",
+                84,
+                &[(3, &[0, 1])],
+                &[(4, &[0, 1])],
+            )];
+            SHIFTER
+        }
+        // The values Boxflat, the open-source MOZA driver for Linux, sends.
+        DeviceKind::Wheel => {
+            const PADDLES: &[Calibration] = &[simple(
+                "Clutch paddles",
+                "Pull both clutch paddles all the way in, then let go.",
+                RIM_REGISTER.1,
+                &[(8, &[5])],
+                &[(8, &[1]), (8, &[2])],
+            )];
+            PADDLES
+        }
         _ => &[],
     }
 }
@@ -608,6 +935,21 @@ fn decode(item: &Item, bytes: &[u8]) -> Option<f64> {
             .fold(0u32, |sum, &byte| sum << 8 | u32::from(byte))
     };
     match item.kind {
+        Kind::Colour => Some(f64::from(integer())),
+        Kind::BytePick(index, choices) => {
+            let wire = u32::from(bytes[index]);
+            choices
+                .iter()
+                .any(|&(_, value)| value == wire)
+                .then_some(f64::from(wire))
+        }
+        Kind::BytePercent(index) => (bytes[index] <= 100).then(|| f64::from(bytes[index])),
+        Kind::Bit(index, bit) => Some(f64::from((bytes[index] >> bit) & 1)),
+        Kind::Port { pedals } => {
+            let wire = integer();
+            let connected = if pedals { wire >> 8 >= 1 } else { wire <= 1 };
+            Some(f64::from(u8::from(connected)))
+        }
         Kind::Choice(choices) => {
             let wire = integer();
             choices
@@ -659,8 +1001,41 @@ fn encode(item: &Item, shown: f64) -> Result<Vec<u8>, String> {
             }
             wire.round()
         }
+        Kind::Colour if (0.0..=f64::from(0x00ff_ffff)).contains(&shown) => shown.round(),
+        _ => return Err(refused()),
     };
     Ok((wire as u32).to_be_bytes()[4 - item.size..].to_vec())
+}
+
+/// The bytes to send. Where a setting is only part of a longer value, the rest
+/// is kept as the device had it.
+fn patched(item: &Item, shown: f64, old: &[u8]) -> Result<Vec<u8>, String> {
+    let refused = || format!("{} is outside its supported range.", item.label);
+    let mut bytes = old.to_vec();
+    match item.kind {
+        Kind::BytePick(index, choices) => {
+            let &(_, value) = choices
+                .iter()
+                .find(|&&(_, value)| f64::from(value) == shown)
+                .ok_or_else(refused)?;
+            bytes[index] = value as u8;
+        }
+        Kind::BytePercent(index) => {
+            if !(0.0..=100.0).contains(&shown) {
+                return Err(refused());
+            }
+            bytes[index] = shown.round() as u8;
+        }
+        Kind::Bit(index, bit) => {
+            if shown != 0.0 && shown != 1.0 {
+                return Err(refused());
+            }
+            bytes[index] = bytes[index] & !(1 << bit) | (shown as u8) << bit;
+        }
+        Kind::Port { .. } => return Err(format!("{} can only be read.", item.label)),
+        _ => return encode(item, shown),
+    }
+    Ok(bytes)
 }
 
 /// The value bytes of a reply. Some firmware pads a one-byte gain to two with a
@@ -697,15 +1072,15 @@ fn read_all<T: Read + Write>(
             continue;
         };
         for reply in replies {
-            let answered = wanted.iter().position(|item| {
-                reply.group == item.read | 0x80
+            for (item, slot) in wanted.iter().zip(&mut found) {
+                if reply.group == item.read | 0x80
                     && reply.device == response_device(item.address.unwrap_or(address))
                     && reply.payload.starts_with(item.read_id)
-                    && value_in(item, &reply.payload[item.read_id.len()..]).is_some()
-            });
-            if let Some(index) = answered {
-                let item = wanted[index];
-                found[index] = value_in(item, &reply.payload[item.read_id.len()..]);
+                {
+                    if let Some(value) = value_in(item, &reply.payload[item.read_id.len()..]) {
+                        *slot = Some(value);
+                    }
+                }
             }
         }
     }
@@ -714,6 +1089,7 @@ fn read_all<T: Read + Write>(
 
 struct Target {
     kind: DeviceKind,
+    items: Vec<&'static Item>,
     port: String,
     /// Addresses to try, the likeliest first.
     addresses: Vec<u8>,
@@ -728,7 +1104,20 @@ fn target(state: &AppState, id: &str) -> Result<Target, String> {
     if !device.manufacturer.eq_ignore_ascii_case("MOZA") {
         return Err("KimDog can only change settings stored on MOZA hardware.".into());
     }
+    let name = device.name.to_ascii_uppercase();
+    let hub = name.contains("HUB");
+    let mut wanted = if hub {
+        HUB_ITEMS.iter().collect()
+    } else {
+        items(&device.kind)
+    };
+    // The H-pattern shifter has no sequential lights or paddle mode.
+    if name.contains("HGP") {
+        wanted.retain(|item| item.group != "Sequential");
+    }
     let address = match device.kind {
+        _ if hub => MAIN,
+        DeviceKind::Meter => DASH,
         DeviceKind::Wheelbase => BASE,
         DeviceKind::Wheel => WHEEL,
         DeviceKind::Pedals => PEDALS,
@@ -760,6 +1149,7 @@ fn target(state: &AppState, id: &str) -> Result<Target, String> {
         .ok_or("Connect the wheelbase this device plugs into.")?;
     Ok(Target {
         kind: device.kind.clone(),
+        items: wanted,
         port,
         addresses,
     })
@@ -781,6 +1171,10 @@ pub struct Setting {
     step: f64,
     unit: &'static str,
     choices: Vec<Choice>,
+    /// The value is a colour, as 0xRRGGBB.
+    colour: bool,
+    /// Shown, never written.
+    readonly: bool,
     /// Missing when the device's answer was not one KimDog understands.
     value: Option<f64>,
     warning: Option<&'static str>,
@@ -801,15 +1195,18 @@ fn view(item: &'static Item, bytes: &[u8]) -> Setting {
             unit,
             ..
         } => (min, max, step, unit),
-        Kind::Choice(_) => (0.0, 0.0, 0.0, ""),
+        Kind::BytePercent(_) => (0.0, 100.0, 1.0, "%"),
+        _ => (0.0, 0.0, 0.0, ""),
     };
-    let choices = match item.kind {
-        Kind::Choice(choices) => choices
-            .iter()
-            .map(|&(label, value)| Choice { label, value })
-            .collect(),
-        Kind::Range { .. } => Vec::new(),
+    let list: &[(&str, u32)] = match item.kind {
+        Kind::Choice(choices) | Kind::BytePick(_, choices) => choices,
+        Kind::Bit(..) => OFF_ON,
+        _ => &[],
     };
+    let choices = list
+        .iter()
+        .map(|&(label, value)| Choice { label, value })
+        .collect();
     Setting {
         key: item.key,
         group: item.group,
@@ -819,6 +1216,8 @@ fn view(item: &'static Item, bytes: &[u8]) -> Setting {
         step,
         unit,
         choices,
+        colour: matches!(item.kind, Kind::Colour),
+        readonly: matches!(item.kind, Kind::Port { .. }),
         value: decode(item, bytes),
         warning: item.warning,
     }
@@ -826,7 +1225,7 @@ fn view(item: &'static Item, bytes: &[u8]) -> Setting {
 
 fn read_settings(state: &AppState, id: &str) -> Result<Found, String> {
     let target = target(state, id)?;
-    let wanted = items(&target.kind);
+    let wanted = target.items.clone();
     crate::wheelbase_apply::with_port(state, &target.port, |session| {
         let mut settings = Vec::new();
         for &address in &target.addresses {
@@ -843,35 +1242,40 @@ fn read_settings(state: &AppState, id: &str) -> Result<Found, String> {
         if settings.is_empty() {
             return Err("The device did not answer any settings questions.".into());
         }
+        // A rim without clutch paddles has no paddle mode to report.
+        let paddles = target.kind != DeviceKind::Wheel
+            || settings.iter().any(|setting| setting.key == "paddles");
         Ok(Found {
-            settings,
             calibrations: calibrations(&target.kind)
                 .iter()
-                .map(|&(name, how, ..)| (name, how))
+                .filter(|_| paddles)
+                .map(|calibration| (calibration.name, calibration.how))
                 .collect(),
+            settings,
         })
     })
 }
 
 fn write_setting(state: &AppState, id: &str, key: &str, value: f64) -> Result<f64, String> {
     let target = target(state, id)?;
-    let item = items(&target.kind)
-        .into_iter()
+    let item = target
+        .items
+        .iter()
+        .copied()
         .find(|item| item.key == key)
         .ok_or("Unknown setting.")?;
-    let bytes = encode(item, value)?;
     crate::wheelbase_apply::with_port(state, &target.port, |session| {
         let failed = |error: io::Error| error.to_string();
         for &address in &target.addresses {
             let before = read_all(session, address, &[item]).map_err(failed)?;
             // Only write where the current value was understood.
-            if before[0]
+            let Some(old) = before[0]
                 .as_deref()
-                .and_then(|old| decode(item, old))
-                .is_none()
-            {
+                .filter(|old| decode(item, old).is_some())
+            else {
                 continue;
-            }
+            };
+            let bytes = patched(item, value, old)?;
             session
                 .send(
                     item.write,
@@ -897,21 +1301,31 @@ fn write_setting(state: &AppState, id: &str, key: &str, value: f64) -> Result<f6
 
 fn run_calibration(state: &AppState, id: &str, name: &str, start: bool) -> Result<(), String> {
     let target = target(state, id)?;
-    let &(_, _, group, begin, end) = calibrations(&target.kind)
+    let calibration = calibrations(&target.kind)
         .iter()
-        .find(|calibration| calibration.0 == name)
+        .find(|calibration| calibration.name == name)
         .ok_or("This device cannot be calibrated that way.")?;
-    let wanted = items(&target.kind);
+    let wanted = target.items.clone();
     crate::wheelbase_apply::with_port(state, &target.port, |session| {
         let failed = |error: io::Error| error.to_string();
         // Send it only to the address that actually answers.
         for &address in &target.addresses {
             let found = read_all(session, address, &wanted[..1]).map_err(failed)?;
             if found[0].is_some() {
-                let command = if start { begin } else { end };
-                return session
-                    .send(group, address, &[command], &[0, 1])
-                    .map_err(failed);
+                let steps = if start {
+                    calibration.start
+                } else {
+                    calibration.stop
+                };
+                for (index, &(command, data)) in steps.iter().enumerate() {
+                    if index > 0 {
+                        std::thread::sleep(Duration::from_millis(60));
+                    }
+                    session
+                        .send(calibration.group, address, &[command], data)
+                        .map_err(failed)?;
+                }
+                return Ok(());
             }
         }
         Err("The device did not answer, so calibration was not started.".into())
@@ -939,6 +1353,45 @@ pub async fn write_device_setting(
     state.onboarding.read().require_complete()?;
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || write_setting(&state, &id, &key, value))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Plays the startup tune the base has selected.
+fn preview_tune(state: &AppState, id: &str) -> Result<(), String> {
+    let target = target(state, id)?;
+    let item = target
+        .items
+        .iter()
+        .copied()
+        .find(|item| item.key == "startupTune")
+        .ok_or("This device has no startup tune.")?;
+    crate::wheelbase_apply::with_port(state, &target.port, |session| {
+        let failed = |error: io::Error| error.to_string();
+        for &address in &target.addresses {
+            let found = read_all(session, address, &[item]).map_err(failed)?;
+            let Some(tune) = found[0]
+                .as_deref()
+                .filter(|tune| decode(item, tune).is_some())
+            else {
+                continue;
+            };
+            return session
+                .send(item.write, address, &[67, 0], tune)
+                .map_err(failed);
+        }
+        Err("The base did not answer.".into())
+    })
+}
+
+#[tauri::command]
+pub async fn preview_startup_tune(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || preview_tune(&state, &id))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1009,6 +1462,23 @@ mod tests {
     }
 
     #[test]
+    fn changing_part_of_a_value_keeps_the_rest() {
+        let centre = find(DeviceKind::Wheel, "comboCentre");
+        let old = [7, 1, 9, 0b0000_0001];
+        assert_eq!(patched(centre, 1.0, &old).unwrap(), [7, 1, 9, 0b0010_0001]);
+        assert_eq!(patched(centre, 0.0, &old).unwrap(), old);
+        assert!(patched(centre, 2.0, &old).is_err());
+
+        let second = find(DeviceKind::Shifter, "lightTwo");
+        assert_eq!(patched(second, 5.0, &[3, 0]).unwrap(), [3, 5]);
+        assert_eq!(decode(second, &[3, 5]), Some(5.0));
+        assert!(patched(second, 8.0, &[3, 0]).is_err());
+
+        let port = &HUB_ITEMS[0];
+        assert!(patched(port, 1.0, &[0, 0]).is_err());
+    }
+
+    #[test]
     fn every_setting_has_its_own_key() {
         for kind in [
             DeviceKind::Wheelbase,
@@ -1016,6 +1486,7 @@ mod tests {
             DeviceKind::Pedals,
             DeviceKind::Handbrake,
             DeviceKind::Shifter,
+            DeviceKind::Meter,
         ] {
             let all = items(&kind);
             let keys: std::collections::BTreeSet<_> = all.iter().map(|item| item.key).collect();

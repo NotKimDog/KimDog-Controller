@@ -35,7 +35,7 @@
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
   let health = $state<BaseHealth | null>(null);
-  const adjustable = $derived(device.manufacturer === "MOZA" && ["wheelbase", "wheel", "pedals", "handbrake", "shifter"].includes(device.kind));
+  const adjustable = $derived(device.manufacturer === "MOZA" && (["wheelbase", "wheel", "pedals", "handbrake", "shifter", "meter"].includes(device.kind) || /hub/i.test(device.name)));
   let error = $state("");
 
   const hex = (value: number) => value.toString(16).toUpperCase().padStart(4, "0");
