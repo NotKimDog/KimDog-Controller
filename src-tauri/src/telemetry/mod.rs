@@ -1,12 +1,12 @@
 #[cfg(windows)]
 mod carx_setup;
-mod f1;
-#[cfg(windows)]
-mod farming;
 pub mod forward;
 mod games;
+use games::codemasters::f1;
 #[cfg(test)]
 use games::decode_scs;
+#[cfg(windows)]
+use games::farming;
 pub mod install;
 
 use serde::{Deserialize, Serialize};

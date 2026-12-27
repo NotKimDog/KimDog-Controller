@@ -275,7 +275,7 @@ pub(crate) fn start(state: &std::sync::Arc<crate::state::AppState>) {
         let documents = initial.documents.clone();
         drop(initial);
         let settings = documents.join("KimDog Controller");
-        if !crate::settings_sync::preferences(&settings).automatic_telemetry_setup {
+        if !crate::account::settings_sync::preferences(&settings).automatic_telemetry_setup {
             return;
         }
         let integrations = super::supported_games();
@@ -283,17 +283,17 @@ pub(crate) fn start(state: &std::sync::Arc<crate::state::AppState>) {
         loop {
             let Some(state) = app.upgrade() else { return };
             if state.rgb_stop.load(Ordering::Acquire)
-                || !crate::settings_sync::preferences(&settings).automatic_telemetry_setup
+                || !crate::account::settings_sync::preferences(&settings).automatic_telemetry_setup
             {
                 return;
             }
             drop(state);
-            let Ok(config) = crate::game_config::read(&documents) else {
+            let Ok(config) = crate::games::config::read(&documents) else {
                 return;
             };
             let running =
-                crate::game_detection::running_games(&mut system, config.games, Some(&documents));
-            match crate::game_installations::discover(&documents, None) {
+                crate::games::detection::running_games(&mut system, config.games, Some(&documents));
+            match crate::games::installations::discover(&documents, None) {
                 Ok(installed) => {
                     for game in installed {
                         if !game.executable.is_file() {

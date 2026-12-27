@@ -60,7 +60,7 @@ struct Interface {
 impl Interface {
     fn load() -> Result<Self, &'static str> {
         // Loading a library left behind by a removed vJoy would stop it being replaced.
-        if !crate::requirements::vjoy_installed() {
+        if !crate::app::requirements::vjoy_installed() {
             return Err("vJoy is not installed".into());
         }
         let path = ["ProgramW6432", "ProgramFiles"]

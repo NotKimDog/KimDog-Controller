@@ -6,7 +6,7 @@
 use crate::{
     devices::{DeviceKind, DeviceSummary},
     state::AppState,
-    wheelbase_apply::Session,
+    wheelbase::apply::Session,
 };
 use std::{collections::HashMap, sync::Arc, time::Duration};
 

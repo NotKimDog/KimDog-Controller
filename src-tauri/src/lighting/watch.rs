@@ -1,0 +1,308 @@
+//! Keeps track of what is plugged into the base while the app runs.
+//!
+//! An empty socket never answers, and waiting for it would stall the light
+//! animations. So questions are sent and the answers collected on later passes.
+//!
+//! The HGP shifter restarts when it is asked for its name over and over, so it
+//! is asked only until it answers. After that the base's own log says when it
+//! leaves or arrives.
+
+use crate::{
+    devices::{firmware, protocol::response_device},
+    state::AppState,
+    wheelbase::apply::Session,
+};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
+
+/// Steering wheel, shifter, handbrake.
+const ADDRESSES: [u8; 3] = [0x17, 0x1a, 0x1b];
+const SHIFTER: usize = 1;
+const SHIFTER_TRIES: u8 = 3;
+/// The wheelbase itself, asked only for its firmware.
+const BASE: u8 = 0x13;
+const FIRMWARE_TRIES: u8 = 3;
+/// How the base's log names the shifter's socket.
+const SHIFTER_SOCKET: &str = "dev_id: 10 ";
+const ASK_EVERY: Duration = Duration::from_millis(1000);
+/// Allows for a couple of lost replies.
+const GONE_AFTER: Duration = Duration::from_millis(3500);
+/// A restarting shifter is back well within this.
+const UNPLUGGED_AFTER: Duration = Duration::from_secs(6);
+
+/// What the base reports about itself.
+#[derive(Default)]
+pub struct BaseHealth {
+    /// Controller, power stage and motor temperatures in degrees Celsius.
+    pub temperatures: [Option<f32>; 3],
+    pub error: Option<u16>,
+    pub at: Option<Instant>,
+}
+
+impl BaseHealth {
+    /// One reply to a status question: which reading, then its value.
+    fn note(&mut self, payload: &[u8], now: Instant) {
+        let &[id, high, low] = payload else { return };
+        let value = u16::from_be_bytes([high, low]);
+        match id {
+            2 => self.error = Some(value),
+            // Sent in hundredths of a degree; anything implausible is ignored.
+            4..=6 => {
+                let celsius = f32::from(value) / 100.0;
+                if !(1.0..150.0).contains(&celsius) {
+                    return;
+                }
+                self.temperatures[usize::from(id - 4)] = Some(celsius);
+            }
+            _ => return,
+        }
+        self.at = Some(now);
+    }
+}
+
+#[derive(Default)]
+pub struct Watch {
+    asked: Option<Instant>,
+    began: Option<Instant>,
+    seen: [Option<(String, Instant)>; 3],
+    ticked: Option<Instant>,
+    shifter_tries: u8,
+    shifter_lost: Option<Instant>,
+    /// Times each address has been asked for its firmware: the three sockets, then the base.
+    firmware_tries: [u8; 4],
+}
+
+impl Watch {
+    fn note(&mut self, device: u8, payload: &[u8], now: Instant) {
+        let Some(slot) = ADDRESSES
+            .iter()
+            .position(|&address| response_device(address) == device)
+        else {
+            return;
+        };
+        let text = payload.strip_prefix(&[1]).unwrap_or(payload);
+        if text.len() > 32
+            || !text
+                .iter()
+                .all(|byte| *byte == 0 || (32..=126).contains(byte))
+        {
+            return;
+        }
+        // A hardware tag such as " # S01" follows the name.
+        let text = String::from_utf8_lossy(text);
+        let name = text.split(" #").next().unwrap_or_default();
+        let name = name.trim_matches(['\0', ' ']);
+        if !name.is_empty() {
+            self.seen[slot] = Some((name.to_owned(), now));
+        }
+    }
+
+    /// Records a firmware code, or asks for it while it is still unknown.
+    fn ask_firmware(
+        &mut self,
+        port: &mut Session<Box<dyn serialport::SerialPort>>,
+        app: &AppState,
+    ) -> io::Result<()> {
+        let sockets = ADDRESSES.into_iter().chain([BASE]);
+        for (slot, address) in sockets.enumerate() {
+            let key = format!("{address:x}");
+            if slot < ADDRESSES.len() && self.seen[slot].is_none() {
+                // Gone: whatever comes next gets asked afresh.
+                self.firmware_tries[slot] = 0;
+                let mut codes = app.firmware.write();
+                codes.remove(&key);
+                codes.remove(&format!("{key}/hw"));
+                continue;
+            }
+            // Once only for the shifter, which dislikes being asked things.
+            let limit = if slot == SHIFTER { 1 } else { FIRMWARE_TRIES };
+            let (firmware, hardware) = {
+                let codes = app.firmware.read();
+                (
+                    codes.contains_key(&key),
+                    codes.contains_key(&format!("{key}/hw")),
+                )
+            };
+            if self.firmware_tries[slot] < limit && !(firmware && hardware) {
+                self.firmware_tries[slot] += 1;
+                if !firmware {
+                    port.ask_firmware(address)?;
+                }
+                if !hardware {
+                    port.ask_hardware(address)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A line of the base's log.
+    fn hear(&mut self, line: &str, now: Instant) {
+        if !line.contains(SHIFTER_SOCKET) {
+            return;
+        }
+        if line.contains("Disconnected") {
+            self.shifter_lost.get_or_insert(now);
+        } else if line.contains("successful") {
+            self.shifter_lost = None;
+            if self.seen[SHIFTER].is_none() {
+                self.shifter_tries = 0;
+            }
+        }
+    }
+
+    fn current(&self, slot: usize, now: Instant) -> Option<&str> {
+        self.seen[slot]
+            .as_ref()
+            .filter(|(_, at)| {
+                if slot == SHIFTER {
+                    self.shifter_lost
+                        .is_none_or(|lost| now.duration_since(lost) < UNPLUGGED_AFTER)
+                } else {
+                    now.duration_since(*at) < GONE_AFTER
+                }
+            })
+            .map(|(name, _)| name.as_str())
+    }
+
+    /// Time spent not listening does not count as silence.
+    fn resume(&mut self, now: Instant) {
+        if self
+            .ticked
+            .replace(now)
+            .is_some_and(|last| now.duration_since(last) > ASK_EVERY * 2)
+        {
+            for (_, at) in self.seen.iter_mut().flatten() {
+                *at = now;
+            }
+        }
+    }
+
+    /// Collects any answers, asks again when due and publishes the result.
+    pub fn tick(
+        &mut self,
+        port: &mut Session<Box<dyn serialport::SerialPort>>,
+        app: &AppState,
+    ) -> io::Result<()> {
+        let now = Instant::now();
+        let began = *self.began.get_or_insert(now);
+        self.resume(now);
+        for reply in port.pending()? {
+            if reply.group == 7 | 0x80 {
+                self.note(reply.device, &reply.payload, now);
+            } else if reply.group == 15 | 0x80 || reply.group == 8 | 0x80 {
+                let from = ADDRESSES
+                    .into_iter()
+                    .chain([BASE])
+                    .find(|&address| response_device(address) == reply.device);
+                if let (Some(address), Some(code)) = (from, firmware::decode(&reply.payload)) {
+                    let suffix = if reply.group == 8 | 0x80 { "/hw" } else { "" };
+                    app.firmware
+                        .write()
+                        .insert(format!("{address:x}{suffix}"), code);
+                }
+            } else if reply.group == 43 | 0x80 && reply.device == response_device(BASE) {
+                app.base_health.write().note(&reply.payload, now);
+            } else if reply.group == 0x0e {
+                let line = String::from_utf8_lossy(&reply.payload);
+                self.hear(&line, now);
+            }
+        }
+        // Gone for good: forget it, and ask again if something new turns up.
+        if self.current(SHIFTER, now).is_none() && self.seen[SHIFTER].is_some() {
+            self.seen[SHIFTER] = None;
+            self.shifter_lost = None;
+        }
+        if self
+            .asked
+            .is_none_or(|at| now.duration_since(at) >= ASK_EVERY)
+        {
+            for (slot, address) in ADDRESSES.into_iter().enumerate() {
+                if slot == SHIFTER {
+                    if self.seen[SHIFTER].is_some() || self.shifter_tries >= SHIFTER_TRIES {
+                        continue;
+                    }
+                    self.shifter_tries += 1;
+                }
+                port.ask_identity(address)?;
+            }
+            self.ask_firmware(port, app)?;
+            for id in [2, 4, 5, 6] {
+                port.send(43, BASE, &[id], &[0, 1])?;
+            }
+            self.asked = Some(now);
+        }
+        // Say nothing until everything has had a chance to answer.
+        if now.duration_since(began) >= ASK_EVERY / 4 {
+            let settled = now.duration_since(began) >= GONE_AFTER;
+            let rim = self.current(0, now).map(str::to_owned);
+            if rim.is_some() || settled {
+                *app.wheel_rim.write() = rim;
+            }
+            let found: Vec<String> = [1, 2]
+                .into_iter()
+                .filter_map(|slot| self.current(slot, now).map(str::to_owned))
+                .collect();
+            if !found.is_empty() || settled {
+                *app.base_accessories.write() = found;
+            }
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembers_who_answered_until_they_fall_silent() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        watch.note(response_device(0x17), b"\x01TSW", now);
+        watch.note(response_device(0x1b), b"HB # S01\0\0", now);
+        watch.note(response_device(0x13), b"R12", now);
+        assert_eq!(watch.current(0, now), Some("TSW"));
+        assert_eq!(watch.current(1, now), None);
+        assert_eq!(watch.current(2, now), Some("HB"));
+        assert_eq!(watch.current(0, now + GONE_AFTER), None);
+    }
+
+    #[test]
+    fn reads_base_temperatures_and_ignores_nonsense() {
+        let mut health = BaseHealth::default();
+        let now = Instant::now();
+        health.note(&[6, 0x0d, 0xac], now);
+        health.note(&[4, 0, 0], now);
+        health.note(&[5], now);
+        assert_eq!(health.temperatures, [None, None, Some(35.0)]);
+    }
+
+    #[test]
+    fn a_pause_in_listening_drops_nothing() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        watch.resume(now);
+        watch.note(response_device(0x17), b"\x01TSW", now);
+        let later = now + GONE_AFTER * 2;
+        watch.resume(later);
+        assert_eq!(watch.current(0, later), Some("TSW"));
+    }
+
+    #[test]
+    fn follows_the_shifter_through_the_base_log() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        watch.note(response_device(0x1a), b"\x01H Shifter # S00", now);
+        assert_eq!(
+            watch.current(SHIFTER, now + GONE_AFTER * 10),
+            Some("H Shifter")
+        );
+        watch.hear("daemon_uartdev.c:199 dev_id: 10  Disconnected", now);
+        watch.hear("port[2] dev_id: 10 successful connec", now);
+        assert!(watch.current(SHIFTER, now + UNPLUGGED_AFTER).is_some());
+        watch.hear("daemon_uartdev.c:199 dev_id: 10  Disconnected", now);
+        assert_eq!(watch.current(SHIFTER, now + UNPLUGGED_AFTER), None);
+    }
+}

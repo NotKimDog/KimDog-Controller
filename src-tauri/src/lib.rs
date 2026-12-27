@@ -1,36 +1,15 @@
 mod account;
-mod cloud_sync;
+mod app;
 mod commands;
 mod devices;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-mod discord_presence;
-mod game_config;
-mod game_detection;
-mod game_installations;
-mod haptics;
+mod games;
 mod input;
 mod lighting;
-mod migration;
-mod moza_presets;
-mod onboarding;
-mod pithouse;
-mod preset_compatibility;
-mod preset_import;
 mod presets;
-mod requirements;
-mod rgb;
-mod services;
-mod settings_sync;
-mod share;
-mod stalks;
 mod state;
-mod support;
 mod telemetry;
-mod themes;
-mod updates;
 mod web_server;
 mod wheelbase;
-mod wheelbase_apply;
 
 use state::AppState;
 use std::sync::{atomic::Ordering, Arc};
@@ -77,7 +56,7 @@ fn request_shutdown(app: &tauri::AppHandle, code: i32) {
 fn request_shutdown_with_update(
     app: &tauri::AppHandle,
     code: i32,
-    update: Option<updates::Downloaded>,
+    update: Option<app::updates::Downloaded>,
 ) -> Result<(), String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
     if state.rgb_stop.swap(true, Ordering::AcqRel) {
@@ -140,7 +119,7 @@ fn request_shutdown_with_update(
         }
         if let Some(update) = update {
             let result = if released() {
-                updates::ensure_no_game(&state.documents).and_then(|()| update.install())
+                app::updates::ensure_no_game(&state.documents).and_then(|()| update.install())
             } else {
                 Err("Hardware cleanup timed out. The update was skipped.".into())
             };
@@ -252,7 +231,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(updates::Staging::default());
+        .manage(app::updates::Staging::default());
     #[cfg(windows)]
     let builder = builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
@@ -266,25 +245,25 @@ pub fn run() {
             account::start_account_sign_in,
             account::poll_account_sign_in,
             account::sign_out_account,
-            preset_import::restore_presets,
-            haptics::get_haptics,
+            presets::import::restore_presets,
+            input::haptics::get_haptics,
             devices::wheels::get_wheel_controls,
             devices::wheels::set_wheel_control,
             devices::wheels::test_rev_lights,
-            haptics::set_haptics,
-            haptics::test_haptic,
-            share::get_share_info,
-            share::list_shareable_presets,
-            share::export_setup,
-            share::open_setup,
-            share::save_setup_online,
-            share::open_shared_setup,
-            share::apply_setup,
+            input::haptics::set_haptics,
+            input::haptics::test_haptic,
+            account::share::get_share_info,
+            account::share::list_shareable_presets,
+            account::share::export_setup,
+            account::share::open_setup,
+            account::share::save_setup_online,
+            account::share::open_shared_setup,
+            account::share::apply_setup,
             commands::get_lights_paused,
             commands::set_lights_paused,
             commands::get_windows_autostart,
             commands::set_windows_autostart,
-            support::export_diagnostics,
+            app::support::export_diagnostics,
             commands::get_navigation,
             commands::list_devices,
             commands::get_device_details,
@@ -301,10 +280,10 @@ pub fn run() {
             commands::install_game_telemetry,
             commands::get_game_config,
             commands::get_running_games,
-            game_installations::scan_installed_games,
-            game_installations::launch_installed_game,
-            game_installations::pick_game_path,
-            game_installations::clear_game_path,
+            games::installations::scan_installed_games,
+            games::installations::launch_installed_game,
+            games::installations::pick_game_path,
+            games::installations::clear_game_path,
             commands::get_live_game_telemetry,
             commands::get_active_game_preset,
             commands::get_input,
@@ -312,8 +291,8 @@ pub fn run() {
             commands::save_application_settings,
             commands::list_settings_backups,
             commands::sync_settings,
-            cloud_sync::cloud_sync,
-            services::check_services,
+            account::cloud_sync::cloud_sync,
+            app::services::check_services,
             commands::create_settings_backup,
             commands::queue_settings_restore,
             commands::import_settings_backup,
@@ -331,10 +310,10 @@ pub fn run() {
             commands::save_virtual_pedals,
             commands::get_setup,
             commands::save_update_channel,
-            updates::select_update,
-            updates::signed_updates_enabled,
-            updates::download_update,
-            updates::install_update,
+            app::updates::select_update,
+            app::updates::signed_updates_enabled,
+            app::updates::download_update,
+            app::updates::install_update,
             commands::accept_warning,
             commands::finish_setup,
             commands::begin_runtime,
@@ -362,21 +341,21 @@ pub fn run() {
             commands::get_wheelbase_apply_status,
             commands::save_wheelbase_settings,
             commands::rename_preset,
-            wheelbase_apply::center_wheelbase,
-            wheelbase_apply::set_wheelbase_live,
+            wheelbase::apply::center_wheelbase,
+            wheelbase::apply::set_wheelbase_live,
             commands::get_base_health,
             commands::pit_house_open,
-            requirements::check_requirements,
-            requirements::install_vjoy,
-            requirements::remove_old_vjoy,
-            requirements::restart_windows,
+            app::requirements::check_requirements,
+            app::requirements::install_vjoy,
+            app::requirements::remove_old_vjoy,
+            app::requirements::restart_windows,
             restart_app,
             devices::settings::read_device_settings,
             devices::settings::write_device_setting,
             devices::settings::calibrate_device,
             devices::settings::preview_startup_tune,
-            themes::get_themes,
-            themes::save_themes,
+            app::themes::get_themes,
+            app::themes::save_themes,
             commands::save_ambient_preset,
             commands::set_follow_game,
             commands::get_telemetry_forwards,
@@ -390,7 +369,7 @@ pub fn run() {
             commands::import_moza_preset,
         ])
         .setup(|app| {
-            if updates::signed_updates_enabled(app.handle().clone()) {
+            if app::updates::signed_updates_enabled(app.handle().clone()) {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
             }
@@ -402,11 +381,12 @@ pub fn run() {
             let controller_folder = documents.join("KimDog Controller");
             let safe_mode = std::env::args_os().any(|arg| arg == "--safe-mode");
             if !safe_mode {
-                if let Err(error) = settings_sync::restore_at_launch(&controller_folder) {
+                if let Err(error) = account::settings_sync::restore_at_launch(&controller_folder) {
                     tracing::error!("Could not restore settings snapshot: {error}");
                 }
             }
-            let start_minimized = settings_sync::preferences(&controller_folder).start_minimized;
+            let start_minimized =
+                account::settings_sync::preferences(&controller_folder).start_minimized;
             let state = AppState::new(documents.clone(), legacy, safe_mode);
             for category in presets::Category::ALL {
                 let folder = state.preset_folder.join(category.folder());
@@ -414,7 +394,7 @@ pub fn run() {
                     tracing::warn!("preset folder unavailable: {error}");
                 }
             }
-            if let Err(error) = game_config::ensure(&documents) {
+            if let Err(error) = games::config::ensure(&documents) {
                 tracing::warn!("game configuration setup failed: {error}");
             }
             let can_minimize = state.onboarding.read().view().complete;
@@ -469,7 +449,7 @@ pub fn run() {
                         if matches!(window.is_minimized(), Ok(true))
                             && matches!(window.is_visible(), Ok(true))
                             && app.tray_by_id("kimdog-controller").is_some()
-                            && settings_sync::preferences(
+                            && account::settings_sync::preferences(
                                 &state.documents.join("KimDog Controller"),
                             )
                             .minimize_to_tray
@@ -486,8 +466,10 @@ pub fn run() {
                 } if label == "main" => {
                     // Only hide when the tray exists, or the window could not come back.
                     if app.tray_by_id("kimdog-controller").is_some()
-                        && settings_sync::preferences(&state.documents.join("KimDog Controller"))
-                            .close_to_tray
+                        && account::settings_sync::preferences(
+                            &state.documents.join("KimDog Controller"),
+                        )
+                        .close_to_tray
                     {
                         if let Some(window) = app.get_webview_window("main") {
                             api.prevent_close();

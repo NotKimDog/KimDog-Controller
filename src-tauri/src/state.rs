@@ -30,16 +30,16 @@ pub struct AppState {
     pub presets: RwLock<crate::presets::Store>,
     pub preset_folder: PathBuf,
     pub documents: PathBuf,
-    pub wheelbase_status: RwLock<crate::wheelbase_apply::Status>,
+    pub wheelbase_status: RwLock<crate::wheelbase::apply::Status>,
     pub telemetry: RwLock<TelemetryStatus>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub discord_activity: RwLock<&'static str>,
     pub input: RwLock<crate::input::Store>,
-    pub stalks: RwLock<crate::stalks::Store>,
-    pub onboarding: RwLock<crate::onboarding::Store>,
+    pub stalks: RwLock<crate::input::stalks::Store>,
+    pub onboarding: RwLock<crate::app::onboarding::Store>,
     pub boot_gate: parking_lot::Mutex<()>,
     pub runtime_started: std::sync::atomic::AtomicBool,
-    pub rgb: RwLock<crate::rgb::Store>,
+    pub rgb: RwLock<crate::lighting::Store>,
     pub wheel_serial_open: std::sync::atomic::AtomicBool,
     /// Set while a one-off wheel job needs the RGB worker to close its port.
     pub serial_yield: std::sync::atomic::AtomicBool,
@@ -51,8 +51,8 @@ pub struct AppState {
     pub wheel_lighting_originals: parking_lot::Mutex<std::collections::HashMap<String, (u8, u8)>>,
     /// Names reported by gear plugged into the base.
     pub base_accessories: RwLock<Vec<String>>,
-    pub base_health: RwLock<crate::rgb::watch::BaseHealth>,
-    pub haptics: RwLock<crate::haptics::Store>,
+    pub base_health: RwLock<crate::lighting::watch::BaseHealth>,
+    pub haptics: RwLock<crate::input::haptics::Store>,
     /// Settings last sent to Logitech and Thrustmaster wheels.
     pub wheels: RwLock<crate::devices::wheels::Store>,
     /// Firmware codes by base address ("17") or, for gear with its own port, port name.
@@ -63,8 +63,8 @@ pub struct AppState {
     pub serial_gate: parking_lot::Mutex<()>,
     pub lights_paused: std::sync::atomic::AtomicBool,
     /// What an open animation menu is drawing, to be shown on the wheel too.
-    pub light_trial: parking_lot::RwLock<crate::rgb::LightTrial>,
-    pub support_history: parking_lot::Mutex<crate::support::History>,
+    pub light_trial: parking_lot::RwLock<crate::lighting::LightTrial>,
+    pub support_history: parking_lot::Mutex<crate::app::support::History>,
     pub rgb_stop: std::sync::atomic::AtomicBool,
     pub shutdown_complete: std::sync::atomic::AtomicBool,
     pub ambient_stopped: std::sync::atomic::AtomicBool,
@@ -96,19 +96,20 @@ impl AppState {
         let preset_folder = documents.join("KimDog Controller").join("Presets");
         let mut presets = crate::presets::Store::open(preset_folder.join("settings.ini"), &legacy);
 
-        let sources = crate::migration::Sources::discover();
-        crate::migration::import_wheel_presets(&sources, &mut presets);
+        let sources = crate::app::migration::Sources::discover();
+        crate::app::migration::import_wheel_presets(&sources, &mut presets);
         let input = crate::input::Store::open(
             documents.join("KimDog Controller/input-mapping.ini"),
             sources.input.as_deref(),
         );
-        let stalks = crate::stalks::Store::open(
+        let stalks = crate::input::stalks::Store::open(
             documents.join("KimDog Controller/indicator-stalks.ini"),
             sources.input.as_deref(),
         );
-        let rgb = crate::rgb::Store::open(&preset_folder, &sources);
+        let rgb = crate::lighting::Store::open(&preset_folder, &sources);
 
-        let haptics = crate::haptics::Store::open(documents.join("KimDog Controller/haptics.json"));
+        let haptics =
+            crate::input::haptics::Store::open(documents.join("KimDog Controller/haptics.json"));
 
         let wheels = crate::devices::wheels::Store::open(
             documents.join("KimDog Controller/wheel-controls.json"),
@@ -135,14 +136,14 @@ impl AppState {
             lighting: RwLock::new(LightingStatus::default_status()),
             presets: RwLock::new(presets),
             preset_folder,
-            onboarding: RwLock::new(crate::onboarding::Store::open(
+            onboarding: RwLock::new(crate::app::onboarding::Store::open(
                 documents.join("KimDog Controller/first-launch.ini"),
             )),
-            wheel_lighting_originals: parking_lot::Mutex::new(crate::rgb::wheel_settings::recall(
-                &documents,
-            )),
+            wheel_lighting_originals: parking_lot::Mutex::new(
+                crate::lighting::wheel_settings::recall(&documents),
+            ),
             documents,
-            wheelbase_status: RwLock::new(crate::wheelbase_apply::Status::default()),
+            wheelbase_status: RwLock::new(crate::wheelbase::apply::Status::default()),
             telemetry: RwLock::new(TelemetryStatus::default_status()),
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             discord_activity: RwLock::new("Idle"),
@@ -163,7 +164,7 @@ impl AppState {
             serial_gate: parking_lot::Mutex::new(()),
             lights_paused: std::sync::atomic::AtomicBool::new(false),
             light_trial: Default::default(),
-            support_history: parking_lot::Mutex::new(crate::support::History::default()),
+            support_history: parking_lot::Mutex::new(crate::app::support::History::default()),
             rgb_stop: std::sync::atomic::AtomicBool::new(false),
             shutdown_complete: std::sync::atomic::AtomicBool::new(false),
             ambient_stopped: std::sync::atomic::AtomicBool::new(cfg!(not(windows))),

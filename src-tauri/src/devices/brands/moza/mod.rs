@@ -1,6 +1,7 @@
 //! MOZA gear: found by its serial ports and USB vendor number.
 
 pub mod firmware;
+pub mod pithouse;
 pub mod protocol;
 pub mod settings;
 
@@ -35,7 +36,7 @@ pub fn identity(pid: u16, product: &str) -> (&str, DeviceKind) {
 /// What a MOZA device is, going by its name.
 pub fn classify(manufacturer: &str, product: &str) -> DeviceKind {
     let blob = format!("{} {}", manufacturer, product).to_lowercase();
-    let model = crate::preset_compatibility::model_key(product);
+    let model = crate::presets::compatibility::model_key(product);
     if blob.contains("farming control panel") {
         DeviceKind::FarmingControlPanel
     } else if blob.contains("vibration module") || model == "phf" {
