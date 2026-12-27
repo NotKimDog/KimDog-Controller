@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { GAME_ART as cdn } from "../cdn";
   import { every } from "../ui.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
@@ -227,7 +228,7 @@
     {@const { timing, details } = gameGroups(live.extra, showMore)}
     <div class="panel summary">
       {#if cover}
-        <img src={"https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/" + cover.file} alt=""
+        <img src={cdn + cover.file} alt=""
           onerror={(event) => { if (event.currentTarget.src !== cover.source) event.currentTarget.src = cover.source; }} />
       {/if}
       <div>

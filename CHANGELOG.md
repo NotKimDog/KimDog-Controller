@@ -6,6 +6,9 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: Redesigned Games page with your current game up front, bigger covers and one-click filters.
+- Improved: Redesigned What's new window, with New, Improved and Bug Fix in their own colours.
+- New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.
 
 ## 0.1.4 - 2026-12-27
 - New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.

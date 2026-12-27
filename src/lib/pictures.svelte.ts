@@ -1,7 +1,10 @@
 // Device pictures: the user's own photo, or the one from their Pit House install.
 import { invoke } from "@tauri-apps/api/core";
+import { ART } from "./cdn";
 const KEY = "devicePictures";
-const ARTWORK = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/";
+const ARTWORK = `${ART}devices/`;
+/** Asked directly, to see whether the CDN itself answers. */
+const LIVE = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/devices/";
 
 export const CREDIT = "Device pictures are the property of their makers (Moza Racing, Logitech, Thrustmaster, Cammus, Fanatec, Heusinkveld, Simagic, Simsonn, VRS), who hold the copyright. " +
   "KimDog Controller is not affiliated with or endorsed by any of them.";
@@ -92,7 +95,7 @@ export function cdnReachable(timeout = 6000) {
     const timer = window.setTimeout(() => done(false), timeout);
     probe.onload = () => done(true);
     probe.onerror = () => done(false);
-    probe.src = `${ARTWORK}Moza/hbp-handbrake.png?check=${Date.now()}`;
+    probe.src = `${LIVE}Moza/hbp-handbrake.png?check=${Date.now()}`;
   });
 }
 

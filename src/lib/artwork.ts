@@ -1,7 +1,7 @@
 import artwork from "./game-artwork.json";
+import { GAME_ART as cdn } from "./cdn";
 
 const images: Record<string, { file?: string; source?: string }> = artwork;
-const cdn = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/";
 
 const normalise = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const byName = new Map(Object.entries(images).map(([title, image]) => [normalise(title), image]));

@@ -1,5 +1,6 @@
 //! The app itself: setup, updates, support and what surrounds them.
 
+pub mod artwork;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod discord_presence;
 pub mod migration;

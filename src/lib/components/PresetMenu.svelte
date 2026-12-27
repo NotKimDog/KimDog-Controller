@@ -1,6 +1,7 @@
 <script lang="ts">
   // A pop-up picker for the presets that fit this base: search, star, delete,
   // see what one would change before using it, and edit its name and games.
+  import { GAME_ART as cdn } from "../cdn";
   import { invoke } from "@tauri-apps/api/core";
   import { isFavourite, ordered, toggleFavourite } from "../favourites.svelte";
   import { privacy } from "../privacy.svelte";
@@ -42,7 +43,6 @@
   let newAuthor = $state("");
 
   const images: Record<string, { file: string }> = artwork;
-  const cdn = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/";
   // The same matching the backend uses: marks and launcher suffixes ignored.
   const gameKey = (name: string) => name.trim().replace(/\(CM\)$/, "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
   const boundTo = (id: string) => Object.keys(bindings).filter((game) => bindings[game] === id).sort();

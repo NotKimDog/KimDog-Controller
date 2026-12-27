@@ -231,6 +231,12 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("art", |context, request, responder| {
+            let handle = context.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(app::artwork::serve(&handle, request.uri().path()).await);
+            });
+        })
         .manage(app::updates::Staging::default());
     #[cfg(windows)]
     let builder = builder

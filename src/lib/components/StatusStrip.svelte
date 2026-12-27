@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
+  import { net, watchConnection } from "../offline.svelte";
   import NavIcon from "./NavIcon.svelte";
   import { privacy } from "../privacy.svelte";
   import { BANDS, bandOf, baseTemperatures, type BaseHealth } from "../temperatures";
@@ -75,7 +76,7 @@
   onMount(() => {
     void refresh();
     void refreshGame();
-    const stops = [every(2000, refresh), every(250, refreshGame), every(4000, () => turn++)];
+    const stops = [watchConnection(), every(2000, refresh), every(250, refreshGame), every(4000, () => turn++)];
     for (const event of ["focus", "blur"]) window.addEventListener(event, rest);
     document.addEventListener("visibilitychange", rest);
     return () => {
@@ -118,6 +119,12 @@
     {/if}
   </button>
 
+  {#if !net.online}
+    <span class="offline" role="status" title="KimDog's server cannot be reached. Your devices, settings and presets keep working, with saved pictures. Sync and updates resume by themselves.">
+      <i></i>Offline mode
+    </span>
+  {/if}
+
   {#if error}<span class="error">{privacy.text(error)}</span>{/if}
 
   <button class="lights" class:stopped={paused} onclick={toggleLights} disabled={paused === null}
@@ -138,6 +145,8 @@
   .cell b.tone { color: var(--tone); }
   /* Wide enough for the longest name, so the bar does not shift as they take turns. */
   .temperature { min-width: 9.5rem; }
+  .offline { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--kmd-warning) 45%, transparent); border-radius: 11px; background: color-mix(in srgb, var(--kmd-warning) 12%, transparent); color: var(--kmd-warning); font-size: 12px; white-space: nowrap; }
+  .offline i { width: 7px; height: 7px; border-radius: 50%; background: var(--kmd-warning); }
   .game { margin-inline-end: auto; gap: 12px; }
   .game.live { border-color: rgba(52, 226, 155, 0.35); }
   em { position: relative; justify-items: center; min-width: 42px; font-style: normal; }

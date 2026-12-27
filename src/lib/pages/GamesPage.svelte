@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { GAME_ART as cdn } from "../cdn";
   import Spinner from "../components/Spinner.svelte";
   import { every } from "../ui.svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -23,7 +24,6 @@
   type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean };
   type GameConfig = { path: string; games: Game[] };
   const images: Record<string, { file: string; source: string }> = artwork;
-  const cdn = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/games/";
 
   let { windows, onTelemetry }: { windows: boolean; onTelemetry: () => void } = $props();
   let config = $state<GameConfig | null>(null);
@@ -62,6 +62,19 @@
     key(game.name).includes(key(search)) &&
     (filter === "all" || (filter === "running" ? runningKeys.has(key(game.name)) : filter === "installed" ? installedByName.has(key(game.name)) : integrations.get(key(game.name))?.status === "available")))
     , (game) => game.name));
+  // The one on show at the top: what is running, else the first of your installed games.
+  const featured = $derived(config?.games.find((game) => runningKeys.has(key(game.name)))
+    ?? ordered("games", (config?.games ?? []).filter((game) => installedByName.has(key(game.name))), (game) => game.name)[0] ?? null);
+  const filters = $derived.by(() => {
+    const list = config?.games ?? [];
+    const count = (test: (name: string) => boolean) => list.filter((game) => test(key(game.name))).length;
+    return [
+      ["installed", "Installed", count((name) => installedByName.has(name))],
+      ["all", "All games", list.length],
+      ["telemetry", "Telemetry", count((name) => integrations.get(name)?.status === "available")],
+      ["running", "Running", count((name) => runningKeys.has(name))],
+    ] as const;
+  });
   const selectedIntegration = $derived(selected ? integrations.get(key(selected.name)) : undefined);
   const active = $derived(telemetry?.active_game?.trim());
   const units = loadTelemetryUnits();
@@ -198,38 +211,57 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <h1>Games Supported</h1>
+      <h1>Games</h1>
       <p>Game detection, preset switching and live telemetry.</p>
     </div>
-    {#if config}<span class="total">{installed.length} installed · {config.games.length} games</span>{/if}
+    {#if config}<span class="total">{installed.length} installed · {config.games.length} supported</span>{/if}
   </header>
 
   {#if statusError}
     <p class="error" role="alert">{privacy.text(statusError)}</p>
   {/if}
-  <section class="live" aria-label="Active game telemetry">
-    <div class="live-info">
-      <p class="live-state" class:connected={telemetry?.connected ?? false}><span class="state-dot" class:connected={telemetry?.connected ?? false}></span>{telemetry?.connected ? "Telemetry live" : !active ? "Standby" : activeIntegration?.status === "available" ? telemetry?.feed_state : "Game detected"}</p>
-      <h2>{active ?? "Telemetry preview"}</h2>
-      <p>{active && telemetry ? privacy.text(telemetry.note) : "Start a supported game to see live values."}</p>
-    </div>
-    <button class="control" onclick={onTelemetry}>Game Telemetry</button>
-    <dl aria-label="Telemetry preview">
-      <div><dt>RPM</dt><dd>{telemetry?.rpm?.toLocaleString() ?? "—"}</dd></div>
-      <div><dt>Speed</dt><dd>{previewSpeed.value == null ? "—" : Math.round(previewSpeed.value)} <small>{previewSpeed.unit}</small></dd></div>
-      <div><dt>Gear</dt><dd>{telemetry?.gear === -1 ? "R" : telemetry?.gear === 0 ? "N" : telemetry?.gear ?? "—"}</dd></div>
-    </dl>
-  </section>
+
+  {#if featured}
+    {@const name = featured.name.trim()}
+    {@const image = images[name]}
+    {@const isRunning = runningKeys.has(key(name))}
+    {@const installation = installedByName.get(key(name))}
+    <section class="spotlight" class:running={isRunning} aria-label="Featured game">
+      {#if image}{#key image.file}<img src={cdn + image.file} class:logo={!image.file.startsWith("steam-")} alt="" referrerpolicy="no-referrer" onerror={(event) => fallbackArt(event, image)} />{/key}{/if}
+      <div class="spot-text">
+        <p class="eyebrow">
+          {#if isRunning}<span class="state-dot connected"></span>{telemetry?.connected ? "Telemetry live" : "Running now"}{:else}Ready to drive{/if}
+        </p>
+        <h2>{name}</h2>
+        {#if isRunning && telemetry}<p>{privacy.text(telemetry.note)}</p>{/if}
+        <div class="spot-actions">
+          {#if installation?.can_launch}
+            <button class="primary" disabled={launching || isRunning} onclick={() => { selected = null; void launch(featured); }}>
+              {isRunning ? "Running" : launching ? "Launching…" : "▶ Launch"}
+            </button>
+          {/if}
+          <button class="control" onclick={() => openDetails(featured)}>Details</button>
+          <button class="control" onclick={onTelemetry}>Game Telemetry</button>
+        </div>
+      </div>
+      {#if telemetry?.connected}
+        <dl aria-label="Live telemetry">
+          <div><dt>RPM</dt><dd>{telemetry.rpm == null ? "—" : Math.round(telemetry.rpm).toLocaleString()}</dd></div>
+          <div><dt>{previewSpeed.unit}</dt><dd>{previewSpeed.value == null ? "—" : Math.round(previewSpeed.value)}</dd></div>
+          <div><dt>Gear</dt><dd>{telemetry.gear === -1 ? "R" : telemetry.gear === 0 ? "N" : telemetry.gear ?? "—"}</dd></div>
+        </dl>
+      {/if}
+    </section>
+  {/if}
 
   <div class="toolbar">
-    <label>Find a game <input type="search" placeholder="Search games" bind:value={search} /></label>
-    <label>Show <select bind:value={filter}>
-      <option value="all">All games</option>
-      <option value="running">Running</option>
-      <option value="installed">Installed</option>
-      <option value="telemetry">Telemetry available</option>
-    </select></label>
-    <button class="control" disabled={scanning} aria-busy={scanning} onclick={scanInstalled}>{scanning ? "Scanning…" : "Scan installed games"}</button>
+    <div class="chips" role="group" aria-label="Which games to show">
+      {#each filters as [value, label, count] (value)}
+        <button type="button" aria-pressed={filter === value} onclick={() => filter = value}>{label}<b>{count}</b></button>
+      {/each}
+    </div>
+    <input class="search" type="search" placeholder="Search games" aria-label="Search games" bind:value={search} />
+    <button class="control" disabled={scanning} aria-busy={scanning} onclick={scanInstalled}>{scanning ? "Scanning…" : "Scan for games"}</button>
   </div>
   {#if launchStatus && !selected}<p role="status">{launchStatus}</p>{/if}
   {#if launchError && !selected}<p class="error" role="alert">{privacy.text(launchError)}</p>{/if}
@@ -251,28 +283,26 @@
         {@const installation = installedByName.get(gameKey)}
         {@const image = images[name]}
         <li>
-          <div class="tile" class:running={isRunning}>
+          <div class="tile" class:running={isRunning} class:away={!installation}>
           <span class="tile-star"><Star list="games" {name} /></span>
           <button class="tile-main" onclick={() => openDetails(game)}>
             <span class="cover">
               <span class="initials" aria-hidden="true">{initials(name)}</span>
               {#if image}<img src={cdn + image.file} class:logo={!image.file.startsWith("steam-")} loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={(event) => fallbackArt(event, image)} alt="" />{/if}
+              {#if isRunning}<span class="flag">Running</span>{/if}
             </span>
             <span class="tile-body">
               <strong>{name}</strong>
-              <span class="badges">
-                {#if isRunning}<span class="pill live-pill">Running</span>{/if}
-                {#if installation?.custom_path}<span class="pill custom-pill">Custom Path</span>
-                {:else if installation}<span class="pill installed-pill">Installed</span>{/if}
-                {#if integration?.status === "available"}<span class="pill telemetry-pill">Telemetry Available</span>
-                {:else}<span class="pill">Preset Ready</span>{/if}
+              <span class="facts">
+                <span class:good={!!installation}>{installation ? (installation.custom_path ? "Custom path" : "Installed") : "Not installed"}</span>
+                {#if integration?.status === "available"}<span class="telemetry">Telemetry</span>{/if}
               </span>
             </span>
           </button>
           <div class="quick-actions">
-            {#if installation?.can_launch}<button class="control" disabled={launching || isRunning} onclick={() => { selected = null; void launch(game); }}>Launch</button>{/if}
+            {#if installation?.can_launch}<button class="primary" disabled={launching || isRunning} onclick={() => { selected = null; void launch(game); }}>▶ Launch</button>{/if}
             {#if integration?.status === "available"}<button class="control" onclick={() => openDetails(game, true)}>Configure</button>{/if}
-            {#if !installation}<button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game); }}>Custom Path</button>{/if}
+            {#if !installation}<button class="control" disabled={editingPath} onclick={() => { selected = null; void editPath(game); }}>Set path</button>{/if}
           </div>
           </div>
         </li>
@@ -360,46 +390,67 @@
 
 <style>
   .page { max-width: 1560px; container-type: inline-size; }
-  .page-header, .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
-  .page-header { margin-bottom: 22px; }
+  .page-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
   p, .total, footer { color: var(--kmd-muted); }
   .page-header p { margin-top: 7px; }
   .total { font-size: 13px; white-space: nowrap; }
-  .toolbar { justify-content: flex-start; flex-wrap: wrap; margin: 18px 0 14px; }
-  label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-  .game-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; }
+  .spotlight { position: relative; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 20px; min-height: 250px; padding: 26px 28px; overflow: hidden; border: 1px solid var(--kmd-stroke); border-radius: 18px; background: linear-gradient(128deg, var(--kmd-navigation), var(--kmd-raised)); }
+  .spotlight.running { border-color: var(--kmd-live); }
+  .spotlight img { position: absolute; top: 0; right: 0; width: 68%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); }
+  .spotlight img.logo { object-fit: contain; padding: 24px; }
+  .spotlight::after { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 130% at 0% 100%, color-mix(in srgb, var(--kmd-glow) 34%, transparent), transparent 60%); pointer-events: none; }
+  .spot-text, .spotlight dl { position: relative; z-index: 1; }
+  .spot-text { display: grid; gap: 8px; max-width: min(520px, 100%); }
+  .spot-text h2 { margin: 0; font-size: 30px; line-height: 1.15; text-shadow: 0 2px 12px var(--kmd-canvas); }
+  .spot-text p { margin: 0; font-size: 12.5px; }
+  .spot-text .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--kmd-accent); }
+  .spot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .spotlight dl { display: flex; gap: 8px; margin: 0; }
+  .spotlight dl div { min-width: 82px; padding: 10px 14px; border: 1px solid var(--kmd-stroke-hover); border-radius: 12px; background: color-mix(in srgb, var(--kmd-canvas) 80%, transparent); text-align: center; }
+  .spotlight dd { font-size: 24px; font-family: var(--font-numeric); font-variant-numeric: tabular-nums; }
+  .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 18px 0 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; font-size: 12.5px; }
+  .chips b { min-width: 1.6em; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--kmd-ink) 9%, transparent); font-size: 11px; text-align: center; }
+  .chips button[aria-pressed="true"] { border-color: var(--kmd-accent); background: color-mix(in srgb, var(--kmd-glow) 20%, transparent); }
+  .chips button[aria-pressed="true"] b { background: var(--kmd-accent); color: #fff; }
+  .search { flex: 1; min-width: 180px; margin-left: auto; max-width: 320px; }
+  .game-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
   .game-grid li { min-width: 0; }
-  .tile { position: relative; height: 100%; width: 100%; display: grid; overflow: hidden; text-align: start; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--panel); color: var(--kmd-text); }
-  .tile-main { display: grid; grid-template-rows: auto 1fr; text-align: start; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
-  .tile-main:hover:not(:disabled) { background: none; }
-  .tile-star { position: absolute; z-index: 2; top: 6px; right: 6px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); }
-  .tile:hover, .tile:focus-within { border-color: var(--kmd-accent); }
+  .tile { position: relative; height: 100%; width: 100%; display: grid; overflow: hidden; text-align: start; border: 1px solid var(--kmd-stroke); border-radius: 14px; background: var(--panel); color: var(--kmd-text); transition: transform 0.16s ease-out, border-color 0.16s, box-shadow 0.16s; }
+  .tile:hover, .tile:focus-within { transform: translateY(-3px); border-color: var(--kmd-accent); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 22px color-mix(in srgb, var(--kmd-glow) 30%, transparent); }
   .tile.running { border-color: var(--kmd-live); }
+  .tile-main { display: grid; grid-template-rows: auto 1fr; text-align: start; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .tile-main:hover:not(:disabled) { background: none; }
+  .tile-star { position: absolute; z-index: 3; top: 8px; right: 8px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-canvas) 75%, transparent); }
   .cover { display: grid; place-items: center; aspect-ratio: 460 / 215; position: relative; overflow: hidden; background: linear-gradient(128deg, var(--kmd-navigation), var(--kmd-raised)); }
-  .cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; transition: transform 0.25s ease-out, filter 0.2s; }
   .cover img.logo { object-fit: contain; padding: 7px; background: var(--kmd-navigation); }
+  .tile:hover .cover img { transform: scale(1.05); }
+  .tile.away:not(:hover):not(:focus-within) .cover img { filter: grayscale(0.85) brightness(0.65); }
+  .flag { position: absolute; left: 8px; top: 8px; padding: 3px 10px; border-radius: 99px; background: var(--kmd-live); color: #06150f; font-size: 10.5px; font-weight: 700; }
   .initials { font-size: clamp(16px, 3vw, 34px); font-weight: 750; letter-spacing: -.025em; opacity: .55; }
-  .tile-body { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; padding: 10px; }
-  .tile-body strong { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+  .tile-body { display: flex; flex-direction: column; gap: 9px; justify-content: space-between; padding: 12px 14px; }
+  .tile-body strong { font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: var(--kmd-muted); }
+  .facts span { display: flex; align-items: center; gap: 5px; }
+  .facts span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--kmd-stroke-hover); }
+  .facts .good::before { background: var(--kmd-live); }
+  .facts .telemetry::before { background: var(--kmd-accent); }
+  /* Over the lower part of the cover, so the name stays readable. */
+  .quick-actions { position: absolute; z-index: 2; left: 0; right: 0; top: 0; aspect-ratio: 460 / 215; padding: 10px; display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: 6px; opacity: 0; pointer-events: none; background: linear-gradient(transparent 35%, rgba(0, 0, 0, 0.82)); transition: opacity 0.16s; }
+  .tile:hover .quick-actions, .tile:focus-within .quick-actions { opacity: 1; }
+  .quick-actions button { pointer-events: none; padding: 5px 12px; font-size: 11.5px; }
+  .tile:hover .quick-actions button, .tile:focus-within .quick-actions button { pointer-events: auto; }
   .badges, .detail-actions { display: flex; flex-wrap: wrap; gap: 5px; }
   .detail-actions { gap: 8px; }
   .pill { background: var(--kmd-raised); color: var(--kmd-text); border-radius: 99px; padding: 3px 7px; font-size: 10px; }
   .installed-pill { background: #233b59; color: #c0dbff; }
   .telemetry-pill { background: #333459; color: #d8d7ff; }
-  .custom-pill { background: #33224d; color: #dcc8ff; }
-  .live-pill, .live-state.connected { color: var(--kmd-live); }
-  .live-state span { height: 7px; width: 7px; }
-  .quick-actions { position: absolute; left: 0; right: 0; top: 0; padding: 7px; display: flex; flex-wrap: wrap; gap: 4px; opacity: 0; pointer-events: none; background: #0009; }
-  .tile:hover .quick-actions, .tile:focus-within .quick-actions { opacity: 1; pointer-events: auto; }
-  .quick-actions .control { padding: 5px 7px; font-size: 10px; }
-  .live { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--panel); padding: 15px 18px; }
-  .live-state { display: flex; align-items: center; gap: 7px; font-size: 11px; text-transform: capitalize; }
+  .live-pill { color: var(--kmd-live); }
   h2 { margin: 3px 0; }
-  .live dl { display: flex; gap: clamp(14px, 4vw, 38px); }
   dt { color: var(--kmd-muted); font-size: 12px; }
   dd { margin: 4px 0 0; overflow-wrap: anywhere; }
-  .live dd { font-size: 22px; font-variant-numeric: tabular-nums; }
-  small { font-size: 11px; color: var(--kmd-muted); }
   footer { margin-top: 18px; font-size: 12px; overflow-wrap: anywhere; }
   dialog { color: var(--kmd-text); background: var(--kmd-surface); padding: 0; border: 1px solid var(--kmd-stroke); border-radius: 16px; width: min(44rem, calc(100vw - 32px)); max-height: 90vh; margin: auto; }
   dialog::backdrop { background: #000a; }
@@ -420,7 +471,5 @@
   .setup-steps li + li { margin-top: 4px; }
   form { display: grid; justify-items: start; gap: 9px; }
   .error { color: var(--kmd-warning); }
-  @container (max-width: 820px) { .game-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @container (max-width: 635px) { .game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @container (max-width: 440px) { .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (max-width: 640px) { .spotlight img { width: 100%; opacity: 0.35; } }
 </style>
