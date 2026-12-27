@@ -40,7 +40,106 @@ pub fn get_wheelbase_settings(
     profile_id: Option<String>,
     device_id: Option<String>,
 ) -> Result<WheelbaseView, String> {
-    let devices = wheelbase_scope(&state, device_id.as_deref());
+    wheelbase_view(&state, profile_id, device_id.as_deref())
+}
+
+impl WheelbaseView {
+    pub(crate) fn values(&self) -> &crate::wheelbase::Values {
+        &self.values
+    }
+    pub(crate) fn profile_id(&self) -> &str {
+        &self.profile_id
+    }
+    pub(crate) fn profile_name(&self) -> &str {
+        &self.profile_name
+    }
+    pub(crate) fn can_update(&self) -> bool {
+        self.can_update
+    }
+}
+
+/// The wheel base presets that suit this base, as ids and names.
+/// A preset that fits a base, with what another screen needs to describe it.
+pub(crate) struct ListedPreset {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// Empty where the preset names nobody.
+    pub author: String,
+    pub built_in: bool,
+    /// Brought in from Pit House.
+    pub imported: bool,
+    /// Made by a person rather than shipped by MOZA.
+    pub unofficial: bool,
+    /// Made for the game asked about.
+    pub for_game: bool,
+    pub values: crate::wheelbase::Values,
+}
+
+pub(crate) fn wheelbase_library(
+    state: &AppState,
+    device_id: &str,
+    game: Option<&str>,
+) -> Vec<ListedPreset> {
+    const BUILT_IN: [&str; 4] = ["default", "race", "night", "off"];
+    let devices = wheelbase_scope(state, Some(device_id));
+    let store = state.presets.read();
+    store
+        .preferences
+        .profiles()
+        .filter(|profile| wheelbase_profile(profile, &devices))
+        .map(|profile| {
+            let built_in = BUILT_IN.contains(&profile.id.as_str());
+            let unofficial = profile.moza.as_ref().is_some_and(|moza| moza.unofficial());
+            ListedPreset {
+                id: profile.id.clone(),
+                name: profile.name.trim().to_owned(),
+                description: profile.description.clone(),
+                author: profile.author.clone().unwrap_or_default(),
+                built_in,
+                imported: profile.automatic_import,
+                unofficial,
+                for_game: game.is_some_and(|game| {
+                    profile
+                        .games
+                        .iter()
+                        .any(|tag| tag.eq_ignore_ascii_case(game))
+                        || profile
+                            .moza
+                            .as_ref()
+                            .is_some_and(|moza| moza.made_for(game))
+                }),
+                values: crate::wheelbase::settings(&profile),
+            }
+        })
+        .collect()
+}
+
+/// Writes changed settings into one of the person's own presets.
+pub(crate) fn store_wheelbase(
+    state: &AppState,
+    profile_id: &str,
+    values: crate::wheelbase::Values,
+    device_id: &str,
+) -> Result<(), String> {
+    let devices = wheelbase_scope(state, Some(device_id));
+    state.presets.write().change(|prefs| {
+        let profile = prefs
+            .custom_profiles
+            .iter_mut()
+            .find(|profile| profile.id == profile_id && wheelbase_profile(profile, &devices))
+            .ok_or("Choose one of your own presets to change.")?;
+        profile.wheelbase = Some(values);
+        Ok(())
+    })
+}
+
+pub(crate) fn wheelbase_view(
+    state: &AppState,
+    profile_id: Option<String>,
+    device_id: Option<&str>,
+) -> Result<WheelbaseView, String> {
+    let devices = wheelbase_scope(state, device_id);
     let store = state.presets.read();
     let lookup = |id: &str| {
         store

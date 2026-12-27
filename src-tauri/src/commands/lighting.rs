@@ -45,6 +45,11 @@ pub fn set_active_profile(
     state: State<'_, Arc<AppState>>,
     profile_id: String,
 ) -> Result<LightingStatus, String> {
+    select_profile(&state, profile_id)?;
+    Ok(state.lighting_status())
+}
+
+pub(crate) fn select_profile(state: &AppState, profile_id: String) -> Result<(), String> {
     let devices = state.devices.read().clone();
     state.presets.write().change(|preferences| {
         if !preferences.is_available(&profile_id, &devices) {
@@ -52,8 +57,7 @@ pub fn set_active_profile(
         }
         preferences.select_manual(profile_id);
         Ok(())
-    })?;
-    Ok(state.lighting_status())
+    })
 }
 
 #[tauri::command]

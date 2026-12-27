@@ -725,29 +725,45 @@ pub async fn set_wheelbase_live(
 ) -> Result<Vec<&'static str>, String> {
     state.onboarding.read().require_complete()?;
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let device = state
-            .devices
-            .read()
-            .iter()
-            .find(|device| {
-                device.id == device_id
-                    && device.connected
-                    && device.kind == crate::devices::DeviceKind::Wheelbase
-                    && device.manufacturer.eq_ignore_ascii_case("MOZA")
-            })
-            .cloned()
-            .ok_or("That wheelbase is no longer connected.")?;
-        let job = live_job(&device, values)?;
-        with_port(&state, &job.port, |session| {
-            session
-                .apply(&job, || true)
-                .map(|(_, skipped)| skipped)
-                .map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || send_live(&state, &device_id, values))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Writes settings to the base now. Takes a moment, so never on the window's thread.
+pub(crate) fn send_live(
+    state: &AppState,
+    device_id: &str,
+    values: crate::wheelbase::Values,
+) -> Result<Vec<&'static str>, String> {
+    let device = state
+        .devices
+        .read()
+        .iter()
+        .find(|device| {
+            device.id == device_id
+                && device.connected
+                && device.kind == crate::devices::DeviceKind::Wheelbase
+                && device.manufacturer.eq_ignore_ascii_case("MOZA")
         })
+        .cloned()
+        .ok_or("That wheelbase is no longer connected.")?;
+    let job = live_job(&device, values)?;
+    with_port(state, &job.port, |session| {
+        session
+            .apply(&job, || true)
+            .map(|(_, skipped)| skipped)
+            .map_err(|error| error.to_string())
     })
-    .await
-    .map_err(|error| error.to_string())?
+}
+
+/// Makes where the wheel is now its centre.
+pub(crate) fn center(state: &AppState) -> Result<(), String> {
+    on_base(state, |session| {
+        session
+            .center()
+            .map_err(|error| format!("The base did not confirm the new centre: {error}"))
+    })
 }
 
 /// What the base holds now, so a change made elsewhere, such as in MOZA's phone
@@ -826,15 +842,9 @@ fn on_base(
 pub async fn center_wheelbase(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
     state.onboarding.read().require_complete()?;
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        on_base(&state, |session| {
-            session
-                .center()
-                .map_err(|error| format!("The base did not confirm the new centre: {error}"))
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || center(&state))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

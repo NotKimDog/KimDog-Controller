@@ -146,6 +146,12 @@
     void invoke<CustomTheme[]>("get_themes").then(setThemes).catch(() => {});
   }
 
+  // A paired phone or tablet can change the look too.
+  $effect(() => {
+    const changed = listen("settings-changed", () => void invoke<Preferences>("get_application_settings").then(applyPreferences).catch(() => {}));
+    return () => void changed.then((stop) => stop());
+  });
+
   // Web page habits that make no sense in a desktop app. Reload stays available in development.
   function browserMenu(event: MouseEvent) {
     if (!(event.target as HTMLElement).closest("input, textarea")) event.preventDefault();

@@ -391,34 +391,44 @@ pub async fn launch_installed_game(
         return Err("This game is already running.".into());
     }
     let documents = state.documents.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let target = launch_target(&documents, &game)?
-            .ok_or("The game executable could not be found. Scan installed games again.")?;
-        if !target.can_launch {
-            return Err(
-                "This Windows executable needs a detected Steam installation to launch on Linux."
-                    .into(),
-            );
-        }
-        let mut command = if let Some((client, app_id)) = target.steam {
-            let mut command = Command::new(client);
-            command.arg("-applaunch").arg(app_id.to_string());
-            command
-        } else {
-            let mut command = Command::new(&target.executable);
-            command.current_dir(&target.folder);
-            command
-        };
-        let mut child = command
-            .spawn()
-            .map_err(|error| format!("Could not launch {game}: {error}"))?;
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
-        Ok(())
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || launch(&documents, &game))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Each installed game, and whether it can be started from here.
+pub(crate) fn found(documents: &Path) -> Result<Vec<(String, bool)>, String> {
+    Ok(as_one_game(discover(documents, None)?)
+        .into_iter()
+        .map(|game| (game.name, game.can_launch))
+        .collect())
+}
+
+pub(crate) fn launch(documents: &Path, game: &str) -> Result<(), String> {
+    let target = launch_target(documents, game)?
+        .ok_or("The game executable could not be found. Scan installed games again.")?;
+    if !target.can_launch {
+        return Err(
+            "This Windows executable needs a detected Steam installation to launch on Linux."
+                .into(),
+        );
+    }
+    let mut command = if let Some((client, app_id)) = target.steam {
+        let mut command = Command::new(client);
+        command.arg("-applaunch").arg(app_id.to_string());
+        command
+    } else {
+        let mut command = Command::new(&target.executable);
+        command.current_dir(&target.folder);
+        command
+    };
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not launch {game}: {error}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 #[cfg(test)]

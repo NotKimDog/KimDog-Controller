@@ -6,7 +6,6 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -58,12 +57,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity implements TelemetryClient.Listener {
-    private static final String WIRED_URL = "http://127.0.0.1:8765";
+    static final String WIRED_URL = "http://127.0.0.1:8765";
     /** The PC sends at least this often while it is there; longer than this and the numbers are old. */
     private static final long STALE_AFTER_MS = 6000;
 
-    private enum Screen { CHOOSE, SEARCH, APP }
-    private enum Page { DRIVE, DATA, SETTINGS }
+    private enum Screen { CHOOSE, SEARCH, SETUP, BOOT, APP }
+    private enum Page { DRIVE, DATA, GAMES, RIG, SETTINGS }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean renderPosted = new AtomicBoolean(false);
@@ -84,12 +83,20 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private volatile long frameAt;
     private boolean connected;
     private int search;
+    private boolean loadingLook;
+    private ScrollView settingsScroll;
 
     private FrameLayout body;
     private ImageView art;
     private TextView gameName;
     private TextView status;
     private DashView dash;
+    private RigPage rig;
+    private SetupWizard wizard;
+    private BootScreen boot;
+    private GamesPage gamesPage;
+    /** Two at a time, so a long list of games does not open a connection for each at once. */
+    private final java.util.concurrent.ExecutorService artLoader = java.util.concurrent.Executors.newFixedThreadPool(2);
     private LinearLayout dataList;
     private final Map<String, int[]> dataPlaces = new java.util.HashMap<>();
     private final List<ChannelCard> dataCards = new ArrayList<>();
@@ -104,10 +111,14 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private WifiManager.WifiLock wifi;
     private long lostAt;
     private boolean rediscovering;
+    private boolean probingCable;
+    private long probedAt;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refresh();
+            if (screen == Screen.APP && client != null) loadAppearance(serverUrl);
+            preferCable();
             findPcAgain();
             main.postDelayed(this, 1000);
         }
@@ -115,7 +126,12 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        look = new Look(this, preferences().getString("theme", "dark"));
+        look = Look.from(this, preferences());
+        if (!preferences().getBoolean("setup_done", false)) {
+            showSetup();
+            main.post(tick);
+            return;
+        }
         // Open the way it was left, without asking again.
         String mode = preferences().getString("last_mode", "");
         String url = mode.equals("Wired") ? WIRED_URL : mode.equals("Wireless") ? preferences().getString("wireless_server", "") : "";
@@ -127,9 +143,11 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     /** Turning the device redraws the screen and keeps the connection. */
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        look = new Look(this, preferences().getString("theme", "dark"));
+        look = Look.from(this, preferences());
         if (screen == Screen.APP) showApp();
         else if (screen == Screen.CHOOSE) showChoice();
+        else if (screen == Screen.SETUP) wizard.show();
+        else if (screen == Screen.BOOT) boot.show();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -140,16 +158,23 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     /** Nothing is read or decoded while the app is out of sight. */
     @Override protected void onStart() {
         super.onStart();
-        if (screen == Screen.APP && client == null) startClient();
+        if (screen == Screen.APP && client == null) {
+            startClient();
+            if (page == Page.RIG || page == Page.GAMES) showApp();
+        }
     }
 
     @Override protected void onStop() {
-        if (screen == Screen.APP) stopClient();
+        if (screen == Screen.APP) {
+            stopClient();
+            closeRig();
+        }
         super.onStop();
     }
 
     @Override protected void onDestroy() {
         stopClient();
+        if (boot != null) boot.stop();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -242,6 +267,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         screen = Screen.CHOOSE;
         search++;
         stopClient();
+        closeRig();
         LinearLayout column = new LinearLayout(this);
         heading(column, "KimDog Controller", "How does this device reach your PC?");
         column.addView(choice("USB Cable", "Quickest. Needs USB debugging turned on.", true, () -> connect(WIRED_URL, "Wired")), gapAbove(28));
@@ -297,7 +323,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     }
 
     /** Asks the network a few times over two seconds, as a single Wi-Fi broadcast is easily lost. */
-    private static String discover(String known) {
+    static String discover(String known) {
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setBroadcast(true);
             socket.setSoTimeout(400);
@@ -362,10 +388,48 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         accountEmail = "";
         accountPicture = null;
         page = Page.DRIVE;
-        showApp();
-        startClient();
-        loadFromPc(serverUrl);
-        loadAccount(serverUrl);
+        showBoot();
+    }
+
+    // ----- Starting -----
+
+    private void showSetup() {
+        screen = Screen.SETUP;
+        search++;
+        stopClient();
+        closeRig();
+        wizard = new SetupWizard(this, preferences(), new SetupWizard.Host() {
+            @Override public Look look() { return look; }
+            @Override public void present(View view) { show(view); }
+            @Override public void restyle() { look = Look.from(MainActivity.this, preferences()); }
+            @Override public void finished(String url, String mode) { connect(url, mode); }
+        });
+        wizard.show();
+    }
+
+    private void showBoot() {
+        screen = Screen.BOOT;
+        if (boot != null) boot.stop();
+        boot = new BootScreen(this, preferences(), new BootScreen.Host() {
+            @Override public Look look() { return look; }
+            @Override public void present(View view) { show(view); }
+            @Override public void restyle() { look = Look.from(MainActivity.this, preferences()); }
+            @Override public void account(String name, String email, Bitmap picture) {
+                accountName = name;
+                accountEmail = email;
+                accountPicture = picture;
+            }
+            @Override public void artworkList(String json) { readArtworkList(json); }
+            @Override public void warmCover(String game) { cover(normalise(game)); }
+            @Override public void enter(String url) {
+                serverUrl = url;
+                showApp();
+                startClient();
+                if (artworkUrls.isEmpty()) loadFromPc(url);
+            }
+            @Override public void changeConnection() { showChoice(); }
+        }, serverUrl);
+        boot.start();
     }
 
     private boolean wired() { return serverUrl.equals(WIRED_URL); }
@@ -390,6 +454,46 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         connected = false;
         if (wifi != null && wifi.isHeld()) wifi.release();
         wifi = null;
+    }
+
+    /**
+     * The cable delivers every update on time, where Wi-Fi can hold them back for a tenth of a second
+     * or more. So it is used whenever it is there, and Wi-Fi again once it is unplugged.
+     */
+    private void preferCable() {
+        if (screen != Screen.APP || client == null || !preferences().getString("last_mode", "").equals("Wireless")) return;
+        long now = SystemClock.elapsedRealtime();
+        if (wired()) {
+            String wireless = preferences().getString("wireless_server", "");
+            if (!connected && now - lostAt > 1500 && !wireless.isEmpty()) switchTo(wireless);
+            return;
+        }
+        if (probingCable || now - probedAt < 3000) return;
+        probingCable = true;
+        probedAt = now;
+        Thread worker = new Thread(() -> {
+            boolean there = false;
+            try {
+                HttpURLConnection probe = (HttpURLConnection) new URL(WIRED_URL + "/api/telemetry").openConnection();
+                probe.setConnectTimeout(400);
+                probe.setReadTimeout(800);
+                there = probe.getResponseCode() == HttpURLConnection.HTTP_OK;
+                probe.disconnect();
+            } catch (Exception unplugged) { /* No cable, or no PC app at the other end. */ }
+            final boolean found = there;
+            main.post(() -> {
+                probingCable = false;
+                if (found && screen == Screen.APP && client != null && !wired()) switchTo(WIRED_URL);
+            });
+        }, "kimdog-cable");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void switchTo(String url) {
+        serverUrl = url;
+        startClient();
+        refresh();
     }
 
     /** A router can give the PC a new address; look for it rather than waiting on the old one. */
@@ -432,7 +536,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         art = null;
         if (page == Page.DRIVE) content.addView(driveHeader());
         else {
-            content.addView(titleBar(page == Page.DATA ? "Telemetry" : "Settings"));
+            content.addView(titleBar(page == Page.DATA ? "Telemetry" : page == Page.GAMES ? "Games" : page == Page.RIG ? "Rig" : "Settings"));
             View line = new View(this);
             line.setBackgroundColor(look.accentDeep);
             content.addView(line, new LinearLayout.LayoutParams(-1, look.dp(1)));
@@ -489,6 +593,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     }
 
     @Override public void onBackPressed() {
+        if (screen == Screen.SETUP && wizard.back()) return;
         if (menuPanel != null) closeMenu();
         else super.onBackPressed();
     }
@@ -538,6 +643,8 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
         navigationItem(panel, Page.DRIVE, "Drive", R.drawable.ic_drive);
         navigationItem(panel, Page.DATA, "Data", R.drawable.ic_data);
+        navigationItem(panel, Page.GAMES, "Games", R.drawable.ic_games);
+        navigationItem(panel, Page.RIG, "Rig", R.drawable.ic_rig);
         navigationItem(panel, Page.SETTINGS, "Settings", R.drawable.ic_settings);
         return panel;
     }
@@ -677,15 +784,24 @@ public final class MainActivity extends Activity implements TelemetryClient.List
 
     private void showPage() {
         body.removeAllViews();
+        closeRig();
         dash = null;
         dataList = null;
         dataCount = null;
         dataPlaces.clear();
         dataCards.clear();
         dataShape = "";
+        settingsScroll = null;
         if (page == Page.DRIVE) {
             dash = new DashView(this, look);
             body.addView(dash, new FrameLayout.LayoutParams(-1, -1));
+        } else if (page == Page.GAMES) {
+            gamesPage = new GamesPage(this, look, () -> serverUrl, this::picture, this::startGame, preferences().getString("pc_games", ""),
+                    getResources().getConfiguration().screenWidthDp);
+            body.addView(gamesPage.view(), new FrameLayout.LayoutParams(-1, -1));
+        } else if (page == Page.RIG) {
+            rig = new RigPage(this, look, () -> serverUrl, () -> accountName, preferences(), getResources().getConfiguration().screenWidthDp >= 700);
+            body.addView(rig.view(), new FrameLayout.LayoutParams(-1, -1));
         } else {
             ScrollView scroll = new ScrollView(this);
             scroll.setVerticalScrollBarEnabled(false);
@@ -697,9 +813,19 @@ public final class MainActivity extends Activity implements TelemetryClient.List
             // Cards scrolled into view fill at once, even if the game is paused.
             scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> refresh());
             if (page == Page.DATA) dataList = list;
-            else settings(list);
+            else {
+                settingsScroll = scroll;
+                settings(list);
+            }
         }
         refresh();
+    }
+
+    private void closeRig() {
+        if (rig != null) rig.stop();
+        rig = null;
+        if (gamesPage != null) gamesPage.stop();
+        gamesPage = null;
     }
 
     // ----- Live values -----
@@ -883,37 +1009,242 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         if (two) beside.leftMargin = look.dp(10);
         line.addView(second, beside);
         list.addView(line);
+        pcCard(first);
+        dashboardCard(first);
+        appearanceCard(second);
+    }
 
-        LinearLayout display = card(first, "Display", "How the dashboard looks and reads.");
-        option(display, "Speed", pills(new String[]{"mph", "km/h"}, speedUnit().equals("mph") ? 0 : 1, 36, picked -> {
-            preferences().edit().putString("units", picked == 0 ? "imperial" : "metric").apply();
-            showApp();
-        }));
-        String theme = preferences().getString("theme", "dark");
-        option(display, "Theme", pills(new String[]{"Dark", "Light", "Device"}, theme.equals("light") ? 1 : theme.equals("system") ? 2 : 0, 36, picked -> {
-            preferences().edit().putString("theme", picked == 1 ? "light" : picked == 2 ? "system" : "dark").apply();
-            look = new Look(this, preferences().getString("theme", "dark"));
-            showApp();
-        }));
-        Switch awake = new Switch(this);
-        awake.setChecked(preferences().getBoolean("awake", true));
-        awake.setThumbTintList(ColorStateList.valueOf(0xffffffff));
-        awake.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{look.accent, look.muted}));
-        awake.setOnCheckedChangeListener((button, on) -> {
-            preferences().edit().putBoolean("awake", on).apply();
-            applyWindow();
-        });
-        option(display, "Keep Screen Awake", awake);
+    private JSONObject pcLook() {
+        try { return new JSONObject(preferences().getString("pc_look", "")); }
+        catch (Exception notHeardYet) { return new JSONObject(); }
+    }
 
-        LinearLayout pc = card(second, "Your PC", wired() ? "Connected by USB cable." : "Connected over Wi-Fi.");
-        if (!wired()) option(pc, "Address", look.text(this, serverUrl.replace("http://", ""), 13, look.text, look.mono));
-        if (!accountName.isEmpty()) option(pc, "KimDog Account", look.text(this, accountName, 13, look.text, look.semi));
-        option(pc, "Connection", pills(new String[]{"Change"}, -1, 36, picked -> {
+    private void pcCard(LinearLayout column) {
+        JSONObject pc = pcLook();
+        String name = pc.optString("pcName", "");
+        LinearLayout card = card(column, name.isEmpty() ? "Your PC" : name,
+                connected ? "Connected to KimDog Controller on this PC." : "Looking for this PC…");
+        option(card, "Connection", look.text(this, wired() ? "USB Cable" : "Wi-Fi", 13, look.text, look.semi));
+        if (!wired()) option(card, "Address", look.text(this, serverUrl.replace("http://", ""), 13, look.text, look.mono));
+        if (!accountName.isEmpty()) option(card, "KimDog Account", look.text(this, accountName, 13, look.text, look.semi));
+        if (!pc.optString("version").isEmpty()) option(card, "PC App", look.text(this, pc.optString("version"), 13, look.text, look.mono));
+        option(card, "This App", look.text(this, version(), 13, look.text, look.mono));
+        option(card, "First-Time Setup", pills(new String[]{"Run Again"}, -1, 36, picked -> showSetup()));
+        option(card, "Connect Another Way", pills(new String[]{"Change"}, -1, 36, picked -> {
             preferences().edit().remove("last_mode").apply();
             showChoice();
         }));
-        LinearLayout about = card(second, "About", "KimDog Controller for Android.");
-        option(about, "Version", look.text(this, version(), 13, look.text, look.mono));
+    }
+
+    private void dashboardCard(LinearLayout column) {
+        LinearLayout card = card(column, "Dashboard", "How this device reads while you drive.");
+        option(card, "Speed", pills(new String[]{"mph", "km/h"}, speedUnit().equals("mph") ? 0 : 1, 36, picked -> {
+            preferences().edit().putString("units", picked == 0 ? "imperial" : "metric").apply();
+            showApp();
+        }));
+        option(card, "Keep Screen Awake", toggle(preferences().getBoolean("awake", true), on -> {
+            preferences().edit().putBoolean("awake", on).apply();
+            applyWindow();
+        }));
+    }
+
+    private static final String[][] ACCENTS = {{Look.PURPLE, "Purple"}, {"#8c00ff", "KimDog Studios Purple"}, {"#3b82f6", "Blue"},
+            {"#06b6d4", "Cyan"}, {"#22c55e", "Green"}, {"#f97316", "Orange"}, {"#ef4444", "Red"}, {"#ec4899", "Pink"}};
+    private static final String[] THEMES = {"dark", "light", "oled", "system"};
+    private static final String[] FONTS = {"geist", "mono", "system"};
+    private static final String[] WEIGHTS = {"normal", "bold", "black"};
+
+    private void appearanceCard(LinearLayout column) {
+        boolean match = preferences().getBoolean("match_pc", false);
+        boolean paired = !preferences().getString("control_token", "").isEmpty();
+        JSONObject pc = pcLook();
+        LinearLayout card = card(column, "Appearance", !match ? "This device has its own look."
+                : paired ? "Following your PC. A change on either one shows on both."
+                : "Following your PC. To change it from here too, pair on the Rig page.");
+        option(card, "Match My PC", toggle(match, on -> {
+            preferences().edit().putBoolean("match_pc", on).apply();
+            restyle();
+        }));
+
+        String theme = match ? pc.optString("theme", "dark") : preferences().getString("theme", "dark");
+        String accent = match ? pc.optString("accent", Look.PURPLE) : preferences().getString("accent", Look.PURPLE);
+        String font = match ? pc.optString("font", "geist") : preferences().getString("font", "geist");
+        String weight = match ? pc.optString("textWeight", "normal") : preferences().getString("weight", "normal");
+        JSONObject made = match ? pc.optJSONObject("made") : null;
+
+        if (made != null) {
+            option(card, "Theme", look.text(this, made.optString("name"), 13, look.accent, look.semi));
+            card.addView(look.text(this, "Your own theme from the PC, colours and all.", 11, look.muted, look.regular));
+        }
+        label(card, made != null ? "Or Switch To" : "Theme");
+        card.addView(pills(new String[]{"Dark", "Light", "OLED", "Auto"}, made != null ? -1 : indexOf(THEMES, theme), 38,
+                picked -> choose("theme", "theme", THEMES[picked])));
+
+        if (made == null) {
+            label(card, "Accent Colour");
+            card.addView(swatches(accent));
+        }
+
+        label(card, "Font");
+        LinearLayout fonts = pills(new String[]{"Geist", "Geist Mono", "Device"}, indexOf(FONTS, font), 44,
+                picked -> choose("font", "font", FONTS[picked]));
+        // Each choice is written in its own font.
+        for (int i = 0; i < FONTS.length; i++) ((TextView) fonts.getChildAt(i)).setTypeface(Look.faces(this, FONTS[i])[1]);
+        card.addView(fonts);
+
+        label(card, "Text Weight");
+        card.addView(pills(new String[]{"Normal", "Bold", "Extra Bold"}, indexOf(WEIGHTS, weight), 38,
+                picked -> choose("textWeight", "weight", WEIGHTS[picked])));
+    }
+
+    private static int indexOf(String[] all, String value) {
+        for (int i = 0; i < all.length; i++) if (all[i].equals(value)) return i;
+        return 0;
+    }
+
+    private void label(LinearLayout card, String text) {
+        card.addView(look.text(this, text, 14, look.text, look.regular), gapAbove(14));
+        ((LinearLayout.LayoutParams) card.getChildAt(card.getChildCount() - 1).getLayoutParams()).bottomMargin = look.dp(8);
+    }
+
+    private View swatches(String chosen) {
+        List<String[]> all = new ArrayList<>();
+        Collections.addAll(all, ACCENTS);
+        boolean known = false;
+        for (String[] one : ACCENTS) known |= one[0].equalsIgnoreCase(chosen);
+        if (!known) all.add(new String[]{chosen, "Your Own"});
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(getResources().getConfiguration().screenWidthDp >= 700 ? 8 : 6);
+        for (String[] one : all) {
+            boolean on = one[0].equalsIgnoreCase(chosen);
+            View dot = new View(this);
+            android.graphics.drawable.GradientDrawable fill = oval(Look.colour(one[0], look.accent), 0);
+            if (on) fill.setStroke(look.dp(3), look.text);
+            dot.setBackground(fill);
+            dot.setContentDescription(one[1]);
+            dot.setSelected(on);
+            dot.setClickable(true);
+            dot.setOnClickListener(v -> choose("accent", "accent", one[0]));
+            android.widget.GridLayout.LayoutParams params = new android.widget.GridLayout.LayoutParams();
+            params.width = look.dp(34);
+            params.height = look.dp(34);
+            params.setMargins(0, 0, look.dp(10), look.dp(8));
+            grid.addView(dot, params);
+        }
+        return grid;
+    }
+
+    private interface Flip { void flipped(boolean on); }
+
+    private Switch toggle(boolean on, Flip flip) {
+        Switch control = new Switch(this);
+        control.setChecked(on);
+        control.setThumbTintList(ColorStateList.valueOf(0xffffffff));
+        control.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{look.accent, look.muted}));
+        control.setOnCheckedChangeListener((button, now) -> flip.flipped(now));
+        return control;
+    }
+
+    /** Redraws with the look now chosen, leaving the settings where they were scrolled to. */
+    private void restyle() {
+        look = Look.from(this, preferences());
+        if (screen != Screen.APP) return;
+        boolean menuOpen = menuPanel != null;
+        int scrolled = settingsScroll == null ? 0 : settingsScroll.getScrollY();
+        showApp();
+        if (settingsScroll != null) {
+            final ScrollView now = settingsScroll;
+            now.post(() -> now.scrollTo(0, scrolled));
+        }
+        if (menuOpen) {
+            openMenu();
+            menuPanel.animate().cancel();
+            menuPanel.setTranslationX(0);
+        }
+    }
+
+    /** A change to the look: this device's own, or the PC's while matching it. */
+    private void choose(String pcKey, String ownKey, String value) {
+        if (!preferences().getBoolean("match_pc", false)) {
+            preferences().edit().putString(ownKey, value).apply();
+            restyle();
+            return;
+        }
+        String token = preferences().getString("control_token", "");
+        if (token.isEmpty()) {
+            tell("Pair on the Rig page to change your PC's look from here.");
+            return;
+        }
+        final String base = serverUrl;
+        try {
+            act(new JSONObject().put("action", "appearance").put("key", pcKey).put("value", value), answer -> {
+                if (answer == 200) loadAppearance(base);
+                else tell(answer == 401 ? "Pair on the Rig page again, and check it is allowed on your PC." : "Your PC did not take that change.");
+            });
+        } catch (org.json.JSONException never) { /* Only plain values are put in. */ }
+    }
+
+    private void startGame(String game) {
+        if (preferences().getString("control_token", "").isEmpty()) {
+            tell("Pair on the Rig page to start games from here.");
+            return;
+        }
+        try {
+            act(new JSONObject().put("action", "launch").put("game", game), answer -> tell(answer == 200 ? "Starting it on your PC…"
+                    : answer == 401 ? "Pair on the Rig page again, and check it is allowed on your PC." : "Your PC could not start it."));
+        } catch (org.json.JSONException never) { /* Only plain values are put in. */ }
+    }
+
+    private interface Answered { void with(int status); }
+
+    /** Asks the PC to do something, as the paired device. */
+    private void act(JSONObject action, Answered then) {
+        final String base = serverUrl, token = preferences().getString("control_token", "");
+        Thread worker = new Thread(() -> {
+            int status = 0;
+            try {
+                byte[] send = action.toString().getBytes(StandardCharsets.UTF_8);
+                HttpURLConnection connection = (HttpURLConnection) new URL(base + "/api/control/do").openConnection();
+                connection.setConnectTimeout(3000);
+                connection.setReadTimeout(5000);
+                connection.setRequestMethod("POST");
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream out = connection.getOutputStream()) { out.write(send); }
+                status = connection.getResponseCode();
+                connection.disconnect();
+            } catch (Exception unreachable) { /* Reported by the answer. */ }
+            final int answer = status;
+            main.post(() -> then.with(answer));
+        }, "kimdog-action");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void tell(String message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    /** The PC's name and look, asked for while the app is in view so a change there shows here. */
+    private void loadAppearance(String base) {
+        if (loadingLook) return;
+        loadingLook = true;
+        Thread worker = new Thread(() -> {
+            String body = "";
+            try { body = new String(read(base + "/api/appearance"), StandardCharsets.UTF_8); }
+            catch (Exception unavailable) { /* Away, or an older PC app. */ }
+            final String heard = body;
+            main.post(() -> {
+                loadingLook = false;
+                if (!heard.startsWith("{") || !base.equals(serverUrl) || heard.equals(preferences().getString("pc_look", ""))) return;
+                preferences().edit().putString("pc_look", heard).apply();
+                // Only a change of look or of PC redraws anything.
+                if (preferences().getBoolean("match_pc", false) || page == Page.SETTINGS) restyle();
+            });
+        }, "kimdog-appearance");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private String version() {
@@ -926,7 +1257,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(look.dp(16), look.dp(14), look.dp(16), look.dp(8));
-        card.setBackground(look.box(look.surface, 0, 8));
+        card.setBackground(look.box(look.surface, look.edge, 8));
         card.addView(look.text(this, title, 15, look.text, look.heavy));
         card.addView(look.text(this, note, 12, look.muted, look.regular), gapAbove(3));
         divider(card, 12);
@@ -996,16 +1327,13 @@ public final class MainActivity extends Activity implements TelemetryClient.List
     private void loadFromPc(String base) {
         Thread worker = new Thread(() -> {
             try {
-                JSONObject list = new JSONObject(new String(read(base + "/game-artwork.json"), StandardCharsets.UTF_8));
-                java.util.Iterator<String> names = list.keys();
-                while (names.hasNext()) {
-                    String name = names.next();
-                    JSONObject entry = list.optJSONObject(name);
-                    String source = entry == null ? "" : entry.optString("source", "");
-                    if (!source.isEmpty()) artworkUrls.put(normalise(name), source);
-                }
-                main.post(() -> { artShown = null; refresh(); });
-            } catch (Exception unavailable) { /* The app's own mark stands in. */ }
+                readArtworkList(new String(read(base + "/game-artwork.json"), StandardCharsets.UTF_8));
+                main.post(() -> {
+                    artShown = null;
+                    if (gamesPage != null) gamesPage.redraw();
+                    refresh();
+                });
+            } catch (Exception unavailable) { android.util.Log.w("KimDog", "No list of game pictures: " + unavailable); }
         }, "kimdog-pc-details");
         worker.setDaemon(true);
         worker.start();
@@ -1022,7 +1350,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
                 Bitmap picture = null;
                 if (data.startsWith("data:") && data.indexOf(',') > 0) {
                     byte[] bytes = Base64.decode(data.substring(data.indexOf(',') + 1), Base64.DEFAULT);
-                    picture = smallBitmap(bytes, look.dp(66));
+                    picture = Pictures.small(bytes, look.dp(66));
                 }
                 final Bitmap decoded = picture;
                 main.post(() -> {
@@ -1044,46 +1372,63 @@ public final class MainActivity extends Activity implements TelemetryClient.List
         worker.start();
     }
 
-    /** Decoded no bigger than about twice what is shown. */
-    private static Bitmap smallBitmap(byte[] bytes, int wide) {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        options.inSampleSize = 1;
-        while (options.outWidth / (options.inSampleSize * 2) >= wide) options.inSampleSize *= 2;
-        options.inJustDecodeBounds = false;
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-    }
-
     private void showArt(String game) {
         if (art == null) return;
         String key = normalise(game);
         if (key.equals(artShown)) return;
         artShown = key;
+        picture(game, art);
+    }
+
+    /** Puts a game's cover into a view, fetching it once. The app's own mark stands in until then. */
+    private void picture(String game, ImageView into) {
+        String key = normalise(game);
+        into.setTag(key);
         Bitmap cached = artworkCache.get(key);
-        if (cached != null) { art.setImageBitmap(cached); return; }
-        art.setImageResource(R.mipmap.ic_launcher);
-        if (key.isEmpty()) return;
+        if (cached != null) { into.setImageBitmap(cached); return; }
+        into.setImageResource(R.mipmap.ic_launcher);
+        artLoader.execute(() -> {
+            Bitmap ready = cover(key);
+            if (ready != null) main.post(() -> { if (key.equals(into.getTag())) into.setImageBitmap(ready); });
+        });
+    }
+
+    /** A game's cover, from memory, this device or the web. Off the main thread. */
+    private Bitmap cover(String key) {
+        if (key.isEmpty()) return null;
+        Bitmap cached = artworkCache.get(key);
+        if (cached != null) return cached;
         String source = artworkUrls.get(key);
         if (source == null) {
             for (Map.Entry<String, String> item : artworkUrls.entrySet()) {
                 if (key.contains(item.getKey()) || item.getKey().contains(key)) { source = item.getValue(); break; }
             }
         }
-        if (source == null) return;
-        final String url = source;
-        Thread worker = new Thread(() -> {
-            try {
-                byte[] bytes = read(url);
-                // Store covers are far larger than the header needs; decode a small copy.
-                Bitmap picture = smallBitmap(bytes, look.dp(120));
-                if (picture == null) return;
-                artworkCache.put(key, picture);
-                main.post(() -> { if (key.equals(artShown) && art != null) art.setImageBitmap(picture); });
-            } catch (Exception offline) { /* The app's own mark stands in. */ }
-        }, "kimdog-game-art");
-        worker.setDaemon(true);
-        worker.start();
+        if (source == null) return null;
+        try {
+            // Store covers are far larger than what is shown; a small copy is decoded.
+            Bitmap picture = Pictures.load(this, source, look.dp(120));
+            if (picture != null) artworkCache.put(key, picture);
+            return picture;
+        } catch (Exception offline) {
+            android.util.Log.w("KimDog", "No picture for " + key + ": " + offline);
+            return null;
+        }
+    }
+
+    private void readArtworkList(String json) {
+        try {
+            JSONObject list = new JSONObject(json);
+            java.util.Iterator<String> names = list.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                JSONObject entry = list.optJSONObject(name);
+                String source = entry == null ? "" : entry.optString("source", "");
+                if (!source.isEmpty()) artworkUrls.put(normalise(name), source);
+            }
+        } catch (org.json.JSONException unreadable) {
+            android.util.Log.w("KimDog", "No list of game pictures: " + unreadable);
+        }
     }
 
     // ----- Telemetry -----
@@ -1101,6 +1446,8 @@ public final class MainActivity extends Activity implements TelemetryClient.List
             if (from != client) return;
             if (connected && !now) lostAt = SystemClock.elapsedRealtime();
             connected = now;
+            // Asked for on connecting, which fails if the PC app was only just starting.
+            if (now && artworkUrls.isEmpty()) loadFromPc(serverUrl);
             refresh();
         });
     }

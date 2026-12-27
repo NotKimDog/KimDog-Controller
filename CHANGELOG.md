@@ -7,6 +7,9 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: Control the rig from the Android app: wheel base preset, force feedback, torque limit, steering range, wheel speed, centring, lights and starting games.
+- New: Phone and Tablet Control under Settings, off until you switch it on, with a pairing code for each device.
+- Improved: The Android app uses the USB cable whenever it is plugged in, even if Wi-Fi was picked, as the cable is noticeably smoother.
 - New: The Android app has a sidebar behind a menu button, showing the account your PC is signed in to with no second sign-in.
 - Improved: The Android app asks the PC only for what the open page shows, so driving updates arrive in real time on old tablets and use far less processor.
 - Improved: The Android rev bar and gear box flash at 95% of the engine's maximum RPM.
@@ -36,6 +39,10 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: Gear Shift Jolt strength on the Wheelbase page, on bases that support it.
 - New: Wheelbase Soft Restart under Steer Settings, to restart the base without switching its power off.
 - New: Game Compatibility Mode for the base and pedals, and screen auto-rotate on wheels with a screen.
+- Improved: The Android Rig page has tabs for Presets, Wheel Settings, Rig & Lights and Games, explains each setting, and shows what a preset sets before you use it.
+- Improved: Android Settings shows which PC you are on, and Appearance can match your PC’s theme, accent colour, font and text weight, live in both directions once paired.
+- New: A Games page in the Android app shows what is running, what you have installed and what KimDog supports, and can start a game once paired.
+- New: The Android app has a first-time setup and a startup screen that loads your account, look, rig and game pictures.
 
 ## 0.2.0 - 2026-12-27
 - New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.

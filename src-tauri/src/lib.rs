@@ -248,6 +248,9 @@ pub fn run() {
             commands::get_app_info,
             commands::set_discord_page,
             account::account_profile,
+            web_server::control::get_device_control,
+            web_server::control::set_device_control,
+            web_server::control::forget_control_devices,
             account::start_account_sign_in,
             account::poll_account_sign_in,
             account::sign_out_account,
@@ -439,9 +442,19 @@ pub fn run() {
             let account =
                 account::Account::new(app.path().app_local_data_dir()?.join("account.dpapi"))?;
             app.manage(account.clone());
-            if let Err(error) =
-                web_server::start(app.state::<Arc<AppState>>().inner().clone(), account)
-            {
+            let control = web_server::control::Control::new(
+                app.path().app_local_data_dir()?.join("device-control.json"),
+            );
+            app.manage(control.clone());
+            let window = app.handle().clone();
+            control.on_change(move || {
+                let _ = tauri::Emitter::emit(&window, "settings-changed", ());
+            });
+            if let Err(error) = web_server::start(
+                app.state::<Arc<AppState>>().inner().clone(),
+                account,
+                control,
+            ) {
                 tracing::warn!("Telemetry web server unavailable: {error}");
             }
             if let Err(error) = setup_tray(app.handle()) {

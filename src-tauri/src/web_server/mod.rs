@@ -1,3 +1,6 @@
+mod appearance;
+pub mod control;
+mod games;
 pub mod visitors;
 
 use crate::{state::AppState, telemetry::TelemetryStatus};
@@ -27,6 +30,8 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// The most full snapshots a second any one listener is sent, however fast the game is.
 const MOST_FULL_PER_SECOND: u32 = 60;
+const CONTROL_PATH: &str = "/api/control/";
+const CONTROL_BODY_LIMIT: usize = 1024;
 const REQUEST_LINE_LIMIT: usize = 2048;
 const REQUEST_HEADER_LIMIT: usize = 8192;
 /// The dashboard on the KimDog website, which may read telemetry and nothing else.
@@ -101,6 +106,9 @@ fn stream_options(path: &str) -> StreamOptions {
 }
 
 struct HttpRequest {
+    /// Read only for device control, and only when small.
+    body: Vec<u8>,
+    token: Option<String>,
     method: String,
     path: String,
     origin: Option<String>,
@@ -214,6 +222,7 @@ fn slim_status(live: &TelemetryStatus) -> Result<Vec<u8>, serde_json::Error> {
 pub fn start(
     state: Arc<AppState>,
     account: crate::account::Account,
+    control: control::Control,
 ) -> std::io::Result<SocketAddr> {
     let listener = TcpListener::bind(ADDRESS)?;
     let address = listener.local_addr()?;
@@ -260,12 +269,19 @@ pub fn start(
                 let client_state = state.clone();
                 let client_hub = hub.clone();
                 let client_account = account.clone();
+                let client_control = control.clone();
                 let client_count = active_connections.clone();
                 if let Err(error) = thread::Builder::new()
                     .name("telemetry-web-client".into())
                     .spawn(move || {
                         let _guard = ConnectionGuard(client_count);
-                        serve(stream, client_state, client_hub, client_account);
+                        serve(
+                            stream,
+                            client_state,
+                            client_hub,
+                            client_account,
+                            client_control,
+                        );
                     })
                 {
                     active_connections.fetch_sub(1, Ordering::AcqRel);
@@ -410,6 +426,8 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
     let mut host = None;
     let mut agent = String::new();
     let mut has_body = false;
+    let mut length = 0;
+    let mut token = None;
     let mut first_line = true;
     loop {
         line.clear();
@@ -457,14 +475,24 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
                 host = Some(value.to_owned());
             } else if name.eq_ignore_ascii_case("user-agent") {
                 agent = value.to_owned();
+            } else if name.eq_ignore_ascii_case("authorization") {
+                token = value.strip_prefix("Bearer ").map(str::to_owned);
             } else if name.eq_ignore_ascii_case("content-length") {
-                has_body = value.parse::<usize>().unwrap_or(1) > 0;
+                length = value.parse::<usize>().unwrap_or(1);
+                has_body = length > 0;
             } else if name.eq_ignore_ascii_case("transfer-encoding") {
                 has_body = true;
             }
         }
     }
+    let mut body = Vec::new();
+    if path.starts_with(CONTROL_PATH) && (1..=CONTROL_BODY_LIMIT).contains(&length) {
+        body.resize(length, 0);
+        std::io::Read::read_exact(&mut reader, &mut body)?;
+    }
     Ok(Some(HttpRequest {
+        body,
+        token,
         method,
         path,
         origin,
@@ -510,6 +538,7 @@ fn serve(
     state: Arc<AppState>,
     hub: Arc<EventHub>,
     account: crate::account::Account,
+    control: control::Control,
 ) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
@@ -548,6 +577,10 @@ fn serve(
             b"Read only",
             method == "HEAD",
         );
+        return;
+    }
+    if requested_path.starts_with(CONTROL_PATH) {
+        serve_control(&stream, &request, &state, &control);
         return;
     }
     if method == "POST" {
@@ -609,6 +642,29 @@ fn serve(
                 head_only,
             ),
         },
+        "/api/appearance" if method == "GET" => respond(
+            &stream,
+            "200 OK",
+            "application/json; charset=utf-8",
+            appearance::snapshot(&state).to_string().as_bytes(),
+            false,
+        ),
+        "/api/devices" if method == "GET" => respond(
+            &stream,
+            "200 OK",
+            "application/json; charset=utf-8",
+            serde_json::json!({"devices": control::connected(&state)})
+                .to_string()
+                .as_bytes(),
+            false,
+        ),
+        "/api/games" if method == "GET" => respond(
+            &stream,
+            "200 OK",
+            "application/json; charset=utf-8",
+            games::list(&state).to_string().as_bytes(),
+            false,
+        ),
         "/api/account/profile" if method == "GET" => {
             match tauri::async_runtime::block_on(account.profile()) {
                 Ok(profile) => match serde_json::to_vec(&profile.map(|p| p.without_email())) {
@@ -785,6 +841,68 @@ fn respond_with(
     let _ = stream.write_all(header.as_bytes());
     if !head_only {
         let _ = stream.write_all(body);
+    }
+}
+
+/// The routes a paired device uses. A web page cannot reach them: it cannot send the token, and a
+/// request from another site names that site as its origin.
+fn serve_control(
+    stream: &TcpStream,
+    request: &HttpRequest,
+    state: &AppState,
+    control: &control::Control,
+) {
+    let answer = |status: &str, value: serde_json::Value| {
+        respond(
+            stream,
+            status,
+            "application/json; charset=utf-8",
+            value.to_string().as_bytes(),
+            false,
+        );
+    };
+    let refuse = |(status, message): control::Refusal| {
+        answer(status, serde_json::json!({ "error": message }));
+    };
+    let host = request.host.as_deref();
+    let foreign = request.origin.as_deref().is_some_and(|origin| {
+        host.is_none_or(|host| !origin.eq_ignore_ascii_case(&format!("http://{host}")))
+    });
+    if foreign || !host.is_some_and(is_local_host) {
+        refuse(("403 Forbidden", "Request origin was rejected".into()));
+        return;
+    }
+    let path = request.path.split('?').next().unwrap_or_default();
+    let route = (request.method.as_str(), &path[CONTROL_PATH.len()..]);
+    match route {
+        ("GET", "status") => answer("200 OK", serde_json::json!({"enabled": control.enabled()})),
+        ("POST", "pair") => {
+            let code = serde_json::from_slice::<serde_json::Value>(&request.body)
+                .ok()
+                .and_then(|body| body["code"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            match control.pair(&code) {
+                Ok(token) => answer("200 OK", serde_json::json!({ "token": token })),
+                Err(refusal) => refuse(refusal),
+            }
+        }
+        _ if !control.allows(request.token.as_deref()) => refuse((
+            "401 Unauthorized",
+            "Pair this device with your PC first.".into(),
+        )),
+        ("GET", "rig") => answer("200 OK", control::rig(state)),
+        ("GET", "presets") => answer("200 OK", control::presets(state)),
+        ("POST", "do") => match serde_json::from_slice(&request.body) {
+            Ok(action) => match control::act(state, action) {
+                Ok(()) => {
+                    control.changed();
+                    answer("200 OK", control::rig(state))
+                }
+                Err(refusal) => refuse(refusal),
+            },
+            Err(_) => refuse(("400 Bad Request", "That is not something to do.".into())),
+        },
+        _ => refuse(("404 Not Found", "Not found".into())),
     }
 }
 

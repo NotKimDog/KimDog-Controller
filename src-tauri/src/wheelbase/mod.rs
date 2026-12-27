@@ -23,6 +23,18 @@ const GAME: &str = "Game Effects";
 const EQUALISER: &str = "Equaliser";
 const CURVE: &str = "Force Curve";
 
+impl Control {
+    pub(crate) fn key(&self) -> &str {
+        self.key
+    }
+    pub(crate) fn label(&self) -> &str {
+        self.label
+    }
+    pub(crate) fn unit(&self) -> &str {
+        self.unit
+    }
+}
+
 const fn control(
     key: &'static str,
     label: &'static str,

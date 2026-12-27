@@ -54,7 +54,7 @@ fn valid(theme: &Theme) -> bool {
 }
 
 /// A file edited by hand or damaged gives only the themes that still make sense.
-fn read(root: &Path) -> Vec<Theme> {
+pub(crate) fn read(root: &Path) -> Vec<Theme> {
     std::fs::read(root.join(FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Vec<Theme>>(&bytes).ok())

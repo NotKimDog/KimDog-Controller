@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listen } from "@tauri-apps/api/event";
   import { preview, setMasterVolume, setSound, sounds, tunesFor, type Kind } from "../sounds.svelte";
   import { setUnit, units, type Units } from "../units.svelte";
   import { applyAppearance } from "../appearance";
@@ -9,6 +10,7 @@
   import AboutPanel from "../components/AboutPanel.svelte";
   import { privacy } from "../privacy.svelte";
   import UpdatesPanel from "../components/UpdatesPanel.svelte";
+  import DeviceControl from "../components/DeviceControl.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
@@ -74,6 +76,12 @@
       info = identity; preferences = settings; backups = inventory; followGame = presets.follow_game; keyboardOutput = input.settings.enabled;
       if (identity.platform === "Windows") autostart = await invoke<boolean>("get_windows_autostart");
     } catch (reason) { error = String(reason); }
+  });
+
+  // Kept current, so a switch here does not put back what a paired device just changed.
+  onMount(() => {
+    const changed = listen("settings-changed", () => void invoke<Preferences>("get_application_settings").then((settings) => preferences = settings).catch(() => {}));
+    return () => void changed.then((stop) => stop());
   });
 
   async function run(operation: () => Promise<string>) {
@@ -210,6 +218,7 @@
           {/if}
         </section>
         </div>
+        <DeviceControl />
         <p class="hint">Shortcuts: Ctrl+1 to Ctrl+9 switch pages in sidebar order, Ctrl+, opens Settings.</p>
       {:else if section === "Appearance" && preferences}
         <ThemeSettings theme={preferences.theme || "dark"} accent={preferences.accent} weight={preferences.text_weight} font={preferences.font}
