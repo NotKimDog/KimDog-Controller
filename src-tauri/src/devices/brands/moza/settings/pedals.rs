@@ -94,3 +94,16 @@ pub(super) static BRAKE_SENSOR: [Item; 1] = [item(
     4,
     percent_float(),
 )];
+
+pub(super) static PEDAL_ITEMS: &[Item] = &[warn(
+    item(
+        "gameCompat",
+        "Compatibility",
+        "Game Compatibility Mode",
+        PEDAL_REGISTER,
+        &[13],
+        2,
+        ON_OFF,
+    ),
+    "Compatibility mode changes how games see the pedals, and they may reconnect. Change it?",
+)];

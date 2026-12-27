@@ -26,6 +26,7 @@ const HELP: Record<string, string> = {
   softStiffness: "How sharply the stop pushes back once you reach it.",
   softRetain: "Keeps the game’s forces playing while you lean on the stop.",
   road: "How much fine road detail comes through the wheel.",
+  softRestart: "Restarts the base’s own software without switching its power off. Use it if the wheel has no force feedback or is acting oddly. It disconnects for a few seconds, then comes back with your settings.",
   wheelInertia: "How heavy your rim is, used by hands-off protection. Only change it if protection misbehaves or the rim is from another maker.",
   protection: "Holds the wheel back from spinning up when you let go of it.",
   protectionMode: "Two styles of hands-off protection. MOZA does not say how they differ.",

@@ -30,6 +30,8 @@ pub struct AppState {
     pub presets: RwLock<crate::presets::Store>,
     pub preset_folder: PathBuf,
     pub documents: PathBuf,
+    /// Past drives, and the one going on.
+    pub drive_history: parking_lot::Mutex<crate::app::history::History>,
     pub wheelbase_status: RwLock<crate::wheelbase::apply::Status>,
     pub telemetry: RwLock<TelemetryStatus>,
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -149,6 +151,7 @@ impl AppState {
             wheel_lighting_originals: parking_lot::Mutex::new(
                 crate::lighting::wheel_settings::recall(&documents),
             ),
+            drive_history: parking_lot::Mutex::new(crate::app::history::History::open(&documents)),
             documents,
             wheelbase_status: RwLock::new(crate::wheelbase::apply::Status::default()),
             telemetry: RwLock::new(TelemetryStatus::default_status()),

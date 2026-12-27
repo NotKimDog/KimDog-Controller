@@ -3,6 +3,7 @@
 pub mod artwork;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod discord_presence;
+pub mod history;
 pub mod migration;
 pub mod onboarding;
 pub mod requirements;

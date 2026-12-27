@@ -298,6 +298,14 @@
     message = "The wheel's current position is now straight ahead.";
   });
 
+  const restart = () => {
+    if (!window.confirm("Restart the wheel base? Keep your hands clear of the wheel. It disconnects for a few seconds and then comes back.")) return;
+    return run(async () => {
+      await invoke("restart_wheelbase");
+      message = "The wheel base is restarting.";
+    });
+  };
+
   async function rename(id: string, to: string, by: string) {
     await invoke("rename_preset", { id, name: to, author: by });
     await refreshPresets();
@@ -403,6 +411,11 @@
           {#if control.key === "softLimitStrength"}{@render kept(BESIDE.softLimitStrength)}{/if}
         {/each}
         {@render kept(BESIDE[title] ?? [])}
+        {#if title === "Steering" && moza}
+          <div class="field">
+            <div class="setting"><span>Wheelbase Soft Restart<InfoTip setting="softRestart" label="Wheelbase Soft Restart" /></span><button onclick={restart} disabled={saving || !base}>Restart</button></div>
+          </div>
+        {/if}
       </section>
     {/each}
   </div>

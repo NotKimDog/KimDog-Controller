@@ -262,6 +262,10 @@
     {/if}
   {/if}
 
+  {#if kind === "pedals" && found}
+    {#key device.id}<div class="wide"><DeviceSettings id={device.id} auto only={/^gameCompat$/} /></div>{/key}
+  {/if}
+
   {#if found}
     {#if kind !== "shifter"}
     <div class="columns">

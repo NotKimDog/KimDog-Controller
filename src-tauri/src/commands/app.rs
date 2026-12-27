@@ -143,6 +143,12 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("integrations".into()),
         },
         NavItem {
+            id: "history".into(),
+            label: "Drive History".into(),
+            icon: "history".into(),
+            section: Some("integrations".into()),
+        },
+        NavItem {
             id: "debug".into(),
             label: "Debug Console".into(),
             icon: "debug".into(),
@@ -437,6 +443,7 @@ pub async fn begin_runtime(
             crate::presets::import::start(&state);
             crate::wheelbase::apply::start(&state);
             crate::telemetry::start(&state, app.clone());
+            crate::app::history::start(&state);
             #[cfg(windows)]
             crate::telemetry::install::start(&state);
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -460,4 +467,16 @@ pub async fn begin_runtime(
     })
     .await
     .map_err(|error| format!("Startup could not complete: {error}"))?
+}
+
+/// Newest first, including the drive going on now.
+#[tauri::command]
+pub fn get_drive_history(state: State<'_, Arc<AppState>>) -> Vec<crate::app::history::Drive> {
+    state.drive_history.lock().drives()
+}
+
+/// Removes one drive, or all of them.
+#[tauri::command]
+pub fn remove_drive_history(state: State<'_, Arc<AppState>>, started: Option<i64>) {
+    crate::app::history::remove(&state, started);
 }

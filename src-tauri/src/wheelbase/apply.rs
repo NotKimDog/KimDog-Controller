@@ -467,6 +467,13 @@ impl<T: Read + Write> Session<T> {
         self.query(42, 0x13, &[1], &[0, 1], &[1]).map(drop)
     }
 
+    /// Restarts the base's own chip, as Pit House's soft restart does. MOZA's
+    /// command list calls it device control, value 2: reset. The other values
+    /// belong to firmware updates and must never be sent. Nothing replies.
+    fn restart(&mut self) -> io::Result<()> {
+        self.send(1, 0x13, &[], &[2])
+    }
+
     fn identity(&mut self) -> io::Result<String> {
         self.identity_of(0x13)
     }
@@ -775,7 +782,11 @@ pub async fn read_wheelbase_live(
     .map_err(|error| error.to_string())?
 }
 
-fn center_base(app: &AppState) -> Result<(), String> {
+/// Does one thing on the MOZA base's port, borrowing it from the lighting worker.
+fn on_base(
+    app: &AppState,
+    action: impl FnOnce(&mut Session<Box<dyn serialport::SerialPort>>) -> Result<(), String>,
+) -> Result<(), String> {
     let (port, model) = app
         .devices
         .read()
@@ -802,11 +813,7 @@ fn center_base(app: &AppState) -> Result<(), String> {
             drop(guard);
             thread::sleep(Duration::from_millis(5));
         };
-        open_device(&port, &model).and_then(|mut session| {
-            session
-                .center()
-                .map_err(|error| format!("The base did not confirm the new centre: {error}"))
-        })
+        open_device(&port, &model).and_then(|mut session| action(&mut session))
     };
     app.serial_yield.store(false, Ordering::Release);
     result
@@ -816,9 +823,30 @@ fn center_base(app: &AppState) -> Result<(), String> {
 pub async fn center_wheelbase(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
     state.onboarding.read().require_complete()?;
     let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || center_base(&state))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        on_base(&state, |session| {
+            session
+                .center()
+                .map_err(|error| format!("The base did not confirm the new centre: {error}"))
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn restart_wheelbase(state: tauri::State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        on_base(&state, |session| {
+            session
+                .restart()
+                .map_err(|error| format!("The restart could not be sent: {error}"))
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub fn start(state: &Arc<AppState>) {

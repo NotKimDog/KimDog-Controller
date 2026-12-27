@@ -15,6 +15,7 @@
     ambient: "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
     games: "M7 8h10a5 5 0 0 1 5 5v2a3 3 0 0 1-5.5 1.6L15 15H9l-1.5 1.6A3 3 0 0 1 2 15v-2a5 5 0 0 1 5-5zM7 11v3M5.5 12.5h3M16 12h.1M18 13.5h.1",
     "game-telemetry": "M3 12h4l3-8 4 16 3-8h4",
+    history: "M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4M12 7.5V12l3 2",
     debug: "M8 9h8v7a4 4 0 0 1-8 0zM9 9a3 3 0 0 1 6 0M4 8l4 3M20 8l-4 3M3 15h5M16 15h5",
     settings: "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4",
     collapse: "M15 5l-7 7 7 7",

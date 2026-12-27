@@ -7,6 +7,11 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got.
+- New: Gear Shift Jolt strength on the Wheelbase page, on bases that support it.
+- New: Wheelbase Soft Restart under Steer Settings, to restart the base without switching its power off.
+- New: Game Compatibility Mode for the base and pedals, and screen auto-rotate on wheels with a screen.
+
 ## 0.2.0 - 2026-12-27
 - New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.
 - New: Room lights have their own card in Device Manager, where you can rename, reorder and identify them.

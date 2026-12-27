@@ -186,6 +186,7 @@ fn items(kind: &DeviceKind) -> Vec<&'static Item> {
             .chain(&BRAKE)
             .chain(&BRAKE_SENSOR)
             .chain(&CLUTCH)
+            .chain(PEDAL_ITEMS)
             .collect(),
         DeviceKind::Handbrake => HANDBRAKE_ITEMS.iter().collect(),
         DeviceKind::Shifter => SHIFTER_ITEMS.iter().collect(),

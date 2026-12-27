@@ -82,6 +82,16 @@ pub(super) static WHEEL_ITEMS: &[Item] = &[
         1,
         Kind::Choice(&[("None", 0), ("Left", 1), ("Right", 2)]),
     ),
+    // Only wheels with their own screen answer this one.
+    item(
+        "screenRotate",
+        "Screen",
+        "Auto-Rotate Screen",
+        RIM_REGISTER,
+        &[16],
+        1,
+        ON_OFF,
+    ),
     unnamed_mode("paddleAdaptive", "Paddle Adaptive Mode", &[11]),
     unnamed_mode("paddleButton", "Paddle Button Mode", &[13]),
     knob("knob1", "Knob 1", &[42, 0]),

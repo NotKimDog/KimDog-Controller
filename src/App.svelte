@@ -31,6 +31,7 @@
   import AmbientPage from "./lib/pages/AmbientPage.svelte";
   import GameTelemetryPage from "./lib/pages/GameTelemetryPage.svelte";
   import GamesPage from "./lib/pages/GamesPage.svelte";
+  import HistoryPage from "./lib/pages/HistoryPage.svelte";
   import SettingsPage from "./lib/pages/SettingsPage.svelte";
   import StatusStrip from "./lib/components/StatusStrip.svelte";
   import DeviceDock from "./lib/components/DeviceDock.svelte";
@@ -287,6 +288,8 @@
         <GamesPage windows={appInfo?.platform === "Windows"} onNavigate={navigate} />
       {:else if currentPage === "game-telemetry"}
         <GameTelemetryPage onGames={() => navigate("games")} />
+      {:else if currentPage === "history"}
+        <HistoryPage />
       {:else if currentPage === "debug" && developerMode}
         <DebugPage />
       {:else if currentPage === "settings"}

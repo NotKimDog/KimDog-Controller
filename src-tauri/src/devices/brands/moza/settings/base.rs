@@ -91,6 +91,16 @@ pub(super) static BASE_ITEMS: &[Item] = &[
     curve("curve3", "Point 3", &[34, 7]),
     curve("curve4", "Point 4", &[34, 8]),
     curve("curve5", "Point 5", &[34, 9]),
+    // These ids and their ranges are from Pit House's own parameter table.
+    item(
+        "gearJolt",
+        "Feel",
+        "Gear Shift Jolt",
+        BASE_REGISTER,
+        &[46],
+        2,
+        range(0.0, 5.0, 1.0, "", 1.0, 0.0),
+    ),
     warn(
         item(
             "protection",
@@ -147,6 +157,10 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         &[8],
         &[9],
         Kind::Choice(&[("Off", 1), ("On", 0)]),
+    ),
+    warn(
+        main_item("gameCompat", "Game Compatibility Mode", &[23], &[19], ON_OFF),
+        "Compatibility mode changes how games see the base, and it may reconnect. Change it?",
     ),
     main_item(
         "bluetooth",

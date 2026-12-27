@@ -163,7 +163,7 @@
           </section>
         {/each}
         {#if tab === "general" && rim}
-          <div class="full">{#key rim}<DeviceSettings id={rim} auto only={/^(combo|paddleAdaptive|paddleButton)/} />{/key}</div>
+          <div class="full">{#key rim}<DeviceSettings id={rim} auto only={/^(combo|paddleAdaptive|paddleButton|screenRotate)/} />{/key}</div>
         {/if}
         </div>
         {#if !shown.length}<p class="sub">This wheel did not report any settings for this tab.</p>{/if}
