@@ -199,7 +199,6 @@
 </div>
 
 <style>
-  .wide { max-width: 1600px; }
   .page-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .muted, .sub { color: var(--kmd-muted); }
   .tools, .layouts { display: flex; align-items: center; gap: 10px; }

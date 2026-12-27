@@ -480,6 +480,29 @@ fn running() -> bool {
     })
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let put = |data: &mut [u8], at: usize, value: [u8; 4]| data[at..at + 4].copy_from_slice(&value);
+    let mut telemetry = vec![1; TELEMETRY_SIZE];
+    for at in [0, 4] {
+        put(&mut telemetry, at, 7u32.to_le_bytes());
+    }
+    put(&mut telemetry, 12, 1i32.to_le_bytes());
+    put(&mut telemetry, 16, 1i32.to_le_bytes());
+    put(&mut telemetry, 16 + 356, 3i32.to_le_bytes());
+    for (at, value) in [(360, 6000.0f64), (536, 9000.0), (188, 30.0)] {
+        telemetry[16 + at..16 + at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let mut scoring = vec![1; SCORING_SIZE];
+    for at in [0, 4] {
+        put(&mut scoring, at, 9u32.to_le_bytes());
+    }
+    put(&mut scoring, 104, 1i32.to_le_bytes());
+    put(&mut scoring, SCORING_VEHICLES, 1i32.to_le_bytes());
+    decode(&telemetry, Some(&scoring)).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

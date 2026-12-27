@@ -30,7 +30,6 @@
   import SteeringWheelPage from "./lib/pages/SteeringWheelPage.svelte";
   import AmbientPage from "./lib/pages/AmbientPage.svelte";
   import GameTelemetryPage from "./lib/pages/GameTelemetryPage.svelte";
-  import TelemetryGuidePage from "./lib/pages/TelemetryGuidePage.svelte";
   import GamesPage from "./lib/pages/GamesPage.svelte";
   import SettingsPage from "./lib/pages/SettingsPage.svelte";
   import StatusStrip from "./lib/components/StatusStrip.svelte";
@@ -285,9 +284,7 @@
       {:else if currentPage === "ambient"}
         <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}
-        <GamesPage windows={appInfo?.platform === "Windows"} onTelemetry={() => navigate("game-telemetry")} onNavigate={navigate} />
-      {:else if currentPage === "telemetry-guide"}
-        <TelemetryGuidePage windows={appInfo?.platform === "Windows"} />
+        <GamesPage windows={appInfo?.platform === "Windows"} onNavigate={navigate} />
       {:else if currentPage === "game-telemetry"}
         <GameTelemetryPage onGames={() => navigate("games")} />
       {:else if currentPage === "debug" && developerMode}

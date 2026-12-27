@@ -247,6 +247,123 @@ pub(in crate::telemetry) async fn run(app: Weak<crate::state::AppState>) {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    // The labels the bundled mod sends, with one tank, part, wheel and implement.
+    let mut channels = serde_json::Map::new();
+    let mut put = |label: String, value: serde_json::Value| channels.insert(label, value);
+    for label in [
+        "Map",
+        "Map ID",
+        "Save money",
+        "Save timeScale",
+        "Save timeScaleMultiplier",
+        "Save playTime",
+        "Save economicDifficulty",
+        "Environment currentDay",
+        "Environment currentHour",
+        "Environment currentMinute",
+        "Environment currentSeason",
+        "Environment currentPeriod",
+        "Environment dayTime",
+        "Air temperature (°C)",
+        "Rain intensity",
+        "Snow height",
+        "Minimum engine speed (RPM)",
+        "Engine load (0–1)",
+        "Maximum forward speed (km/h)",
+        "Fuel use (L/h)",
+        "Clutch input (0–1)",
+        "Engine gear ratio",
+        "Engine gearGroup",
+        "Engine currentGearRatio",
+        "Engine targetGear",
+        "Engine targetGearGroup",
+        "Engine lastMotorRpm",
+        "Gear display",
+        "Engine temperature (°C)",
+        "Engine fan",
+        "Reverser direction",
+        "Cruise control speed (km/h)",
+        "Cruise control state",
+        "Lights turnLightState",
+        "Lights beaconLightsActive",
+        "Lights lightsTypesMask",
+        "Lights highBeamLightsActive",
+        "Lights brakeLightsActive",
+        "Lights reverseLightsActive",
+    ] {
+        let value: serde_json::Value = match label {
+            "Map" | "Map ID" => "Text".into(),
+            _ => 1.into(),
+        };
+        put(label.into(), value);
+    }
+    for label in [
+        "Name",
+        "Speed (km/h)",
+        "Damage (0–1)",
+        "Wear (0–1)",
+        "Dirt (0–1)",
+        "AI active",
+        "Implement lowered",
+        "Implement switched on",
+        "Active farm ID",
+        "Price",
+        "Resale price",
+        "Operating time (s)",
+        "isBroken",
+        "movingDirection",
+        "Tank 1 level (L)",
+        "Tank 1 capacity (L)",
+        "Tank 1 fill type ID",
+        "Tank 1 material",
+    ] {
+        let value: serde_json::Value = match label {
+            "Name" | "Tank 1 material" => "Text".into(),
+            _ => 1.into(),
+        };
+        put(label.into(), value.clone());
+        put(format!("Implement 1 {label}"), value);
+    }
+    for (name, unit) in [
+        ("position", "m"),
+        ("rotation", "rad"),
+        ("velocity", "m/s"),
+        ("angular velocity", "rad/s"),
+    ] {
+        for axis in ["X", "Y", "Z"] {
+            put(format!("Component 1 {name} {axis} ({unit})"), 1.into());
+        }
+    }
+    for label in [
+        "radius",
+        "width",
+        "isLeft",
+        "steeringAngle",
+        "isDriven",
+        "isInContact",
+        "hasGroundContact",
+        "lastColor",
+        "lastTerrainValue",
+        "wheelSlip",
+        "lastSpeed",
+        "suspensionTravel",
+        "tireGroundFrictionCoeff",
+        "driveMode",
+    ] {
+        put(format!("Wheel 1 {label}"), 1.into());
+    }
+    decode_channels(serde_json::json!({
+        "schema": 1, "sequence": 1, "in_vehicle": true, "left": false, "right": false,
+        "speed_kmh": 20, "steering": 0, "throttle": 0, "brake": 0, "clutch": 0,
+        "rpm": 1500, "max_rpm": 2200, "gear": 2, "channels": channels
+    }))
+    .into_iter()
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

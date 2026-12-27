@@ -6,37 +6,46 @@
   import { onMount } from "svelte";
   import { images } from "../artwork";
   import TelemetryForward from "../components/TelemetryForward.svelte";
-  import { convertTelemetryReading, loadTelemetryUnits, usesMiles } from "../telemetry-units";
+  import TelemetryData from "../components/TelemetryData.svelte";
   import { privacy } from "../privacy.svelte";
   import Star from "../components/Star.svelte";
   import { ordered } from "../favourites.svelte";
-  import { installedMessage } from "../telemetry-setup";
+  import TelemetryGuide from "../components/TelemetryGuide.svelte";
   import DeviceGlyph from "../components/DeviceGlyph.svelte";
+  import DeviceArt from "../components/DeviceArt.svelte";
+  import { branded, told, TITLES } from "../device-labels";
 
   type Integration = {
     id: string; name: string; status: string; notes: string;
     setup_mode: "automatic" | "built_in" | "guided"; setup_steps: string[];
   };
-  type Telemetry = {
-    active_game: string | null; connected: boolean; feed_state: string; note: string;
-    rpm: number | null; speed_kmh: number | null; gear: number | null;
-  };
   type Game = { name: string; rank: number; path: string; program: string };
   type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean };
   type GameConfig = { path: string; games: Game[] };
 
-  let { windows, onTelemetry, onNavigate }: { windows: boolean; onTelemetry: () => void; onNavigate: (page: string) => void } = $props();
+  let { windows, onNavigate }: { windows: boolean; onNavigate: (page: string) => void } = $props();
   type Device = { name: string; kind: string; connected: boolean };
   let devices = $state<Device[]>([]);
   let followGame = $state(false);
   let tab = $state<"devices" | "guide" | "telemetry">("devices");
-  const SLOTS = [
-    { kind: "wheelbase", label: "Wheel base", page: "wheelbase" },
-    { kind: "wheel", label: "Wheel", page: "steering-wheel" },
-    { kind: "pedals", label: "Pedals", page: "pedals" },
-  ];
+  // Wheel base presets, to pick one for the game on show.
+  type Preset = { id: string; name: string; category: string };
+  let presets = $state<Preset[]>([]);
+  let bound = $state<Record<string, string>>({});
+  let binding = $state(false);
+  let scanned = $state(false);
+  const PAGES: Record<string, string> = {
+    wheelbase: "wheelbase", wheel: "steering-wheel", pedals: "pedals", shifter: "shifter", handbrake: "handbrake", stalks: "stalks",
+  };
+  const ORDER = Object.keys(PAGES);
+  // Everything plugged in, in the order of the cards along the bottom.
+  const gear = $derived(devices.filter((device) => device.connected && (branded(device.name) || told(device.name)))
+    .map((device) => ({ ...device, kind: branded(device.name) ? device.kind : told(device.name)! }))
+    .filter((device) => device.kind in PAGES)
+    .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)));
+  // The lighting effects KimDog can drive, and which games send each one.
+  let effects = $state<{ rule: { effect: string }; played: string[] }[]>([]);
   let config = $state<GameConfig | null>(null);
-  let telemetry = $state<Telemetry | null>(null);
   let supported = $state<Integration[]>([]);
   let installed = $state<Installed[]>([]);
   let scanning = $state(false);
@@ -46,29 +55,31 @@
   let launchError = $state("");
   let running = $state<string[]>([]);
   let search = $state("");
-  let filter = $state("all");
+  let filter = $state("installed");
   let editingPath = $state(false);
   let configError = $state("");
   let statusError = $state("");
   // The game picked from the list; until then the featured one is on show.
   let chosen = $state<Game | null>(null);
-  let gameDirectory = $state("");
-  let installing = $state(false);
-  let installMessage = $state("");
   let forwards = $state<TelemetryForward>();
   // The games whose telemetry arrives over UDP, so it can be passed on.
   const sendsUdp = (id: string) => /^(dirt-|f1-|forza-)|^(beamng-drive|carx-drift-racing-online|lfs|ea-sports-wrc)$/.test(id);
-  let installError = $state("");
-  let reading = false;
 
   const key = (name: string) => name.replace(/[®™]/g, "").trim().toLowerCase();
   const integrations = $derived(new Map(supported.map((game) => [key(game.name), game])));
   const installedByName = $derived(new Map(installed.map((game) => [key(game.name), game])));
   const runningKeys = $derived(new Set(running.map(key)));
+  // Searching looks through every game, so one that is not installed can still be found.
+  function shows(game: Game, which: string) {
+    if (which === "installed") return !!search.trim() || installedByName.has(key(game.name));
+    if (which === "running") return runningKeys.has(key(game.name));
+    return which === "all" || integrations.get(key(game.name))?.status === "available";
+  }
   const games = $derived(ordered("games", (config?.games ?? []).filter((game) =>
-    key(game.name).includes(key(search)) &&
-    (filter === "all" || (filter === "running" ? runningKeys.has(key(game.name)) : integrations.get(key(game.name))?.status === "available")))
-    , (game) => game.name));
+    key(game.name).includes(key(search)) && shows(game, filter)), (game) => game.name));
+  const counts = $derived(Object.fromEntries(["installed", "telemetry", "running", "all"].map((which) =>
+    [which, (config?.games ?? []).filter((game) =>
+      which === "installed" ? installedByName.has(key(game.name)) : shows(game, which)).length])));
   // The one on show at the top: what is running, else the first of your installed games.
   const featured = $derived(config?.games.find((game) => runningKeys.has(key(game.name)))
     ?? ordered("games", (config?.games ?? []).filter((game) => installedByName.has(key(game.name))), (game) => game.name)[0] ?? null);
@@ -78,27 +89,52 @@
     { title: "Installed games", list: games.filter((game) => installedByName.has(key(game.name))) },
     { title: "Supported games", list: games.filter((game) => !installedByName.has(key(game.name))) },
   ]);
-  const filters = [["all", "Supported games"], ["telemetry", "With telemetry"], ["running", "Running"]] as const;
+  const filters = [["installed", "Installed"], ["telemetry", "With telemetry"], ["running", "Running"], ["all", "All supported"]] as const;
   const selectedIntegration = $derived(selected ? integrations.get(key(selected.name)) : undefined);
-  const active = $derived(telemetry?.active_game?.trim());
-  const units = loadTelemetryUnits();
-  const previewSpeed = $derived(convertTelemetryReading("Vehicle speed", telemetry?.speed_kmh ?? null, "km/h", usesMiles(units, active)));
-  const activeIntegration = $derived(active ? integrations.get(key(active)) : undefined);
+  const supportedHere = $derived(selectedIntegration?.status === "available");
+  const driven = $derived(effects.filter((entry) => selectedIntegration && entry.played.includes(selectedIntegration.name)).map((entry) => entry.rule.effect));
+  // Every installed game KimDog can set up without help.
+  const automatic = $derived(supported.filter((game) =>
+    game.status === "available" && game.setup_mode === "automatic" && installedByName.has(key(game.name)))
+    .map((game) => ({ game, folder: installedByName.get(key(game.name))!.folder, running: runningKeys.has(key(game.name)) })));
+
+  async function readPresets() {
+    const data = await invoke<{ follow_game: boolean; profiles: Preset[]; assignments_by_category: Record<string, Record<string, string>> }>("get_presets");
+    followGame = data.follow_game;
+    presets = data.profiles.filter((profile) => profile.category === "wheelbase" && !["default", "race", "night", "off"].includes(profile.id));
+    bound = data.assignments_by_category.wheelbase ?? {};
+  }
+
+  // A preset keeps a list of its games, so picking one edits that list.
+  async function bind(game: string, id: string) {
+    const previous = bound[game];
+    const gamesOf = (preset: string) => Object.keys(bound).filter((name) => bound[name] === preset && name !== game);
+    binding = true;
+    launchError = "";
+    try {
+      if (id) await invoke("set_preset_games", { id, games: [...gamesOf(id), game] });
+      else if (previous) await invoke("set_preset_games", { id: previous, games: gamesOf(previous) });
+      await readPresets();
+    } catch (reason) {
+      launchError = String(reason);
+    } finally {
+      binding = false;
+    }
+  }
 
   onMount(() => {
     void invoke<GameConfig>("get_game_config").then((data) => config = data).catch((reason) => configError = String(reason));
     void invoke<{ supported_games: Integration[] }>("get_telemetry_status")
       .then((data) => supported = data.supported_games).catch((reason) => statusError = String(reason));
     void refreshRunning();
-    void refreshTelemetry();
     void scanInstalled();
-    void invoke<{ follow_game: boolean }>("get_presets").then((data) => followGame = data.follow_game).catch(() => {});
+    void invoke<{ effects: typeof effects }>("get_rgb_options").then((data) => effects = data.effects).catch(() => {});
+    void readPresets().catch(() => {});
     const readDevices = () => invoke<Device[]>("list_devices").then((found) => devices = found).catch(() => {});
     void readDevices();
     const deviceTimer = every(2000, readDevices);
     const runningTimer = every(1500, refreshRunning);
-    const telemetryTimer = every(50, refreshTelemetry);
-    return () => { runningTimer(); telemetryTimer(); deviceTimer(); };
+    return () => { runningTimer(); deviceTimer(); };
   });
 
   async function refreshRunning() {
@@ -112,19 +148,6 @@
     }
   }
 
-  async function refreshTelemetry() {
-    if (reading || document.hidden) return;
-    reading = true;
-    try {
-      telemetry = await invoke<Telemetry>("get_live_game_telemetry");
-      statusError = "";
-    } catch (reason) {
-      statusError = String(reason);
-    } finally {
-      reading = false;
-    }
-  }
-
   async function scanInstalled() {
     if (scanning) return;
     scanning = true;
@@ -134,6 +157,7 @@
     } catch (reason) {
       scanError = String(reason);
     } finally {
+      scanned = true;
       scanning = false;
     }
   }
@@ -186,17 +210,10 @@
   }
 
   function choose(game: Game) {
-    if (installing) return;
     chosen = game;
     launchStatus = "";
     launchError = "";
-    installMessage = "";
-    installError = "";
   }
-
-  // The install folder box follows the game on show.
-  const folder = $derived(selected ? selectedInstall?.folder || selected.path || "" : "");
-  $effect(() => { gameDirectory = folder; });
 
   async function follow(enabled: boolean) {
     try {
@@ -216,33 +233,16 @@
     } else element.hidden = true;
   }
 
-  async function install(event: SubmitEvent) {
-    event.preventDefault();
-    if (!windows || installing || !selectedIntegration || selectedIntegration.setup_mode !== "automatic") return;
-    installing = true;
-    installMessage = "";
-    installError = "";
-    const game = selectedIntegration.id;
-    try {
-      const destination = await invoke<string>("install_game_telemetry", { game, directory: gameDirectory.trim() || null });
-      installMessage = installedMessage(game, destination);
-      forwards?.reload();
-    } catch (reason) {
-      installError = String(reason);
-    } finally {
-      installing = false;
-    }
-  }
 </script>
 
 <div class="games">
   <header class="bar">
     <div class="tabs" role="group" aria-label="Which games to show">
       {#each filters as [value, label] (value)}
-        <button type="button" aria-pressed={filter === value} onclick={() => filter = value}>{label}</button>
+        <button type="button" aria-pressed={filter === value} onclick={() => filter = value}>{label}{#if config && scanned}<span>{counts[value]}</span>{/if}</button>
       {/each}
     </div>
-    <input class="search" type="search" placeholder="Game name" aria-label="Search games" bind:value={search} />
+    <input class="search" type="search" placeholder="Search all games" aria-label="Search games" bind:value={search} />
     <button class="primary" disabled={scanning} aria-busy={scanning} onclick={scanInstalled}>{scanning ? "Scanning…" : "Refresh"}</button>
   </header>
 
@@ -264,10 +264,18 @@
                 {@const image = images[name]}
                 {@const isRunning = runningKeys.has(key(name))}
                 <li class:on={selected?.name === game.name} class:running={isRunning}>
-                  <button title={name} aria-current={selected?.name === game.name ? "true" : undefined} onclick={() => choose(game)}>
-                    <span class="title">{name}</span>
-                    {#if image}{#key image.file}<img src={cdn + image.file} class:logo={!image.file.startsWith("steam-")} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={(event) => fallbackArt(event, image)} />{/key}{/if}
-                    {#if isRunning}<span class="flag live">Running</span>{:else if integrations.get(key(name))?.status === "available"}<span class="flag">Telemetry</span>{/if}
+                  <button class="entry" title={name} aria-current={selected?.name === game.name ? "true" : undefined} onclick={() => choose(game)}>
+                    <span class="art">
+                      <span class="initials">{initials(name)}</span>
+                      {#if image}{#key image.file}<img src={cdn + image.file} class:logo={!image.file.startsWith("steam-")} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={(event) => fallbackArt(event, image)} />{/key}{/if}
+                    </span>
+                    <span class="text">
+                      <strong>{name}</strong>
+                      <span class="tags">
+                        {#if isRunning}<span class="tag live">Running</span>{:else if installedByName.has(key(name))}<span class="tag">Installed</span>{/if}
+                        {#if integrations.get(key(name))?.status === "available"}<span class="tag accent">Telemetry</span>{/if}
+                      </span>
+                    </span>
                   </button>
                   <span class="star"><Star list="games" {name} /></span>
                 </li>
@@ -275,7 +283,15 @@
             </ul>
           {/if}
         {/each}
-        {#if !games.length}<p class="none">{filter === "running" && !search ? "No games are running." : "No games match your search."}</p>{/if}
+        {#if !games.length}
+          {#if filter === "installed" && !search && !scanned}
+            <Spinner label="Looking for your games…" />
+          {:else if filter === "installed" && !search}
+            <div class="none"><p>No installed games were found.</p><button onclick={() => filter = "all"}>Show all supported games</button></div>
+          {:else}
+            <p class="none">{filter === "running" && !search ? "No games are running." : "No games match your search."}</p>
+          {/if}
+        {/if}
       </aside>
 
       {#if selected}
@@ -288,7 +304,10 @@
             {#if image}{#key image.file}<img src={`${cdn}hero/${image.file}`} alt="" referrerpolicy="no-referrer" onerror={(event) => banner(event, image)} />{/key}{/if}
             <div>
               <h1>{name}</h1>
-              <p>{isRunning ? "Running now" : selectedInstall ? "Installed" : "Not installed"}</p>
+              <p class="tags">
+                <span class="tag" class:live={isRunning}>{isRunning ? "Running now" : selectedInstall ? "Installed" : "Not installed"}</span>
+                <span class="tag">{supportedHere ? "Telemetry supported" : "No telemetry"}</span>
+              </p>
             </div>
             {#if selectedInstall?.can_launch}
               <button class="primary play" aria-busy={launching} onclick={() => launch(game)} disabled={launching || isRunning}>{isRunning ? "Running" : launching ? "Launching…" : "▶ Play"}</button>
@@ -301,69 +320,64 @@
 
           <div class="tabs sub" role="group" aria-label="About this game">
             <button type="button" aria-pressed={tab === "devices"} onclick={() => tab = "devices"}>Devices config</button>
-            <button type="button" aria-pressed={tab === "guide"} onclick={() => tab = "guide"}>Game guide</button>
+            <button type="button" aria-pressed={tab === "guide"} onclick={() => tab = "guide"}>Telemetry guide</button>
             <button type="button" aria-pressed={tab === "telemetry"} onclick={() => tab = "telemetry"}>Telemetry support</button>
           </div>
 
           {#if tab === "devices"}
-            <label class="follow"><input type="checkbox" checked={followGame} onchange={(event) => follow(event.currentTarget.checked)} /> Switch preset when a game starts</label>
+            <div class="columns">
+              <div class="card">
+                <h3>Preset for this game</h3>
+                <label class="preset">Wheel base preset
+                  <select disabled={binding || !presets.length} value={bound[name] ?? ""} onchange={(event) => bind(name, event.currentTarget.value)}>
+                    <option value="">Keep my current preset</option>
+                    {#each presets as preset (preset.id)}<option value={preset.id}>{preset.name}</option>{/each}
+                  </select>
+                </label>
+                {#if !presets.length}<p>Save a preset on the Base page to choose it here.</p>{/if}
+                <label class="follow"><input type="checkbox" checked={followGame} onchange={(event) => follow(event.currentTarget.checked)} /> Switch preset when a game starts</label>
+                {#if bound[name] && !followGame}<p>Turn the switch on for this preset to be used.</p>{/if}
+              </div>
+              <div class="card">
+                <h3>Game files</h3>
+                <dl class="facts">
+                  <div><dt>Executable</dt><dd>{tidy((selectedInstall ? privacy.path(selectedInstall.executable) : (privacy.enabled ? game.program.split(/[\\/]/).at(-1) : game.program)) || "—")}</dd></div>
+                  <div><dt>Install folder</dt><dd>{tidy(privacy.path(game.path || selectedInstall?.folder || "") || "—")}</dd></div>
+                </dl>
+                <div class="row">
+                  <button disabled={editingPath} onclick={() => editPath(game)}>{selectedInstall ? "Change path" : "Custom path"}</button>
+                  {#if selectedInstall?.custom_path}<button disabled={editingPath} onclick={() => editPath(game, true)}>Clear custom path</button>{/if}
+                </div>
+              </div>
+            </div>
+            <h3>Your controls</h3>
             <div class="gear">
-              {#each SLOTS as slot (slot.kind)}
-                {@const device = devices.find((item) => item.connected && item.kind === slot.kind)}
-                <button class:away={!device} onclick={() => onNavigate(slot.page)}>
-                  <DeviceGlyph kind={slot.kind} size={72} />
-                  <span><strong>{slot.label}</strong><small>{device?.name ?? `${slot.label} not connected`}</small></span>
+              {#each gear as device (device.kind + device.name)}
+                <button onclick={() => onNavigate(PAGES[device.kind])}>
+                  <span class="picture">
+                    <DeviceArt kind={device.kind} name={device.name}>
+                      {#snippet fallback()}<DeviceGlyph kind={device.kind} size={34} />{/snippet}
+                    </DeviceArt>
+                  </span>
+                  <span class="text"><strong>{TITLES[device.kind]}</strong><small>{device.name}</small></span>
                 </button>
               {/each}
             </div>
+            {#if !gear.length}<p>Plug in your wheel base and controls to see them here.</p>{/if}
+          {:else if !supportedHere || !selectedIntegration}
+            <p>KimDog has no telemetry reader for this game, so there is nothing to set up, no live readings and no game-driven lights.</p>
           {:else if tab === "guide"}
-            <p>{selectedIntegration?.notes ?? "This game supports preset switching. A live telemetry reader is unavailable."}</p>
-            {#if selectedIntegration?.status === "available"}
-              {#if selectedIntegration.setup_mode === "automatic" && windows}
-                <form onsubmit={install}>
-                  {#if selectedIntegration.id.startsWith("dirt-")}
-                    <p>Close the game first. This enables its built-in UDP feed in existing desktop and VR settings.</p>
-                  {:else if selectedIntegration.id === "ea-sports-wrc"}
-                    <p>Close the game first. This adds KimDog’s target to the existing UDP configuration.</p>
-                  {:else if !selectedIntegration.id.startsWith("fs")}
-                    <label class="folder">Game installation folder <input type={privacy.enabled ? "password" : "text"} autocomplete="off" bind:value={gameDirectory} required /></label>
-                  {/if}
-                  <button class="primary" aria-busy={installing} disabled={installing || isRunning}>
-                    {installing ? "Configuring…" : selectedIntegration.id === "beamng-drive" ? "Install telemetry add-on" : "Set up automatically"}
-                  </button>
-                  {#if isRunning}<p>Close the game to change its telemetry setup.</p>{/if}
-                </form>
-              {/if}
-              {#if selectedIntegration.setup_mode !== "automatic" || !selectedIntegration.id.startsWith("dirt-")}
-                <ol class="setup-steps">{#each selectedIntegration.setup_steps as step}<li>{step}</li>{/each}</ol>
-              {/if}
-            {/if}
-            {#if installMessage}<p class="done" role="status">✓ {privacy.text(installMessage)}</p>{/if}
-            {#if installError}<p class="error" role="alert">{privacy.text(installError)}</p>{/if}
-
-            <h3>Game files</h3>
-            <dl class="facts">
-              <div><dt>Executable</dt><dd>{tidy((selectedInstall ? privacy.path(selectedInstall.executable) : (privacy.enabled ? game.program.split(/[\\/]/).at(-1) : game.program)) || "—")}</dd></div>
-              <div><dt>Install folder</dt><dd>{tidy(privacy.path(game.path || selectedInstall?.folder || "") || "—")}</dd></div>
-            </dl>
-            <div class="row">
-              <button disabled={editingPath} onclick={() => editPath(game)}>{selectedInstall ? "Change path" : "Custom path"}</button>
-              {#if selectedInstall?.custom_path}<button disabled={editingPath} onclick={() => editPath(game, true)}>Clear custom path</button>{/if}
-            </div>
+            {#key game.name}
+              <TelemetryGuide game={selectedIntegration} folder={selectedInstall?.folder || game.path || ""} others={automatic}
+                {windows} {isRunning} onDone={() => forwards?.reload()} onCheck={() => tab = "telemetry"} />
+            {/key}
           {:else}
-            <p>{selectedIntegration?.status === "available" ? "KimDog reads this game’s live telemetry." : "A live telemetry reader is unavailable for this game."}</p>
-            {#if isRunning && telemetry}
-              <p>{privacy.text(telemetry.note)}</p>
-              {#if telemetry.connected}
-                <dl class="readings" aria-label="Live telemetry">
-                  <div><dt>RPM</dt><dd>{telemetry.rpm == null ? "—" : Math.round(telemetry.rpm).toLocaleString()}</dd></div>
-                  <div><dt>{previewSpeed.unit}</dt><dd>{previewSpeed.value == null ? "—" : Math.round(previewSpeed.value)}</dd></div>
-                  <div><dt>Gear</dt><dd>{telemetry.gear === -1 ? "R" : telemetry.gear === 0 ? "N" : telemetry.gear ?? "—"}</dd></div>
-                </dl>
-              {/if}
+            {#if driven.length}
+              <h3>Lighting effects this game drives</h3>
+              <ul class="chips">{#each driven as effect (effect)}<li>{effect}</li>{/each}</ul>
             {/if}
-            <div class="row"><button onclick={onTelemetry}>Open Game Telemetry</button></div>
-            {#if selectedIntegration && sendsUdp(selectedIntegration.id)}
+            {#key name}<TelemetryData game={name} running={isRunning} />{/key}
+            {#if sendsUdp(selectedIntegration.id)}
               {#key game.name}<TelemetryForward bind:this={forwards} game={game.name} />{/key}
             {/if}
           {/if}
@@ -375,61 +389,66 @@
 
 <style>
   /* Fills the page under the section tabs; the list and the game scroll by themselves. */
-  .games { display: flex; flex-direction: column; gap: 10px; height: calc(100% - 54px); min-height: 440px; padding: 12px 24px 14px; }
+  :global(main.content:has(> .games)) { display: flex; flex-direction: column; }
+  .games { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-height: 440px; padding: 12px 24px 14px; }
   p { margin: 0; color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); }
-  .bar { display: flex; align-items: center; gap: 12px; }
-  .search { width: 240px; margin-left: auto; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .search { width: 260px; margin-left: auto; }
   .tabs { display: flex; gap: 22px; }
   .tabs button { padding: 6px 0 9px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-weight: 700; }
   .tabs button:hover:not(:disabled) { background: none; color: var(--kmd-text); }
   .tabs button[aria-pressed="true"] { border-bottom-color: var(--kmd-accent-1); color: var(--kmd-text); }
-  .split { flex: 1; display: grid; grid-template-columns: minmax(240px, 30%) minmax(0, 1fr); gap: 14px; min-height: 0; }
-  aside, .detail { min-height: 0; overflow-y: auto; scrollbar-width: thin; border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 3.5%, transparent); }
-  aside { padding: 4px 12px 12px; }
-  aside h2 { display: flex; justify-content: space-between; margin: 12px 0 8px; font-size: 14px; }
-  aside h2 span { color: var(--kmd-muted); font-weight: 400; }
-  aside ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .tabs button span { margin-left: 7px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--kmd-ink) 9%, transparent); font-size: 11px; }
+  .split { flex: 1; display: grid; grid-template-columns: minmax(270px, 380px) minmax(0, 1fr); gap: 14px; min-height: 0; }
+  aside, .detail { min-height: 0; overflow-y: auto; scrollbar-width: thin; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: color-mix(in srgb, var(--kmd-ink) 2.5%, transparent); }
+  aside { padding: 2px 10px 10px; }
+  aside h2 { display: flex; justify-content: space-between; margin: 12px 4px 8px; color: var(--kmd-muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+  aside ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
   aside li { position: relative; }
-  aside li button { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 460 / 160; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 6px; background: var(--kmd-raised); box-shadow: none; }
-  aside li button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--kmd-accent) 55%, transparent); }
-  aside li.on button { border-color: var(--kmd-accent); box-shadow: 0 0 16px -4px var(--kmd-glow); }
-  aside img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  aside img.logo { object-fit: contain; background: var(--kmd-navigation); }
-  .title { padding: 0 10px; font-size: 13px; text-align: center; }
-  .flag { position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 4px; background: var(--kmd-accent-1); color: #fff; font-size: 10px; font-weight: 700; }
-  .flag.live { background: var(--kmd-live); color: #06150f; }
-  .star { position: absolute; left: 6px; top: 6px; border-radius: 99px; background: rgba(0, 0, 0, 0.6); }
-  .none { padding-top: 14px; }
+  .entry { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 34px 7px 7px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); box-shadow: none; text-align: left; }
+  .entry:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-ink) 9%, transparent); border-color: color-mix(in srgb, var(--kmd-accent) 40%, transparent); }
+  li.on .entry { border-color: var(--kmd-accent); background: color-mix(in srgb, var(--kmd-glow) 18%, transparent); box-shadow: 0 0 16px -6px var(--kmd-glow); }
+  .art { position: relative; display: grid; flex: none; place-items: center; width: 128px; aspect-ratio: 460 / 215; overflow: hidden; border-radius: 6px; background: var(--kmd-raised); }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .art img.logo { object-fit: contain; background: var(--kmd-navigation); }
+  .initials { color: var(--kmd-muted); font-size: 13px; font-weight: 700; }
+  .text { display: grid; gap: 5px; min-width: 0; }
+  .entry strong { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag { padding: 1px 8px; border-radius: 4px; background: color-mix(in srgb, var(--kmd-ink) 10%, transparent); color: var(--kmd-muted); font-size: 10.5px; font-weight: 700; }
+  .tag.accent { background: color-mix(in srgb, var(--kmd-accent-1) 30%, transparent); color: var(--kmd-text); }
+  .tag.live { background: var(--kmd-live); color: #06150f; }
+  .star { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); }
+  .none { display: grid; justify-items: start; gap: 10px; padding: 14px 4px; }
   .detail { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; }
-  .detail > :not(.hero) { margin-inline: 16px; }
-  .hero { position: relative; display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: 16px; height: clamp(150px, 24vh, 270px); padding: 16px 18px; overflow: hidden; background: var(--kmd-raised); }
+  .detail > :global(:not(.hero)) { margin-inline: 18px; }
+  .hero { position: relative; display: flex; flex: none; align-items: flex-end; gap: 16px; height: clamp(160px, 26vh, 300px); padding: 18px 20px; overflow: hidden; background: var(--kmd-raised); }
   .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
-  .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.88), transparent 70%); }
+  .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), transparent 75%); }
   .hero > div, .play { position: relative; z-index: 1; }
-  .hero h1 { margin: 0; color: #fff; font-size: 26px; }
-  .hero p { color: #d8d8e0; font-size: 12.5px; }
-  .play { flex: none; padding-inline: 26px; }
-  .sub { flex: none; }
+  .hero h1 { margin: 0 0 7px; color: #fff; font-size: 30px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); }
+  .hero .tag { background: rgba(0, 0, 0, 0.65); color: #e8e8f0; font-size: 11.5px; }
+  .hero .tag.live { background: var(--kmd-live); color: #06150f; }
+  .play { flex: none; margin-left: auto; padding: 11px 34px; font-size: 15px; }
+  .sub { flex: none; border-bottom: 1px solid var(--kmd-stroke); }
+  .columns { display: grid; flex: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px; }
+  .card { display: flex; flex-direction: column; align-items: flex-start; gap: 11px; padding: 14px 16px; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); }
+  h3 { margin: 4px 0 0; font-size: 14px; }
+  .card h3 { margin: 0; }
+  .preset { display: grid; align-self: stretch; gap: 5px; font-size: 12px; color: var(--kmd-muted); }
   .follow { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-  .gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
-  .gear button { display: flex; align-items: center; gap: 22px; min-height: 120px; padding: 14px 24px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 7%, transparent); box-shadow: none; text-align: start; }
-  .gear button:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-glow) 20%, transparent); }
-  .gear span { display: grid; gap: 4px; min-width: 0; }
-  .gear small { color: var(--kmd-muted); }
-  .gear .away { color: var(--kmd-muted); }
-  h3 { margin-block: 8px 0; font-size: 14px; }
-  form { display: grid; justify-items: start; gap: 9px; }
-  .folder { display: grid; gap: 4px; justify-self: stretch; }
-  .done { color: var(--kmd-live); }
-  .setup-steps { padding-inline-start: 1.35rem; margin-block: 0; color: var(--kmd-muted); }
-  .setup-steps li + li { margin-top: 4px; }
-  .facts { display: grid; gap: 8px; margin-block: 0; }
-  .facts div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; }
+  .gear { display: grid; flex: none; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .gear button { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); box-shadow: none; text-align: left; }
+  .gear button:hover:not(:disabled) { border-color: var(--kmd-accent); background: color-mix(in srgb, var(--kmd-glow) 18%, transparent); }
+  .picture { position: relative; display: block; flex: none; width: 64px; height: 56px; overflow: hidden; }
+  .picture > :global(*) { position: absolute; inset: 0; }
+  .gear small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kmd-muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 0; padding: 0; list-style: none; }
+  .chips li { padding: 4px 11px; border: 1px solid var(--kmd-stroke); border-radius: 99px; font-size: 12px; }
+  .facts { display: grid; align-self: stretch; gap: 8px; margin: 0; }
+  .facts div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 10px; }
   .facts dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
   dt { color: var(--kmd-muted); font-size: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .readings { display: flex; gap: 8px; margin-block: 0; }
-  .readings div { min-width: 96px; padding: 10px 14px; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 7%, transparent); text-align: center; }
-  .readings dd { margin: 4px 0 0; font-size: 24px; font-family: var(--font-numeric); }
 </style>

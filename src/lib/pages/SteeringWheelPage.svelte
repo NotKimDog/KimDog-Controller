@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -97,20 +98,16 @@
   }
 </script>
 
-<div class="page wide">
-  <header class="head">
-    <div>
-      <h1>Steering Wheel</h1>
-      <p class="sub">{view === "lighting" ? "Wheel lights, telemetry effects and button colours" : "Settings stored on the wheel itself"}</p>
-    </div>
-    <div class="actions">
+<div class="page wide device-page">
+  <DeviceHeader title="Wheel" kind="wheel">
+    {#snippet actions()}
       <div class="views" role="group" aria-label="Show">
         <button class:chosen={view === "wheel"} aria-pressed={view === "wheel"} onclick={() => view = "wheel"}>Wheel settings</button>
         <button class:chosen={view === "lighting"} aria-pressed={view === "lighting"} onclick={() => view = "lighting"}>Lighting</button>
       </div>
       {#if view === "wheel"}<button onclick={load} disabled={busy}>Read again</button>{/if}
-    </div>
-  </header>
+    {/snippet}
+  </DeviceHeader>
 
   {#if view === "lighting"}
     <RgbPanel ambient={false} />
@@ -127,6 +124,7 @@
           <p class="note">KimDog is running the indicator lights right now, so the mode and standby effect below apply when it is closed or its lighting is off.</p>
         {/if}
 
+        <div class="cards">
         {#each sections as section (section)}
           <section class="card">
             <h3>{section}</h3>
@@ -163,8 +161,9 @@
           </section>
         {/each}
         {#if tab === "general" && rim}
-          {#key rim}<DeviceSettings id={rim} auto only={/^(combo|paddleAdaptive|paddleButton)/} />{/key}
+          <div class="full">{#key rim}<DeviceSettings id={rim} auto only={/^(combo|paddleAdaptive|paddleButton)/} />{/key}</div>
         {/if}
+        </div>
         {#if !shown.length}<p class="sub">This wheel did not report any settings for this tab.</p>{/if}
 
         {#if tab !== "general"}
@@ -177,10 +176,7 @@
       </div>
 
       <aside class="card hero">
-        <div class="title">
-          <div><h2>MOZA {wheel.model}</h2><p class="sub">Manufacturer: Moza Racing</p></div>
-          <span class="pill live">Connected</span>
-        </div>
+        <h2>Buttons and lights</h2>
         <DeviceStage kind="wheel" name={`MOZA ${wheel.model} Wheel`} />
       </aside>
     </div>
@@ -194,16 +190,16 @@
 
 <style>
   .calibrate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 10px; }
-  .page { display: grid; gap: 16px; }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .sub { color: var(--kmd-muted); font-size: 12.5px; }
-  .actions { display: flex; align-items: center; gap: 10px; }
   .views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }
   .views button { border: 0; background: transparent; box-shadow: none; color: var(--kmd-muted); }
   .views button.chosen { background: linear-gradient(135deg, var(--kmd-accent-1), var(--kmd-accent-3)); color: #fff; }
-  .layout { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(320px, 7fr); gap: 16px; align-items: start; }
-  .settings { display: grid; gap: 14px; justify-items: start; }
-  .settings .card { width: 100%; }
+  .layout { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(400px, 34vw, 820px); gap: 10px; align-items: stretch; }
+  .settings { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .settings > button { align-self: flex-start; }
+  .cards { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; align-items: stretch; }
+  .cards :global(section.card) { align-content: start; }
+  .full { display: grid; }
   .tabs { display: flex; gap: 4px; width: 100%; border-bottom: 1px solid var(--kmd-stroke); }
   .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--kmd-muted); }
   .tabs button.active { color: var(--kmd-text); border-bottom-color: var(--kmd-accent); }
@@ -215,11 +211,10 @@
   input[type="range"] { width: 40%; }
   input[type="color"] { width: 54px; height: 30px; padding: 2px; background: none; border: 1px solid var(--kmd-stroke); border-radius: 6px; cursor: pointer; }
   b { font-family: var(--font-numeric); min-width: 5em; text-align: end; }
-  .hero { position: sticky; top: 16px; display: grid; justify-items: center; gap: 12px; padding: 24px; }
-  .title { display: flex; justify-content: space-between; align-items: start; width: 100%; }
-  .hero h2 { font-size: 26px; }
+  .hero { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .hero h2 { align-self: stretch; }
   .empty { padding: 40px; text-align: center; }
   .message { color: var(--kmd-live); font-size: 12.5px; }
   .message.failed { color: var(--kmd-warning); }
-  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .hero { position: static; order: -1; } }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .hero { order: -1; } }
 </style>

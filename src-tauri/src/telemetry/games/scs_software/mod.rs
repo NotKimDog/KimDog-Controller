@@ -434,6 +434,23 @@ fn add_text(sample: &mut Sample, data: &[u8], label: &str, offset: usize, size: 
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let mut data = vec![1; MAP_SIZE];
+    data[4] = 0;
+    for (at, value) in [(40, 12i32), (52, 1), (80, 6), (504, 3)] {
+        data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    for (at, value) in [(740, 2500.0f32), (948, 20.0), (952, 1500.0)] {
+        data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    for trailer in data[TRAILER_START..].chunks_exact_mut(TRAILER_SIZE).skip(1) {
+        trailer[80] = 0;
+    }
+    decode_scs(&data, 1).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,7 +2,8 @@
   import Spinner from "./Spinner.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import DeviceArt from "./DeviceArt.svelte";
+  import DeviceHeader from "./DeviceHeader.svelte";
+  import { clear, told } from "../device-labels";
   import DeviceSettings from "./DeviceSettings.svelte";
   import WheelControls from "./WheelControls.svelte";
   import { baseTemperatures, type BaseHealth } from "../temperatures";
@@ -30,7 +31,8 @@
     pedals: ["Pedals", "pedals"], shifter: ["Shifter", "shifter"],
     handbrake: ["Handbrake", "handbrake"], stalks: ["Multi-function stalks", "stalks"],
   };
-  const type = $derived(TYPES[device.kind] ?? ["Other device", null]);
+  const type = $derived<[string, string | null]>(!clear(device) ? ["Accessory", null] : TYPES[told(device.name) ?? device.kind] ?? TYPES[device.kind] ?? ["Other device", null]);
+  const title = $derived(type[0] === "Wheel base" ? "Base" : type[0] === "Steering wheel" ? "Wheel" : type[0] === "Multi-function stalks" ? "Stalks" : type[0]);
   let details = $state<Details | null>(null);
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
@@ -113,30 +115,20 @@
 </script>
 
 <div class="details">
-<div class="top">
-  <button onclick={onBack}>← All devices</button>
-  <div class="actions">
+<DeviceHeader {title} device={{ ...device, connected: true }}>
+  {#snippet info()}<span>{maker}</span>{/snippet}
+  {#snippet actions()}
+    <button onclick={onBack}>← All devices</button>
+    {#if !oemPicture(device.name)}
+      <label class="pick">Change picture
+        <input type="file" accept="image/png,image/jpeg,image/webp" onchange={(event) => choosePicture(event.currentTarget)} />
+      </label>
+      {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove picture</button>{/if}
+    {/if}
     <button onclick={copy}>{copied ? "Copied" : "Copy details"}</button>
     {#if type[1]}<button class="primary" onclick={() => onNavigate(type[1]!)}>Open {type[0].toLowerCase()} settings</button>{/if}
-  </div>
-</div>
-
-<section class="hero">
-  <div class="art"><DeviceArt kind={device.kind} name={device.name} /></div>
-  <div>
-    <h1>{device.name}</h1>
-    <p class="status"><i class="state-dot connected"></i>Connected</p>
-    <p>{type[0]} · {maker}</p>
-    {#if !oemPicture(device.name)}
-      <div class="actions">
-        <label class="pick">Change picture
-          <input type="file" accept="image/png,image/jpeg,image/webp" onchange={(event) => choosePicture(event.currentTarget)} />
-        </label>
-        {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove picture</button>{/if}
-      </div>
-    {/if}
-  </div>
-</section>
+  {/snippet}
+</DeviceHeader>
 
 {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 
@@ -202,14 +194,7 @@
 <style>
   .details { animation: details-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes details-in { from { opacity: 0; transform: translateX(28px); } }
-  .top, .actions, .hero { display: flex; align-items: center; gap: 10px; }
-  .top { justify-content: space-between; margin-bottom: 14px; }
   p, small, dt { color: var(--kmd-muted); }
-  .hero { gap: 34px; margin-bottom: 14px; }
-  .art { width: 320px; aspect-ratio: 4 / 3; min-height: 0; flex-shrink: 0; }
-  h1 { margin-bottom: 8px; }
-  .status { display: flex; align-items: center; gap: 8px; color: var(--kmd-live); margin-bottom: 6px; }
-  .hero .actions { margin-top: 14px; }
   .pick { cursor: pointer; padding: 8px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; font-size: 13px; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-bottom: 14px; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
@@ -43,16 +44,22 @@
   }
 </script>
 
-<div class="page wide">
-  <header><h1>Indicator Stalks</h1><p>MOZA multi-function stalk controls for ATS and ETS2.</p></header>
+<div class="page wide device-page">
+  <DeviceHeader title="Stalks" kind="stalks">
+    {#snippet actions()}
+      <button type="button" onclick={() => save(true)} disabled={busy || !draft}>Restore MOZA defaults</button>
+      <button class="primary" form="stalk-settings" disabled={busy || !draft}>Save stalk settings</button>
+    {/snippet}
+  </DeviceHeader>
   {#if view && draft}
     <div class="layout">
       <section class="card stage">
+        <h2>Buttons</h2>
         <div class="status"><strong>{view.device_name ?? "No stalk selected"}</strong><span>{view.status}</span></div>
         <DeviceStage kind="stalks" name="MOZA Multi-function Stalks" bind:held />
       </section>
 
-      <form onsubmit={(event) => { event.preventDefault(); void save(); }}>
+      <form id="stalk-settings" onsubmit={(event) => { event.preventDefault(); void save(); }}>
         <section class="card">
           <h2>Assistance</h2>
           <label class="toggle"><span>Use indicator stalk assistance</span><input type="checkbox" bind:checked={draft.enabled} /></label>
@@ -88,7 +95,6 @@
             {/each}
           </div>
         </section>
-        <footer><button type="button" onclick={() => save(true)} disabled={busy}>Restore MOZA defaults</button><button class="primary" disabled={busy}>Save stalk settings</button></footer>
       </form>
     </div>
   {/if}
@@ -97,15 +103,13 @@
 </div>
 
 <style>
-  header { margin-bottom: 18px; }
   p, small, .status span { color: var(--kmd-muted); }
   p { margin-top: 5px; }
-  .layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr); gap: 14px; align-items: start; }
-  .stage { position: sticky; top: 16px; display: grid; gap: 12px; }
-  form, .card { display: grid; gap: 12px; }
-  .layout .card { margin: 0; }
-  .status, footer { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 16px; }
+  .layout { display: grid; flex: 1; grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  form { display: contents; }
+  .card { display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .status { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 2px 14px; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .seconds { display: flex; align-items: center; gap: 8px; }
   .keys label { padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; }
@@ -114,5 +118,6 @@
   input:not([type="checkbox"]) { width: 105px; }
   select { max-width: 320px; }
   .error { color: var(--kmd-warning); }
-  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .stage { position: static; } }
+  @media (max-width: 1500px) { .layout { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .stage { order: 0; } }
 </style>

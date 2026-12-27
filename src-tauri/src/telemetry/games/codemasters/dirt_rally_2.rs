@@ -177,6 +177,16 @@ impl Receiver {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let mut data: Vec<u8> = 1.0f32.to_le_bytes().repeat(66);
+    for (at, value) in [(148, 500.0f32), (252, 800.0)] {
+        data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    decode(&data).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

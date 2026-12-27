@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { every } from "../ui.svelte";
@@ -89,15 +90,15 @@
   onMount(() => {
     if (!supported) return;
     void refresh();
-    const timer = every(33, refresh);
+    const timer = every(16, refresh);
     return () => timer();
   });
 </script>
 
 {#if saving}<Spinner floating label="Saving…" />{/if}
 
-<div class="page wide">
-  <header><h1>Handbrake</h1><p>Monitor handbrake travel and set its {linux ? "virtual controller" : "vJoy"} output.</p></header>
+<div class="page wide device-page">
+  <DeviceHeader title="Handbrake" kind="handbrake" />
   <div class="tabs" role="tablist">
     <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
     <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
@@ -107,81 +108,75 @@
   {:else if !supported}
     <p>Live handbrake input and vJoy output are available on Windows and Linux.</p>
   {:else if draft}
-    <form onsubmit={save}>
-      <section class="card">
-        <div class="reading"><h2>Live pull</h2><output>{position === null ? "—" : `${position.toFixed(1)}%`}</output></div>
-        <div class="track">
-          <meter aria-label="Handbrake travel" min="0" max="100" value={position ?? 0} aria-valuetext={position === null ? "No live reading" : undefined}></meter>
-          {#if draft.mode === "button"}<span class="threshold" style:left={`${draft.threshold}%`} aria-hidden="true"></span>{/if}
-        </div>
-        <div class="row">
-          <label>Physical axis
+    <form class="vjoy" onsubmit={save}>
+      <div class="vjoy-cols two">
+        <section class="card">
+          <div class="head"><h2>Live pull</h2></div>
+          <output class="vjoy-big">{position === null ? "—" : `${position.toFixed(1)}%`}</output>
+          <div class="vjoy-bar tall">
+            <span style:width={`${position ?? 0}%`}></span>
+            {#if draft.mode === "button"}<em style:left={`${draft.threshold}%`} aria-hidden="true"></em>{/if}
+          </div>
+          <label class="vjoy-field">Physical axis
             <select bind:value={draft.source} onchange={() => capture = false}>
               <option value="">Choose an axis</option>
               {#if draft.source && !selected}<option value={draft.source}>Saved axis unavailable</option>{/if}
               {#each ordered("devices", axes, (axis) => `${axis.device} · ${axis.name}`) as axis (axis.id)}<option value={axis.id}>{axis.device} · {axis.name}</option>{/each}
             </select>
           </label>
-          <label><input type="checkbox" bind:checked={draft.invert} /> Invert</label>
-          <button type="button" onclick={toggleCapture} disabled={!axes.length}>{capture ? "Cancel capture" : "Assign by pulling"}</button>
-        </div>
-        {#if capture}
-          <p role="status">Pull the handbrake and leave the other controls still.</p>
-        {:else if linux && draft.source && !selected && axes.length}
-          <p>Use Assign by pulling to replace the saved axis with the Linux device.</p>
-        {/if}
-        {#if !axes.length}<p>No physical axes with a valid range are available.</p>{/if}
-      </section>
+          <div class="vjoy-row">
+            <button type="button" onclick={toggleCapture} disabled={!axes.length}>{capture ? "Cancel capture" : "Assign by pulling"}</button>
+            <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.invert} /> Invert</label>
+          </div>
+          {#if capture}
+            <p role="status">Pull the handbrake and leave the other controls still.</p>
+          {:else if linux && draft.source && !selected && axes.length}
+            <p>Use Assign by pulling to replace the saved axis with the Linux device.</p>
+          {/if}
+          {#if !axes.length}<p>No physical axes with a valid range are available.</p>{/if}
+        </section>
 
-      <section class="card">
-        <h2>{linux ? "KimDog Virtual Controller" : "vJoy Device 1"}</h2>
-        <label><input type="checkbox" bind:checked={draft.enabled} /> Enable handbrake output</label>
-        <div class="row">
-          <label>Output mode
+        <section class="card">
+          <div class="head"><h2>{linux ? "KimDog Virtual Controller" : "vJoy Device 1"}</h2></div>
+          <label class="vjoy-field">Output mode
             <select bind:value={draft.mode}>
               <option value="axis">Axis</option>
               <option value="button">Button from axis</option>
             </select>
           </label>
           {#if draft.mode === "axis"}
-            <label>{output} axis
+            <label class="vjoy-field">{output} axis
               <select bind:value={draft.virtual_axis}>
                 {#each outputs as output, index}<option value={index}>{output}</option>{/each}
               </select>
             </label>
+            <p>Axis mode maps the full physical travel to the selected output axis.</p>
           {:else}
-            <label>{output} button <input type="number" min="1" max={buttonLimit} required bind:value={draft.virtual_button} /></label>
-            <label>Press threshold <input type="number" min="1" max="100" required bind:value={draft.threshold} />%</label>
+            <label class="vjoy-field">{output} button <input type="number" min="1" max={buttonLimit} required bind:value={draft.virtual_button} /></label>
+            <label class="vjoy-field">Press threshold, percent <input type="number" min="1" max="100" required bind:value={draft.threshold} /></label>
+            <p>The selected button is reserved for the handbrake. Choose a button outside your shifter’s assigned range.</p>
+            {#if view?.settings.enabled && view?.settings.mode === "button"}<p>Saved button output: {view.pressed ? "Pressed" : "Released"}</p>{/if}
           {/if}
+        </section>
+      </div>
+      <div class="vjoy-foot">
+        <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable handbrake output</label>
+        <div class="state">
+          {#if view?.settings.enabled}<p role="status">{view.status}</p>{/if}
+          {#if message}<p role="status">{privacy.text(message)}</p>{/if}
+          {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
         </div>
-        {#if draft.mode === "button"}
-          <p>The selected button is reserved for the handbrake. Choose a button outside your shifter’s assigned range.</p>
-          {#if view?.settings.enabled && view?.settings.mode === "button"}<p>Saved button output: {view.pressed ? "Pressed" : "Released"}</p>{/if}
-        {:else}
-          <p>Axis mode maps the full physical travel to the selected output axis.</p>
-        {/if}
-        {#if view?.settings.enabled}<p role="status">{view.status}</p>{/if}
-      </section>
-      <button class="primary" disabled={saving}>Save handbrake settings</button>
+        <button class="primary" disabled={saving}>Save handbrake settings</button>
+      </div>
     </form>
   {:else if !error}
     <Spinner label="Looking for handbrake input…" />
+  {:else}
+    <p class="error" role="alert">{privacy.text(error)}</p>
   {/if}
-  {#if message}<p role="status">{privacy.text(message)}</p>{/if}
-  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </div>
 
 <style>
-  p { color: var(--kmd-muted); margin-top: 4px; }
+  p { margin: 0; color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); }
-  form, .card { display: grid; gap: 12px; }
-  form { justify-items: start; }
-  .card { width: 100%; }
-  .row, .reading, label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .reading { justify-content: space-between; }
-  output { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 650; }
-  .track { position: relative; }
-  meter { display: block; width: 100%; height: 14px; }
-  .threshold { position: absolute; inset-block: 0; border-left: 2px solid var(--kmd-warning); pointer-events: none; }
-  input[type="number"] { width: 5.5rem; }
 </style>

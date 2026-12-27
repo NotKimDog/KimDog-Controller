@@ -304,7 +304,7 @@
   .telemetry {
     padding: 28px clamp(16px, 3vw, 36px) 48px;
     width: 100%;
-    max-width: 1560px;
+    max-width: none;
     margin-inline: auto;
     min-width: 0;
     display: grid;

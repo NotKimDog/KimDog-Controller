@@ -21,8 +21,8 @@
 </nav>
 
 <style>
-  .tabs { display: flex; gap: 4px; padding: 14px clamp(18px, 3vw, 36px) 0; }
-  .tabs button { min-width: 190px; padding: 10px 28px; border: 0; border-radius: 0; box-shadow: none; background: color-mix(in srgb, var(--kmd-ink) 6%, transparent); color: var(--kmd-muted); clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
-  .tabs button.active { background: var(--ember); color: var(--kmd-accent-ink); font-weight: 700; }
-  .tabs button:focus-visible { outline-offset: -4px; }
+  .tabs { display: flex; gap: 26px; padding: 10px 24px 0; border-bottom: 1px solid var(--kmd-stroke); }
+  .tabs button { padding: 8px 0 10px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-weight: 700; }
+  .tabs button:hover:not(:disabled) { background: none; color: var(--kmd-text); }
+  .tabs button.active { border-bottom-color: var(--kmd-accent-1); color: var(--kmd-text); }
 </style>

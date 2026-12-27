@@ -2,7 +2,10 @@
 
 pub(super) mod ams2;
 pub(super) mod assetto;
+// The farming readers are Windows-only, so the catalogue is checked there.
 pub(super) mod carx_drift_racing_online;
+#[cfg(all(test, windows))]
+mod catalogue;
 pub(super) mod codemasters;
 pub(super) mod farming;
 pub(super) mod forza;

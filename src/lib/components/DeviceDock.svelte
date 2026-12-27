@@ -5,7 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import DeviceArt from "./DeviceArt.svelte";
   import DeviceGlyph from "./DeviceGlyph.svelte";
-  import { makerMark } from "../pictures.svelte";
+  import { branded, clear, told, TITLES } from "../device-labels";
   import { selected } from "../selected-device.svelte";
   import { concern, keyOf, known, watchTrouble } from "../device-status.svelte";
   import { every, ui } from "../ui.svelte";
@@ -22,16 +22,6 @@
     { kind: "shifter", label: "Shifter", page: "shifter" },
     { kind: "handbrake", label: "Handbrake", page: "handbrake" },
   ];
-
-  // Gear from a maker KimDog knows goes first.
-  const branded = (name: string) => /^(MOZA|Logitech|Thrustmaster) /.test(name) || !!makerMark(name);
-  // From anyone else, such as a home-made device, the name says what it is, or it is only an accessory.
-  const SAYS: [string, RegExp][] = [
-    ["handbrake", /hand[ _-]?brake/i], ["pedals", /pedal/i], ["shifter", /shifter|h[ _-]pattern/i], ["stalks", /stalk/i],
-    ["wheelbase", /wheel[ _-]?base|\bbase\b/i], ["wheel", /wheel|\brim\b/i],
-  ];
-  const told = (name: string) => SAYS.find(([, words]) => words.test(name))?.[0];
-  const clear = (device: Device) => branded(device.name) || !!told(device.name);
 
   let devices = $state<Device[]>([]);
   // Where the steering is, -1 to 1, and the range that turns it into degrees.
@@ -59,7 +49,7 @@
     });
     // Other known gear, such as stalks or a hub, follows, and keeps its card once unplugged.
     const others = rig.filter((device) => !SLOTS.some((slot) => slot.kind === device.kind))
-      .map((device) => ({ kind: device.kind, label: device.kind === "stalks" ? "Stalks" : "Device", page: device.kind === "stalks" ? "stalks" : "devices", device }));
+      .map((device) => ({ kind: device.kind, label: TITLES[device.kind] ?? "Device", page: device.kind === "stalks" ? "stalks" : "devices", device }));
     // What cannot be told apart, such as a screen or button knob, comes last as an accessory.
     const extras = all.filter((device) => !clear(device))
       .map((device) => ({ kind: device.kind, label: "Accessory", page: "devices", device }));

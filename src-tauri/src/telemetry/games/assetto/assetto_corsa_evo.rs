@@ -1264,6 +1264,27 @@ pub(in crate::telemetry) fn read() -> Option<Sample> {
     Some(sample)
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    use super::assetto_modern::ph;
+    let mut physics = vec![1; PHYSICS_FULL];
+    for (at, value) in [
+        (ph!(gear), 4i32),
+        (ph!(rpms), 6400),
+        (ph!(current_max_rpm), 8200),
+    ] {
+        physics[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    physics[ph!(speed_kmh)..ph!(speed_kmh) + 4].copy_from_slice(&90.0f32.to_le_bytes());
+    let Some(mut sample) = decode_physics_page(&physics) else {
+        return Vec::new();
+    };
+    add_graphics(&mut sample, &vec![1; std::mem::size_of::<Graphics>()]);
+    add_static(&mut sample, &vec![1; std::mem::size_of::<Static>()]);
+    vec![sample]
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::assetto_modern::{ph, MAX_RAW_WORDS};

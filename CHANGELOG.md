@@ -6,6 +6,10 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: Games shows your own hardware and exactly what each game supports.
+- Improved: Every page uses the whole window.
+- Improved: Device pages share one header, named like the card you clicked, without a second picture of the device.
+- Improved: Device settings are set out in titled columns that fill the window.
 - New: Home has a banner for your game, and a Play now row of tall game posters.
 - New: Your devices sit along the bottom of every page, one click from their settings, showing your steering angle as you turn.
 - Improved: Devices opens straight on your wheel base, and the cards along the bottom move between devices.
@@ -20,6 +24,15 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: Redesigned What's new window, with New, Improved and Bug Fix in their own colours.
 - New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.
 - Bug Fix: Ten games showed the wrong cover, such as GRID showing Grand Theft Auto, and the Richard Burns Rally logo was hard to see.
+- New: Telemetry support on the Games page lists every value KimDog reads from that game, with live readings while you drive.
+- Improved: The telemetry guide is now part of each game on the Games page.
+- Improved: Games opens on your installed games, in a tidier list.
+- New: Choose a wheel base preset for a game from the Games page.
+- Improved: The vJoy output tabs for pedals, shifter and handbrake are laid out in columns, with Save always on screen.
+- Improved: A cleaner sidebar with bigger icons.
+- Improved: Pedal and handbrake graphs move smoothly.
+- Bug Fix: The pedal travel graph stopped short of the left edge.
+- Improved: Bigger wheel and stalk pictures, so the button numbers are easier to read.
 
 ## 0.1.4 - 2026-12-27
 - New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.

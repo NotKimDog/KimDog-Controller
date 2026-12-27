@@ -143,12 +143,6 @@ pub fn get_navigation() -> Vec<NavItem> {
             section: Some("integrations".into()),
         },
         NavItem {
-            id: "telemetry-guide".into(),
-            label: "Telemetry Guide".into(),
-            icon: "games".into(),
-            section: Some("integrations".into()),
-        },
-        NavItem {
             id: "debug".into(),
             label: "Debug Console".into(),
             icon: "debug".into(),

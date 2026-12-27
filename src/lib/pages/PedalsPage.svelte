@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { privacy } from "../privacy.svelte";
@@ -112,7 +113,9 @@
       draft ??= { enabled: view.settings.enabled, axes: view.settings.axes.map((axis) => ({ ...axis })) };
       readError = "";
       const now = performance.now();
-      history = [...history.filter((entry) => now - entry.at <= HISTORY_MS), { at: now, samples: view.trace }];
+      // One sample older than the graph is kept, so each line runs off the left edge.
+      const first = history.findIndex((entry) => now - entry.at <= HISTORY_MS);
+      history = [...history.slice(first < 0 ? history.length : Math.max(0, first - 1)), { at: now, samples: view.trace }];
       if (!autoApplied && !manualChanged && axes.length) {
         autoApplied = suggest() > 0;
         if (autoApplied) message = "Detected pedal axes. Check the bars and save the assignments.";
@@ -166,17 +169,14 @@
   onMount(() => {
     if (!supported) return;
     void refresh();
-    return every(33, refresh);
+    return every(16, refresh);
   });
 </script>
 
 {#if saving}<Spinner floating label="Saving…" />{/if}
 
-<div class="page wide">
-  <header>
-    <h1>Pedals</h1>
-    {#if supported}<p>Test every pedal on one screen: what the hardware reports against what the game receives.</p>{/if}
-  </header>
+<div class="page wide device-page">
+  <DeviceHeader title="Pedals" kind="pedals" />
   <div class="tabs" role="tablist">
     <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
     <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
@@ -189,91 +189,97 @@
   {:else}
     {#if readError || error}<p class="error" role="alert">{privacy.text(readError || error)}</p>{/if}
     {#if draft}
-      <form onsubmit={save}>
+      <form class="vjoy" onsubmit={save}>
         <fieldset disabled={saving}>
           {#if !axes.length}<p class="card">No physical axes with a reported range are available. Connect a pedal set to see live readings.</p>{/if}
-          {#each [...pedals.entries()].reverse() as [index, pedal] (pedal.label)}
-            {@const binding = draft.axes[index]}
-            {@const axis = axes.find((item) => item.id === binding.source)}
-            {@const travel = axis ? (binding.invert ? 1 - fraction(axis) : fraction(axis)) : null}
-            {@const sent = view?.trace[index]}
-            <section class="card pedal">
-              <div class="reading">
-                <h2>{pedal.label}</h2>
-                <dl>
-                  <div><dt><i class="raw"></i>Pedal</dt><dd>{travel === null ? "—" : `${(travel * 100).toFixed(1)}%`}</dd></div>
-                  <div><dt><i></i>Sent</dt><dd>{sent ? `${(sent.output * 100).toFixed(1)}%` : "—"}</dd></div>
-                </dl>
+          <section class="card graph">
+            <div class="head">
+              <h2>Sent to {linux ? "the virtual controller" : "vJoy"}</h2>
+              <div class="legend">
+                {#each [...pedals.entries()].reverse() as [index, pedal] (pedal.label)}
+                  {@const sent = view?.trace[index]}
+                  <span class={pedal.label.toLowerCase()}><i></i>{pedal.label} <strong>{sent ? `${Math.round(sent.output * 100)}%` : "—"}</strong></span>
+                {/each}
               </div>
-              <div class="graphs">
-                <figure>
-                  <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={`${pedal.label} over the last five seconds`}>
-                    <path class="guide" d="M0,50H300" />
-                    <path class="raw" d={tracePath(index, "travel")} />
-                    <path class="out" d={tracePath(index, "output")} />
-                  </svg>
-                  <figcaption>Last 5 seconds, using saved settings</figcaption>
-                </figure>
-                <figure class="response">
-                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${pedal.label} response curve`}>
+            </div>
+            <svg class="history" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="Pedal output over the last five seconds">
+              <path class="guide" d="M0,50H300" />
+              {#each pedals as pedal, index (pedal.label)}
+                <path class="trace {pedal.label.toLowerCase()}" d={tracePath(index, "output")} />
+              {/each}
+            </svg>
+          </section>
+          <div class="vjoy-cols three">
+            {#each [...pedals.entries()].reverse() as [index, pedal] (pedal.label)}
+              {@const binding = draft.axes[index]}
+              {@const axis = axes.find((item) => item.id === binding.source)}
+              {@const travel = axis ? (binding.invert ? 1 - fraction(axis) : fraction(axis)) : null}
+              {@const sent = view?.trace[index]}
+              {@const extras = [binding.invert && "inverted", binding.smoothing_ms && `${binding.smoothing_ms} ms smoothing`, binding.rate_limit && "rate limit"].filter(Boolean)}
+              <section class="card">
+                <div class="head">
+                  <h2>{pedal.label}</h2>
+                  <strong class="percent">{sent ? `${Math.round(sent.output * 100)}%` : "—"}</strong>
+                </div>
+                <div class="vjoy-bar" aria-hidden="true"><span style:width={`${(sent?.output ?? 0) * 100}%`}></span></div>
+                <div class="setup">
+                  <svg class="response" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${pedal.label} deadzone and curve`}>
                     <path class="guide" d="M0,100L100,0" />
                     <path class="out" d={curvePath(binding)} />
                     {#if travel !== null}<circle cx={travel * 100} cy={100 - shape(binding, travel) * 100} r="3.5" />{/if}
                   </svg>
-                  <figcaption>Deadzone and curve</figcaption>
-                </figure>
-              </div>
-              <div class="controls">
-                <label>Input axis
-                  <select bind:value={binding.source} onchange={() => { manualChanged = true; capture = null; }}>
-                    <option value="">Unassigned</option>
+                  <div class="tuning">
+                    <label><span>Deadzone<output>{binding.deadzone_percent ? `${binding.deadzone_percent}%` : "Off"}</output></span>
+                      <input type="range" min="0" max="100" bind:value={binding.deadzone_percent} style="--fill:{binding.deadzone_percent}%" onchange={() => manualChanged = true} /></label>
+                    <label><span>Curve<output>{binding.curve ? (binding.curve > 0 ? `+${binding.curve}` : binding.curve) : "Linear"}</output></span>
+                      <input type="range" min="-100" max="100" step="5" bind:value={binding.curve} style="--fill:{(binding.curve + 100) / 2}%" onchange={() => manualChanged = true} /></label>
+                    {#if binding.deadzone_percent === 100}<p>A 100% deadzone holds this pedal at 0%.</p>{/if}
+                  </div>
+                </div>
+                <div class="source">
+                  <select aria-label={`${pedal.label} input axis`} bind:value={binding.source} onchange={() => { manualChanged = true; capture = null; }}>
+                    <option value="">No input axis</option>
                     {#if binding.source && !axis}<option value={binding.source}>Saved axis unavailable</option>{/if}
                     {#each ordered("devices", axes, (item) => `${item.device} · ${item.name}`) as item (item.id)}<option value={item.id}>{item.device} · {item.name}</option>{/each}
                   </select>
-                </label>
-                <button type="button" disabled={!axes.length || capture === index} onclick={() => startCapture(index)}>Assign by pressing</button>
-                <label><input type="checkbox" bind:checked={binding.invert} onchange={() => manualChanged = true} /> Invert</label>
-              </div>
-              <div class="tuning">
-                <label><span>Deadzone<output>{binding.deadzone_percent ? `${binding.deadzone_percent}%` : "Off"}</output></span>
-                  <input type="range" min="0" max="100" bind:value={binding.deadzone_percent} style="--fill:{binding.deadzone_percent}%" onchange={() => manualChanged = true} /></label>
-                <label><span>Curve<output>{binding.curve ? (binding.curve > 0 ? `+${binding.curve}` : binding.curve) : "Linear"}</output></span>
-                  <input type="range" min="-100" max="100" step="5" bind:value={binding.curve} style="--fill:{(binding.curve + 100) / 2}%" onchange={() => manualChanged = true} /></label>
-                <label><span>Smoothing<output>{binding.smoothing_ms ? `${binding.smoothing_ms} ms` : "Off"}</output></span>
-                  <input type="range" min="0" max="500" step="5" bind:value={binding.smoothing_ms} style="--fill:{binding.smoothing_ms / 5}%" onchange={() => manualChanged = true} /></label>
-                <label><span>Rate limit<output>{binding.rate_limit ? `${binding.rate_limit}% per s` : "Off"}</output></span>
-                  <input type="range" min="0" max="2000" step="50" bind:value={binding.rate_limit} style="--fill:{binding.rate_limit / 20}%" onchange={() => manualChanged = true} /></label>
-              </div>
-              {#if binding.deadzone_percent === 100}<p>A 100% deadzone holds this pedal at 0%.</p>{/if}
-              {#if capture === index}
-                <p role="status">Press only the {pedal.label.toLowerCase()} pedal. <button type="button" onclick={() => capture = null}>Cancel</button></p>
-              {/if}
-            </section>
-          {/each}
-          <section class="card output">
-            <label><input type="checkbox" bind:checked={draft.enabled} /> Enable {linux ? "KimDog Virtual Controller" : "vJoy Device 1"} output</label>
-            <p>{view?.status ?? "Virtual output status unavailable"}</p>
-            {#if view?.axis_sample_gap_ms}
-              <p>Last physical input sampling gap over 100 ms: {view.axis_sample_gap_ms} ms</p>
-            {/if}
-            {#if view?.timing.direct_input_ms}
-              <p>Last slow DirectInput read · {view.timing.direct_input_device} · {view.timing.direct_input_ms} ms</p>
-            {/if}
-            {#if view?.timing.vjoy_ms}
-              <p>Last slow vJoy update · {view.timing.vjoy_ms} ms</p>
-            {/if}
-            <div class="controls">
-              <button type="button" disabled={!axes.length} onclick={() => {
-                manualChanged = true;
-                capture = null;
-                message = suggest() ? "Detected pedal axes. Check the bars and save the assignments." : "No additional axes could be identified. Choose an axis or assign it by pressing a pedal.";
-              }}>Detect axes</button>
-              <button class="primary">Save pedal settings</button>
-              {#if unsaved}<span class="pill warn">Unsaved changes</span>{/if}
+                  {#if capture === index}
+                    <button type="button" onclick={() => capture = null}>Cancel</button>
+                  {:else}
+                    <button type="button" disabled={!axes.length} title="Press the pedal to assign it" onclick={() => startCapture(index)}>Assign</button>
+                  {/if}
+                </div>
+                {#if capture === index}<p role="status">Press only the {pedal.label.toLowerCase()} pedal.</p>{/if}
+                <details>
+                  <summary>More settings{#if extras.length}<span>{extras.join(" · ")}</span>{/if}</summary>
+                  <div class="tuning more">
+                    <label><span>Smoothing<output>{binding.smoothing_ms ? `${binding.smoothing_ms} ms` : "Off"}</output></span>
+                      <input type="range" min="0" max="500" step="5" bind:value={binding.smoothing_ms} style="--fill:{binding.smoothing_ms / 5}%" onchange={() => manualChanged = true} /></label>
+                    <label><span>Rate limit<output>{binding.rate_limit ? `${binding.rate_limit}% per s` : "Off"}</output></span>
+                      <input type="range" min="0" max="2000" step="50" bind:value={binding.rate_limit} style="--fill:{binding.rate_limit / 20}%" onchange={() => manualChanged = true} /></label>
+                    <label class="vjoy-toggle"><input type="checkbox" bind:checked={binding.invert} onchange={() => manualChanged = true} /> Invert the axis</label>
+                  </div>
+                </details>
+              </section>
+            {/each}
+          </div>
+          <div class="vjoy-foot">
+            <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable {linux ? "KimDog Virtual Controller" : "vJoy Device 1"} output</label>
+            <div class="state">
+              <p>{view?.status ?? "Virtual output status unavailable"}</p>
+              {#if view?.axis_sample_gap_ms}<p>Last physical input sampling gap over 100 ms: {view.axis_sample_gap_ms} ms</p>{/if}
+              {#if view?.timing.direct_input_ms}<p>Last slow DirectInput read · {view.timing.direct_input_device} · {view.timing.direct_input_ms} ms</p>{/if}
+              {#if view?.timing.vjoy_ms}<p>Last slow vJoy update · {view.timing.vjoy_ms} ms</p>{/if}
+              {#if message}<p role="status">{privacy.text(message)}</p>{/if}
             </div>
-          </section>
+            {#if unsaved}<span class="pill warn">Unsaved changes</span>{/if}
+            <button type="button" disabled={!axes.length} onclick={() => {
+              manualChanged = true;
+              capture = null;
+              message = suggest() ? "Detected pedal axes. Check the bars and save the assignments." : "No additional axes could be identified. Choose an axis or assign it by pressing a pedal.";
+            }}>Detect axes</button>
+            <button class="primary">Save pedal settings</button>
+          </div>
         </fieldset>
-        {#if message}<p role="status">{privacy.text(message)}</p>{/if}
       </form>
     {:else if !readError}
       <Spinner label="Looking for pedal input…" />
@@ -282,32 +288,34 @@
 </div>
 
 <style>
-  p, dt, figcaption { color: var(--kmd-muted); }
+  p { color: var(--kmd-muted); }
   .error { color: var(--kmd-warning); margin-bottom: 12px; }
-  fieldset { display: grid; gap: 14px; border: 0; min-inline-size: 0; }
-  .pedal { display: grid; gap: 14px; }
-  .reading, .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .reading { justify-content: space-between; }
-  dl { display: flex; gap: 24px; }
-  dl div { display: flex; align-items: baseline; gap: 8px; }
-  dt { display: flex; align-items: center; gap: 6px; }
-  dd { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 3.6em; }
-  i { width: 10px; height: 3px; border-radius: 2px; background: var(--kmd-accent); }
-  i.raw { background: var(--kmd-muted); }
-  .graphs { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 14px; }
-  svg { display: block; width: 100%; height: 110px; background: var(--kmd-canvas); border: 1px solid var(--kmd-stroke); border-radius: var(--radius-sm); }
-  .response svg { overflow: visible; }
-  figcaption { font-size: 11.5px; margin-top: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; color: var(--kmd-muted); font-size: 12.5px; font-weight: 400; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend strong { min-width: 2.8em; color: var(--kmd-text); font-variant-numeric: tabular-nums; }
+  .legend i { width: 10px; height: 3px; border-radius: 2px; background: currentColor; }
+  .legend .clutch i { color: var(--kmd-accent); }
+  .legend .brake i { color: var(--kmd-warning); }
+  .legend .throttle i { color: var(--kmd-live); }
+  svg { display: block; background: var(--kmd-canvas); border: 1px solid var(--kmd-stroke); border-radius: var(--radius-sm); }
+  .graph { display: flex; flex: 1; flex-direction: column; }
+  .history { flex: 1 1 110px; width: 100%; height: 0; min-height: 110px; }
+  .response { flex: none; width: 168px; height: 168px; overflow: visible; }
   path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
   path.guide { stroke: var(--kmd-stroke-hover); stroke-width: 1; stroke-dasharray: 4 4; }
-  path.raw { stroke: var(--kmd-muted); }
-  path.out { stroke: var(--kmd-accent); }
+  path.out, path.trace.clutch { stroke: var(--kmd-accent); }
+  path.trace.brake { stroke: var(--kmd-warning); }
+  path.trace.throttle { stroke: var(--kmd-live); }
   circle { fill: #fff; }
-  .tuning { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 20px; }
-  .tuning label { display: grid; gap: 4px; }
+  .percent { font-family: var(--font-numeric); font-size: 22px; font-variant-numeric: tabular-nums; }
+  .setup { display: flex; align-items: center; gap: 20px; }
+  .tuning { display: grid; flex: 1; gap: 18px; min-width: 0; }
+  .tuning label:not(.vjoy-toggle) { display: grid; gap: 4px; }
   .tuning span { display: flex; justify-content: space-between; }
   output { color: var(--kmd-accent); font-variant-numeric: tabular-nums; }
-  label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .output { display: grid; gap: 8px; justify-items: start; }
-  @media (max-width: 620px) { .graphs { grid-template-columns: 1fr; } }
+  .source { display: flex; gap: 8px; }
+  .source select { flex: 1; min-width: 0; }
+  summary { cursor: pointer; color: var(--kmd-muted); font-size: 12.5px; }
+  summary span { margin-left: 10px; color: var(--kmd-accent); }
+  .more { margin-top: 12px; }
 </style>

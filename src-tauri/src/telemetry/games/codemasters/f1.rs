@@ -650,6 +650,38 @@ impl Receiver {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo(format: Format) -> Vec<Sample> {
+    let car = 0;
+    let mut decoder = Decoder::default();
+    let packet = |kind: u8, length: usize, frame: u32| {
+        let mut data = vec![0; length];
+        data[..2].copy_from_slice(&format.year.to_le_bytes());
+        data[format.version] = 1;
+        data[format.version + 1] = kind;
+        data[format.player] = car;
+        data[format.frame..format.frame + 4].copy_from_slice(&frame.to_le_bytes());
+        data
+    };
+    let cars = format.cars;
+    let mut slower = vec![
+        packet(7, format.header + cars * format.status, 1),
+        packet(0, format.header + cars * MOTION_STRIDE + 120, 2),
+    ];
+    if let Some(lap) = lap_layout(format.year) {
+        slower.push(packet(2, format.header + cars * lap.stride + 2, 3));
+    }
+    for data in &slower {
+        decoder.read(data, format);
+    }
+    let length = format.header + cars * format.telemetry + format.tail;
+    decoder
+        .read(&packet(6, length, 4), format)
+        .into_iter()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

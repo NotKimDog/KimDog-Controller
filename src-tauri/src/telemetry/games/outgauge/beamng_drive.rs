@@ -250,6 +250,27 @@ impl Receiver {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let mut dashboard = vec![0; 96];
+    dashboard[4..8].copy_from_slice(b"beam");
+    dashboard[10] = 3;
+    dashboard[16..20].copy_from_slice(&5000.0f32.to_le_bytes());
+    let mut moving = vec![0; 88];
+    moving[..4].copy_from_slice(b"BNG1");
+    let mut addon = vec![0; 588];
+    addon[..4].copy_from_slice(b"KDB1");
+    addon[4..8].copy_from_slice(&1u32.to_le_bytes());
+    addon[12..16].copy_from_slice(&1500.0f32.to_le_bytes());
+    addon[16..20].copy_from_slice(&6500.0f32.to_le_bytes());
+    addon[72..76].copy_from_slice(&4u32.to_le_bytes());
+    [outgauge(&dashboard), motion(&moving), extended(&addon)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

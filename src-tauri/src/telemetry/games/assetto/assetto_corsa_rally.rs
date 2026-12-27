@@ -127,6 +127,21 @@ fn add_graphics(sample: &mut Sample, graphics: &[u8]) {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let mut physics = vec![1; PHYSICS_SIZE];
+    for (at, value) in [(16, 3i32), (20, 3920), (588, 7250)] {
+        physics[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    physics[28..32].copy_from_slice(&47.0f32.to_le_bytes());
+    let Some(mut sample) = decode_live_physics(&physics) else {
+        return Vec::new();
+    };
+    add_graphics(&mut sample, &vec![1; GRAPHICS_SIZE]);
+    vec![sample]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

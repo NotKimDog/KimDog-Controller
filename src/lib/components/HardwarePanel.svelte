@@ -4,9 +4,8 @@
   import { keep, recall } from "../page-cache";
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
-  import { repeat } from "../ui.svelte";
+  import { ui } from "../ui.svelte";
   import DeviceSettings from "./DeviceSettings.svelte";
-  import DeviceArt from "./DeviceArt.svelte";
   import DeviceCurve from "./DeviceCurve.svelte";
   import Spinner from "./Spinner.svelte";
 
@@ -123,20 +122,23 @@
     finally { busy = false; }
   }
 
-  function sample() {
-    const now = performance.now();
-    // Whole percents: sensor noise alone should not redraw the graph.
-    const values = live.map((value) => value === null || value === undefined ? null : Math.round(value));
-    if (kind === "handbrake") peak = Math.max(peak, values[0] ?? 0);
-    const same = (entry: { values: (number | null)[] }) => values.every((value, index) => entry.values[index] === value);
+  // Drawn every screen frame, so the lines glide. A rest is when nothing has moved
+  // for long enough to fill the graph, and then nothing needs drawing.
+  function sample(now: number) {
+    const values = live.map((value) => value === null || value === undefined ? null : Math.round(value * 10) / 10);
+    if (kind === "handbrake") peak = Math.max(peak, Math.round(values[0] ?? 0));
+    const whole = (value: number | null) => value === null ? null : Math.round(value);
+    const same = (entry: { values: (number | null)[] }) => values.every((value, index) => whole(entry.values[index]) === whole(value));
     const last = history.at(-1);
-    // A flat line that already fills the graph looks the same however often it is drawn.
-    if (last && now - history[0].at >= HISTORY_MS - 200 && history.every(same)) return;
+    if (last && now - history[0].at >= HISTORY_MS && history.every(same)) return;
     // Coming back from such a rest, the flat stretch is filled in first.
-    const before = last && now - last.at > 200
-      ? [{ at: now - HISTORY_MS, values: last.values }, { at: now - 50, values: last.values }]
-      : history.filter((entry) => now - entry.at <= HISTORY_MS);
-    history = [...before, { at: now, values }];
+    if (last && now - last.at > 200) {
+      history = [{ at: now - HISTORY_MS, values: last.values }, { at: now - 17, values: last.values }, { at: now, values }];
+      return;
+    }
+    // One point older than the graph is kept, so each line runs off the left edge.
+    const first = history.findIndex((entry) => now - entry.at <= HISTORY_MS);
+    history = [...history.slice(first < 0 ? history.length : Math.max(0, first - 1)), { at: now, values }];
   }
 
   function trace(index: number) {
@@ -155,8 +157,17 @@
   onMount(() => {
     void find();
     const timer = window.setInterval(find, 2000);
-    const stop = kind === "shifter" ? undefined : repeat(sample, 50);
-    return () => { window.clearInterval(timer); stop?.(); };
+    let frame = 0;
+    let drawn = 0;
+    const draw = (now: number) => {
+      frame = requestAnimationFrame(draw);
+      // Behind a game, ten times a second is plenty.
+      if ((ui.gaming || ui.performanceMode) && !document.hasFocus() && now - drawn < 100) return;
+      drawn = now;
+      sample(now);
+    };
+    if (kind !== "shifter") frame = requestAnimationFrame(draw);
+    return () => { window.clearInterval(timer); cancelAnimationFrame(frame); };
   });
 </script>
 
@@ -177,6 +188,8 @@
 
 {#snippet gate()}
   <section class="card gatecard">
+    <h2>Gear</h2>
+    <div class="gearbox">
     <svg class="gate" viewBox="0 0 200 130" role="img" aria-label={gear === null ? "Neutral" : `Gear ${GATE[gear]?.[0]}`}>
       <path d="M20,30V65H180V30M60,30V100M100,30V100M140,30V100" />
       {#each GATE as [name, x, y], index (name)}
@@ -185,6 +198,7 @@
       <circle cx="0" cy="0" r="12" style:transform="translate({gear === null ? 100 : GATE[gear][1]}px, {gear === null ? 65 : GATE[gear][2] < 60 ? 30 : 100}px)" />
     </svg>
     <strong class="letter" aria-hidden="true">{gear === null ? "N" : GATE[gear][0]}</strong>
+    </div>
   </section>
 {/snippet}
 
@@ -195,23 +209,19 @@
   </div>
   {#if kind === "shifter"}<div class="side">{@render extra?.()}{@render gate()}</div>{/if}
 {:else}
-  <section class="card top">
-    <div class="art"><DeviceArt {kind} name={device.name} /></div>
-    <div class="about">
-      <span class="pill live">Connected</span>
-      <h2>{device.name}</h2>
-      <p>Manufacturer: Moza Racing</p>
-      <button type="button" onclick={read} disabled={busy || !!calibrating}>Read again</button>
-    </div>
-    {#if kind === "pedals"}{@render graph(["Throttle", "Brake", "Clutch"], COLOURS)}{/if}
-    {#if kind === "handbrake"}
+  {#if kind === "pedals"}
+    <section class="card"><h2>Pedal travel</h2>{@render graph(["Throttle", "Brake", "Clutch"], COLOURS)}</section>
+  {:else if kind === "handbrake"}
+    <section class="card pull">
+      <h2>Handbrake</h2>
       <div class="meter">
         <strong>{live[0] === null || live[0] === undefined ? "—" : Math.round(live[0])}<small>%</small></strong>
         <span>Hardest pull {peak}%</span>
         <button type="button" onclick={() => (peak = 0)}>Reset</button>
       </div>
-    {/if}
-  </section>
+      {@render graph(["Handbrake"], ["var(--kmd-accent)"])}
+    </section>
+  {/if}
 
   {#if error}<p class="error wide" role="alert">{privacy.text(error)}</p>{/if}
   {#if message}<p class="saved wide" role="status">{message}</p>{/if}
@@ -219,11 +229,13 @@
 
   {#if kind === "shifter"}
     <div class="side">
-      {@render extra?.()}
+      <!-- One column for how it is set, one for the gear it is in. -->
+      <div class="card setup">
       {#if found}
         {@const direction = get("direction")}
         {#if direction || found.calibrations.length}
           <section class="card rows">
+            <h2>Shifter</h2>
             {#if direction}
               <label class="toggle"><span>Reverse shift direction</span>
                 <input type="checkbox" checked={direction.value === 1} disabled={busy}
@@ -239,6 +251,8 @@
           </section>
         {/if}
       {/if}
+        {@render extra?.()}
+      </div>
       {@render gate()}
     </div>
     <!-- A sequential shifter's lights and paddle mode. Nothing shows for the H-pattern. -->
@@ -258,13 +272,11 @@
         {@const share = prefix === "brake" ? get("brakeSensor") : undefined}
         {@const position = live[index] === null || live[index] === undefined ? null : Math.round(live[index]!)}
         <section class="card">
-          <div class="head"><h3>{title}</h3><b>{position === null ? "—" : `${position.toFixed(0)}%`}</b></div>
+          <div class="head"><h3>{kind === "handbrake" ? "Response and settings" : title}</h3><b>{position === null ? "—" : `${position.toFixed(0)}%`}</b></div>
           <div class="bar">
             <i style:transform="scaleX({(position ?? 0) / 100})"></i>
             {#if prefix === "" && mode?.value === 1 && threshold}<u style="left:{threshold.value}%"></u>{/if}
           </div>
-
-          {#if kind === "handbrake"}{@render graph([title], ["var(--kmd-accent)"])}{/if}
 
           <div class="body">
           {#if curve.every((value) => value !== undefined && value !== null)}
@@ -326,19 +338,21 @@
 
     </div>
     {/if}
-    <p class="wide">Stored on the hardware, so every game gets it. A change is written as soon as you make it, then read back.</p>
+    <div class="wide foot">
+      <p>Stored on the hardware, so every game gets it. A change is written as soon as you make it, then read back.</p>
+      <button type="button" onclick={read} disabled={busy || !!calibrating}>Read again</button>
+    </div>
   {/if}
 {/if}
 </div>
 
 <style>
-  .panel { display: grid; gap: 14px; }
+  .panel { display: flex; flex: 1; flex-direction: column; gap: 10px; }
   .panel :global(.card) { margin: 0; }
   p, figcaption { color: var(--kmd-muted); font-size: 12.5px; }
   .empty { padding: 40px; text-align: center; }
-  .top { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
-  .art { width: 220px; height: 160px; }
-  .about { display: grid; justify-items: start; gap: 4px; }
+  .pull { display: grid; gap: 14px; align-content: start; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
   figure { flex: 1; min-width: 280px; }
   figure svg { display: block; width: 100%; height: 130px; background: var(--kmd-canvas); border: 1px solid var(--kmd-stroke); border-radius: var(--radius-sm); }
   figure path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -347,17 +361,20 @@
   figcaption span { display: flex; align-items: center; gap: 6px; }
   figcaption i { width: 10px; height: 3px; border-radius: 2px; }
   figcaption b { color: var(--kmd-text); min-width: 3em; font-variant-numeric: tabular-nums; }
-  .side { display: grid; gap: 14px; align-content: start; min-width: 0; }
-  .rows { display: grid; gap: 14px; }
-  .gatecard { display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 24px; padding-block: 36px; }
+  .side { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 10px; align-items: stretch; min-width: 0; }
+  .setup { display: grid; gap: 26px; align-content: start; }
+  .setup :global(.card) { padding: 0; border: 0; background: none; }
+  .rows { display: grid; gap: 16px; align-content: start; }
+  .gatecard { display: flex; flex-direction: column; }
+  .gearbox { display: flex; flex: 1; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 24px; padding-block: 16px; }
   .gate { width: 100%; max-width: 320px; overflow: visible; }
   .gate path { fill: none; stroke: var(--kmd-stroke-hover); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
   .gate text { fill: var(--kmd-muted); font-size: 13px; font-weight: 700; text-anchor: middle; }
   .gate text.on { fill: var(--kmd-accent); }
   .gate circle { fill: var(--kmd-accent); filter: drop-shadow(0 0 7px var(--kmd-glow)); transition: transform 0.14s ease-out; }
   .letter { min-width: 1.2em; font-family: var(--font-numeric); font-size: 108px; font-style: italic; line-height: 1; text-align: center; color: var(--kmd-accent); text-shadow: 0 0 24px color-mix(in srgb, var(--kmd-glow) 55%, transparent); }
-  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; }
-  .columns .card { display: grid; gap: 12px; container-type: inline-size; }
+  .columns { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; align-items: stretch; }
+  .columns .card { display: grid; gap: 12px; align-content: start; container-type: inline-size; }
   .body, .options { display: grid; gap: 12px; align-content: start; min-width: 0; }
   .curve { display: grid; gap: 8px; align-content: start; min-width: 0; }
   h4 { margin: 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kmd-muted); }
@@ -369,16 +386,12 @@
   .meter small { font-size: 20px; color: var(--kmd-muted); }
   .meter button { padding: 3px 12px; font-size: 11.5px; }
   @container (min-width: 620px) { .body { grid-template-columns: 1fr 1fr; gap: 28px; } }
-  /* One lever: its picture stands beside the settings. */
+  /* One lever: what it is doing beside how it is set. */
   @media (min-width: 1100px) {
-    .handbrake, .shifter { grid-template-columns: minmax(300px, 2fr) 3fr; align-items: start; }
-    .handbrake :global(.wide), .shifter :global(.wide) { grid-column: 1 / -1; }
-    /* A message between the two cards would push the second one underneath. */
-    .handbrake .saved, .handbrake .error, .shifter .saved, .shifter .error { order: -1; }
-    .handbrake .top, .shifter .top { flex-direction: column; text-align: center; grid-row: span 1; }
-    .handbrake .about, .shifter .about { justify-items: center; }
-    .shifter .art { width: 100%; height: 340px; }
-    .handbrake .art { width: 100%; height: 300px; }
+    .handbrake { display: grid; grid-template-columns: minmax(360px, 2fr) 3fr; grid-auto-rows: auto; grid-template-rows: 1fr; }
+    .handbrake :global(.wide) { grid-column: 1 / -1; }
+    .handbrake .pull { grid-area: 1 / 1; }
+    .handbrake .columns { grid-area: 1 / 2; }
   }
   .head, .toggle, .slider span { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .head b, output { font-family: var(--font-numeric); }

@@ -299,7 +299,8 @@
   nav button:hover:not(:disabled) { background: none; color: var(--kmd-text); }
   nav button[aria-current] { border-bottom-color: var(--kmd-accent-1); color: var(--kmd-text); }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: start; }
-  .content { display: grid; gap: 22px; max-width: 760px; }
+  .content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 22px 40px; align-items: start; align-content: start; }
+  .content > p, .content > .pair { grid-column: 1 / -1; }
   .content .card { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
   .content .heading .badge { display: none; }
   aside { position: sticky; top: 0; display: grid; justify-items: start; gap: 8px; padding: 4px 0 4px 28px; border-left: 1px solid var(--kmd-stroke); }

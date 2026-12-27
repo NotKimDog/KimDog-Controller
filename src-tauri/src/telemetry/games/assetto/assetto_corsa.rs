@@ -43,6 +43,10 @@ fn add_csp(sample: &mut Sample) {
     }) {
         return;
     }
+    add_csp_values(sample, &data);
+}
+
+fn add_csp_values(sample: &mut Sample, data: &[u8]) {
     for (index, label) in [
         "CSP drift points",
         "CSP instant drift points",
@@ -60,7 +64,7 @@ fn add_csp(sample: &mut Sample) {
     .into_iter()
     .enumerate()
     {
-        add_floats(sample, &data, &[(label, 8 + index * 4)]);
+        add_floats(sample, data, &[(label, 8 + index * 4)]);
     }
     for (wheel, corner) in CORNERS.iter().enumerate() {
         for (index, label) in [
@@ -77,7 +81,7 @@ fn add_csp(sample: &mut Sample) {
         {
             add_floats(
                 sample,
-                &data,
+                data,
                 &[(
                     &format!("CSP {corner} {label}"),
                     56 + wheel * 28 + index * 4,
@@ -371,6 +375,23 @@ fn add_vector(sample: &mut Sample, data: &[u8], label: &str, unit: &str, offset:
             &[(&format!("{label} {axis} ({unit})"), offset + index * 4)],
         );
     }
+}
+
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let mut physics = vec![1; PHYSICS_SIZE];
+    for (at, value) in [(16, 4i32), (20, 5000)] {
+        physics[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    physics[28..32].copy_from_slice(&90.0f32.to_le_bytes());
+    let mut info = vec![1; STATIC_SIZE];
+    info[412..416].copy_from_slice(&8000i32.to_le_bytes());
+    let mut sample = decode(&physics, &vec![1; GRAPHICS_SIZE], Some(&info));
+    let mut extension = vec![1; 172];
+    extension[..4].copy_from_slice(&1i32.to_le_bytes());
+    add_csp_values(&mut sample, &extension);
+    vec![sample]
 }
 
 #[cfg(test)]

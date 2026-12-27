@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
   import Equaliser from "../components/Equaliser.svelte";
@@ -287,23 +288,23 @@
 
 {#if saving}<Spinner floating label="Working…" />{/if}
 
-<div class="page">
+<div class="page device-page">
   {#if error}<p class="note error" role="alert">{privacy.text(error)}</p>{/if}
   {#if message}<p class="note success" role="status">{privacy.text(message)}</p>{/if}
   {#if hardware?.state === "failed"}<p class="note error" role="status">{hardware.message}</p>{/if}
 
-  <header class="status">
-    <span class="state" class:on={!!base}>{loading ? "Checking…" : base ? "Connected" : "Disconnected"}</span>
-    <h1>{base?.name ?? "No wheelbase"}</h1>
-    {#if bases.length > 1}
-      <select aria-label="Connected base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
-        {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-      </select>
-    {/if}
-    {#if base?.port}<span>{base.port}</span>{/if}
-    {#if base?.firmware}<span>Firmware <b>{base.firmware}</b></span>{/if}
-    {#each temperatures as reading (reading.label)}<span title={reading.info}>{reading.short} <b>{Math.round(reading.celsius)}°C</b></span>{/each}
-  </header>
+  <DeviceHeader title="Base" kind="wheelbase" device={base ? { ...base, connected: true } : undefined}>
+    {#snippet info()}
+      {#each temperatures as reading (reading.label)}<span title={reading.info}>{reading.short} <b>{Math.round(reading.celsius)}°C</b></span>{/each}
+    {/snippet}
+    {#snippet actions()}
+      {#if bases.length > 1}
+        <select aria-label="Connected base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
+          {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+        </select>
+      {/if}
+    {/snippet}
+  </DeviceHeader>
 
     {#if settings && presets}
       <div class="main" class:gone={!base} inert={!base}>
@@ -366,16 +367,12 @@
 </dialog>
 
 <style>
-  .page { width: 100%; max-width: none; padding-block: 14px; }
-  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-bottom: 10px; padding: 10px 16px; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); font-size: 12.5px; color: var(--kmd-muted); }
-  .status h1 { margin: 0; font-size: 18px; color: var(--kmd-text); }
-  .status b { color: var(--kmd-text); font-family: var(--font-numeric); }
-  .state { padding: 2px 10px; border: 1px solid var(--kmd-danger); border-radius: 4px; color: var(--kmd-danger); font-size: 11.5px; font-weight: 700; }
-  .state.on { border-color: var(--kmd-live); color: var(--kmd-live); }
+  .page { width: 100%; max-width: none; padding-top: 16px; }
   .angle { display: grid; justify-items: center; gap: 10px; padding: 8px 0 14px; }
   p { color: var(--kmd-muted); }
   .main.gone { opacity: 0.35; filter: grayscale(1); }
-  .main { display: grid; gap: 14px; min-width: 0; }
+  .main { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; }
+  .panels { flex: 1; }
   .toolbar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
   .toolbar { justify-content: space-between; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); padding: 10px 16px; border-radius: 6px; }
   h2 { font-size: 15px; }

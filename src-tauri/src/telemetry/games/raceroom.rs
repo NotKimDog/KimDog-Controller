@@ -185,6 +185,30 @@ fn decode(data: &[u8]) -> Option<Sample> {
     Some(sample)
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo() -> Vec<Sample> {
+    let put = |data: &mut [u8], at: usize, value: [u8; 4]| data[at..at + 4].copy_from_slice(&value);
+    let mut data = vec![1; SIZE];
+    for (at, value) in [
+        (0, 3i32),
+        (4, 6),
+        (8, SIZE as i32),
+        (20, 0),
+        (24, 0),
+        (28, 0),
+        (36, 0),
+        (1388, 0),
+        (1408, 3),
+    ] {
+        put(&mut data, at, value.to_le_bytes());
+    }
+    for (at, value) in [(1392, 50.0f32), (1396, 500.0), (1400, 800.0)] {
+        put(&mut data, at, value.to_le_bytes());
+    }
+    decode(&data).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

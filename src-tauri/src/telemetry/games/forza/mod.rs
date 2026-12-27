@@ -240,6 +240,22 @@ impl Receiver {
     }
 }
 
+/// A filled-in frame, so the catalogue lists every value this reader takes.
+#[cfg(test)]
+pub(in crate::telemetry) fn demo(name: &str) -> Vec<Sample> {
+    let length = match name {
+        forza_motorsport::NAME => 331,
+        forza_horizon_6::NAME => 323,
+        _ => 324,
+    };
+    let mut data = vec![1; length];
+    data[..4].copy_from_slice(&1i32.to_le_bytes());
+    for (at, value) in [(8, 8000.0f32), (16, 5000.0)] {
+        data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    decode(&data, name).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

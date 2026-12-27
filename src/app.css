@@ -248,9 +248,9 @@ input[type="range"]:disabled::-webkit-slider-thumb { box-shadow: none; filter: g
 /* Page frame used by every screen. */
 .page {
   width: 100%;
-  max-width: 1240px;
+  max-width: none;
   margin-inline: auto;
-  padding: 24px clamp(18px, 3vw, 36px) 32px;
+  padding: 16px clamp(18px, 2vw, 30px) 24px;
   animation: page-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 @keyframes page-in {
@@ -317,9 +317,18 @@ button[aria-busy="true"]::before { content: ""; display: inline-block; width: 12
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--kmd-stroke); margin-bottom: 14px; }
 .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--kmd-muted); }
 .tabs button.active { color: var(--kmd-text); border-bottom-color: var(--kmd-accent); }
+.tabs button:focus-visible { outline: none; background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); }
 
 /* Device pages use the width of a large screen. */
-.page.wide { max-width: 1760px; }
+/* Every page uses the whole window, with the same flat panels. */
+.page .card { border-color: transparent; border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); box-shadow: none; }
+
+/* Device pages: the header, then titled columns that fill the window, like the wheel base. */
+.page.device-page { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 14px; }
+.device-page .card > h2, .device-page .card > h3, .device-page .card > .head { margin: 0 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--kmd-stroke); font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--kmd-text); }
+/* A tall column stacks from the top; its rows never spread to fill it. */
+.device-page .card { margin: 0; padding: 14px 16px; align-content: start; }
+.device-page section.panel { border-color: transparent; border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); }
 
 /* Device status: a light that pulses in its state's colour. Only the ring's size and
    fade move, which the graphics card does without repainting the page. */
@@ -336,3 +345,27 @@ button[aria-busy="true"]::before { content: ""; display: inline-block; width: 12
 @media (prefers-reduced-motion: reduce) { .state-dot::after, .pill.live::after { animation: none !important; } }
 /* A game has the focus or the window is in the tray: nothing needs to move. */
 html.resting *, html.resting *::before, html.resting *::after { animation-play-state: paused !important; }
+
+/* Virtual output tabs: titled columns like the device tab, with Save always in reach. */
+.vjoy { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; margin: 0; }
+/* A fieldset does not pass its height on, so its contents join the form's own column. */
+.vjoy > fieldset { display: contents; }
+.vjoy-cols { display: grid; gap: 10px; align-items: stretch; }
+.vjoy-cols.three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.vjoy-cols.two { flex: 1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.vjoy-cols > .card { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vjoy .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.vjoy .head h2 { margin: 0; font-size: inherit; }
+.vjoy-field { display: grid; gap: 5px; min-width: 0; color: var(--kmd-muted); font-size: 12px; }
+.vjoy-field > :is(select, input) { width: 100%; }
+.vjoy-row, .vjoy-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.vjoy-bar { position: relative; flex: none; height: 6px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--kmd-ink) 8%, transparent); }
+.vjoy-bar.tall { height: 14px; }
+.vjoy-bar span { position: absolute; inset-block: 0; left: 0; border-radius: inherit; background: linear-gradient(90deg, var(--kmd-accent-1), var(--kmd-accent-3)); }
+.vjoy-bar em { position: absolute; inset-block: 0; border-left: 2px solid var(--kmd-warning); }
+.vjoy-big { font-family: var(--font-numeric); font-size: clamp(44px, 7vh, 76px); font-weight: 700; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.vjoy-big + p { text-align: center; }
+.vjoy-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: auto; padding: 11px 16px; border: 1px solid var(--kmd-stroke); border-radius: 10px; background: var(--kmd-navigation); }
+.vjoy-foot .state { flex: 1; min-width: 200px; font-size: 12px; }
+.vjoy-foot .state p { margin: 0; color: var(--kmd-muted); }
+.vjoy-foot .state .error { color: var(--kmd-warning); }

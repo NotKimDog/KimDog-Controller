@@ -94,7 +94,7 @@
               <path class="arrow" d="M0 {-map.radius * 1.4}l{map.radius * 0.35} {map.radius * 0.3}h{-map.radius * 0.7}z"
                 transform="translate({callout.x} {callout.y}) rotate({callout.arrow})" />
             {/if}
-            <text x={callout.x} y={callout.y + map.radius * 0.34} style="font-size:{map.radius * 0.95}px">{callout.button}</text>
+            <text x={callout.x} y={callout.y + map.radius * 0.39} style="font-size:{map.radius * 1.12}px">{callout.button}</text>
           </g>
         {/each}
       {/if}
