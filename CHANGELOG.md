@@ -7,6 +7,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: Pick from five sounds for device connections, notifications and alerts, each with a preview.
 - New: choose your units in Settings: miles or kilometres, °C or °F, kilograms, pounds or tonnes, PSI or bar, and a 12 or 24-hour clock.
 - New: Settings > Audio, with separate switches and volumes for notification, alert and connection sounds.
 - Improved: Settings has a new layout with its sections down the side.

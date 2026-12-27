@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { preview, setMasterVolume, setSound, sounds, type Kind } from "../sounds.svelte";
+  import { preview, setMasterVolume, setSound, sounds, tunesFor, type Kind } from "../sounds.svelte";
   import { setUnit, units, type Units } from "../units.svelte";
   import { applyAppearance } from "../appearance";
   import ThemeSettings from "../components/ThemeSettings.svelte";
@@ -34,6 +34,8 @@
     { kind: "alerts", icon: "thermometer", title: "Alert Sounds", hint: "When something needs you now, such as the wheel base running hot." },
     { kind: "connections", icon: "plug", title: "Connection Sounds", hint: "When a device is plugged in or drops out." },
   ];
+  /** The kind whose list of sounds is open. */
+  let picking = $state<Kind | null>(null);
   const links = [
     { title: "Website", url: "https://kimdog-logistics.com/controller" },
     { title: "Help and Support", url: "https://kimdog-logistics.com/support" },
@@ -252,11 +254,24 @@
                   disabled={!sounds[item.kind].on} style="--fill:{sounds[item.kind].volume}%"
                   oninput={(event) => setSound(item.kind, { volume: Number(event.currentTarget.value) })} />
                 <output>{sounds[item.kind].volume}%</output>
-                <button onclick={() => preview(item.kind)}>Test</button>
+                <button class="pick" aria-expanded={picking === item.kind} aria-controls={`tunes-${item.kind}`}
+                  onclick={() => picking = picking === item.kind ? null : item.kind}>Sound {sounds[item.kind].tune + 1} <i aria-hidden="true"></i></button>
                 <input type="checkbox" checked={sounds[item.kind].on} aria-label={item.title}
                   onchange={(event) => { setSound(item.kind, { on: event.currentTarget.checked }); if (event.currentTarget.checked) preview(item.kind); }} />
               </span>
             </div>
+            {#if picking === item.kind}
+              <ul class="tunes" id={`tunes-${item.kind}`} aria-label={`${item.title} to choose from`}>
+                {#each tunesFor(item.kind) as name, index (name)}
+                  <li class:chosen={sounds[item.kind].tune === index}>
+                    <button class="play" aria-label={`Preview Sound ${index + 1}`} onclick={() => preview(item.kind, index)}>▶</button>
+                    <span class="words"><b>Sound {index + 1}{index === 0 ? " · Default" : ""}</b><small>{name}</small></span>
+                    <button aria-pressed={sounds[item.kind].tune === index}
+                      onclick={() => { setSound(item.kind, { tune: index }); preview(item.kind, index); }}>{sounds[item.kind].tune === index ? "Selected" : "Use"}</button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           {/each}
         </section>
       {:else if section === "Controller" && info}
@@ -365,6 +380,14 @@
   .volume { display: flex; align-items: center; gap: 10px; }
   .volume input[type="range"] { width: 200px; }
   .volume output { width: 42px; color: var(--kmd-accent); font-family: var(--font-numeric); text-align: right; }
+  .pick { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 112px; }
+  .pick i { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+  .pick[aria-expanded="true"] i { transform: translateY(2px) rotate(-135deg); }
+  .tunes { display: grid; gap: 4px; margin: 0 0 8px 50px; padding: 8px; list-style: none; border: 1px solid var(--kmd-stroke); border-radius: 12px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); }
+  .tunes li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 9px; }
+  .tunes li.chosen { background: color-mix(in srgb, var(--kmd-glow) 18%, transparent); box-shadow: inset 0 0 0 1px var(--kmd-accent); }
+  .tunes small { color: var(--kmd-muted); font-size: 12px; }
+  .tunes .play { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; }
   @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } nav { position: static; display: flex; flex-wrap: wrap; } .about { display: none; } }
   .row-setting { display: flex; align-items: center; gap: 14px; margin: 0 -10px; padding: 12px 10px; background: linear-gradient(var(--kmd-stroke), var(--kmd-stroke)) 10px 0 / calc(100% - 20px) 1px no-repeat; border-radius: 10px; cursor: pointer; transition: background-color 0.15s ease; }
   .row-setting:hover { background-color: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
