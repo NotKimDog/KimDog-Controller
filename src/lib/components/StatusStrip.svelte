@@ -8,6 +8,7 @@
   import { privacy } from "../privacy.svelte";
   import { BANDS, bandOf, baseTemperatures, type BaseHealth } from "../temperatures";
   import { every, rest, ui } from "../ui.svelte";
+  import { selected } from "../selected-device.svelte";
 
   type Device = { id: string; name: string; kind: string; connected: boolean };
   type Telemetry = {
@@ -88,7 +89,7 @@
 </script>
 
 <footer aria-label="Rig status">
-  <button class="cell" title={devices?.map((device) => device.name).join("\n") || "No devices connected"} onclick={() => onNavigate("devices")}>
+  <button class="cell" title={devices?.map((device) => device.name).join("\n") || "No devices connected"} onclick={() => { selected.id = null; onNavigate("devices"); }}>
     <i class="state-dot" class:connected={!!devices?.length}></i>
     <span><small>Rig</small><b>{devices === null ? "Unknown" : devices.length === 1 ? "1 device" : `${devices.length} devices`}</b></span>
   </button>

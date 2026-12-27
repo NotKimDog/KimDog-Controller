@@ -31,6 +31,10 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: The vJoy output tabs for pedals, shifter and handbrake are laid out in columns, with Save always on screen.
 - Improved: A cleaner sidebar with bigger icons.
 - Improved: Pedal and handbrake graphs move smoothly.
+- New: All devices, in the side menu, opens Device manager from any page.
+- Improved: Two rows of devices fit in Device manager without scrolling.
+- Improved: Device manager keeps to details about the device. Temperatures show when you open the wheel base, and its settings are on the wheel base page.
+- Improved: A device’s details show its picture and every button, in the same panels as the rest of the app.
 - Bug Fix: The pedal travel graph stopped short of the left edge.
 - Improved: Bigger wheel and stalk pictures, so the button numbers are easier to read.
 

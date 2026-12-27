@@ -32,8 +32,8 @@
 </section>
 
 <style>
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); }
-  h2 { font-size: 15px; margin-bottom: 12px; }
+  .panel { min-width: 0; padding: 14px 16px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); }
+  h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--kmd-stroke); font-size: 15px; }
   dl { margin: 0; display: grid; gap: 9px; }
   dl div { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 13px; }
   dt { display: flex; align-items: center; gap: 7px; color: var(--kmd-muted); }

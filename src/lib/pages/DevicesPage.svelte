@@ -7,7 +7,6 @@
   import DeviceArt from "../components/DeviceArt.svelte";
   import { CREDIT } from "../pictures.svelte";
   import DeviceDetails from "../components/DeviceDetails.svelte";
-  import { bandOf, baseTemperatures, type BaseHealth } from "../temperatures";
   import { selected } from "../selected-device.svelte";
   import { concern, forget, keyOf, known, remember, watchTrouble, type Known } from "../device-status.svelte";
   import { onMount } from "svelte";
@@ -30,7 +29,6 @@
   let { safeMode = false, onNavigate }: { safeMode?: boolean; onNavigate: (page: string) => void } = $props();
 
   let devices = $state<Device[]>([]);
-  let health = $state<BaseHealth | null>(null);
   let loading = $state(true);
   let scanning = $state(false);
   let message = $state("");
@@ -86,7 +84,6 @@
       const discovered = await invoke<Device[]>("list_devices");
       if (!scanning) devices = discovered.filter((device) => device.connected);
       remember(discovered);
-      health = await invoke<BaseHealth | null>("get_base_health");
     } catch (reason) {
       if (!scanning) error = String(reason);
     } finally {
@@ -123,7 +120,7 @@
   }
 </script>
 
-<div class="page wide">
+<div class="page wide" class:manager={!opened} class:opened>
   {#if opened}
     {#key opened.id}
       <DeviceDetails device={opened} maker={makerOf(opened)} onBack={() => selected.id = null} {onNavigate} />
@@ -167,14 +164,6 @@
             {#if device}
               <p>Manufacturer: {makerOf(device)}</p>
               {#if device.firmware}<p>Firmware: {device.firmware}</p>{/if}
-              {#if device.kind === "wheelbase" && health}
-                <p class="temps">
-                  {#each baseTemperatures(health) as reading (reading.label)}
-                    <span title={`${reading.label}: ${bandOf(reading.celsius).name}. ${reading.info}`}>{reading.short}
-                      <b style:color={bandOf(reading.celsius).colour}>{reading.celsius} °C</b></span>
-                  {/each}
-                </p>
-              {/if}
             {:else if gone}
               <p>Last seen {seen(gone.lastSeen)}</p>
               <button class="forget" onclick={() => forget(gone.key)}>Forget this device</button>
@@ -231,17 +220,18 @@
   .art { position: relative; width: 240px; height: 150px; flex-shrink: 0; }
   .absent .art { opacity: 0.3; filter: grayscale(1); }
   footer { flex: 1; min-width: 0; display: grid; justify-items: end; gap: 6px; font-size: 13px; color: var(--kmd-muted); }
-  .temps { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
-  /* Above the card's click area, so the explanation shows on hover. */
-  .temps span { position: relative; z-index: 2; cursor: help; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .grid .device-card { flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; min-height: 400px; }
+  .grid .device-card { flex-direction: column; align-items: stretch; gap: 10px; padding: 20px; min-height: 0; overflow: hidden; }
   .grid .device-card header { width: auto; }
-  .grid .art { width: 100%; height: auto; aspect-ratio: 4 / 3; min-height: 0; margin-block: auto; }
+  .grid .art { width: 100%; height: 0; flex: 1 1 0; min-height: 0; }
+  /* Two rows share the window between them; a bigger rig scrolls down to the rest. */
+  .page.manager { display: flex; flex-direction: column; height: 100%; }
+  .page.opened { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 14px; }
+  .manager .grid { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-top: 3px; grid-auto-rows: max(270px, calc((100% - 17px) / 2)); }
   .grid footer { flex: none; justify-items: center; text-align: center; min-height: 40px; align-content: start; }
   @media (max-width: 1200px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .credit { margin-top: 18px; font-size: 11.5px; color: var(--kmd-muted); }
+  .credit { margin-top: 10px; font-size: 11.5px; color: var(--kmd-muted); }
   .msg { margin-top: 16px; font-size: 13px; color: var(--kmd-accent); }
   .err { margin-top: 12px; font-size: 13px; color: var(--kmd-warning); }
 </style>

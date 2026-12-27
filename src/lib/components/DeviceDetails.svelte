@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import DeviceHeader from "./DeviceHeader.svelte";
+  import DeviceArt from "./DeviceArt.svelte";
+  import DeviceGlyph from "./DeviceGlyph.svelte";
   import { clear, told } from "../device-labels";
   import DeviceSettings from "./DeviceSettings.svelte";
   import WheelControls from "./WheelControls.svelte";
@@ -36,9 +38,9 @@
   let details = $state<Details | null>(null);
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
-  let allButtons = $state(false);
-  // A base reports 128 buttons, most of them never wired. Enough are shown to
-  // cover any that have been pressed.
+  let allButtons = $state(true);
+  // Every button shows. A base reports 128, so the list can be cut down to the
+  // first 32 and any that have been pressed.
   const shownButtons = $derived(!inputs ? 0 : allButtons ? inputs.buttons : Math.min(inputs.buttons, Math.max(32, ...inputs.held)));
   let health = $state<BaseHealth | null>(null);
   let bluetooth = $state<string | null>(null);
@@ -135,6 +137,11 @@
 {#if !details}<Spinner label="Reading device…" />{/if}
 
 <div class="groups">
+  <section class="panel picture">
+    <DeviceArt kind={device.kind} name={device.name}>
+      {#snippet fallback()}<DeviceGlyph kind={device.kind} size={96} />{/snippet}
+    </DeviceArt>
+  </section>
   {#each groups.filter(([, rows]) => rows.length) as [title, rows] (title)}
     <section class="panel">
       <h2>{title}</h2>
@@ -144,7 +151,8 @@
   {#if temperatures.length}<Temperatures readings={temperatures} status={fault} />{/if}
 </div>
 
-{#if adjustable}<DeviceSettings id={device.id} auto />{/if}
+<!-- A wheel base's settings are on its own page, beside its presets. -->
+{#if adjustable && device.kind !== "wheelbase"}<DeviceSettings id={device.id} auto />{/if}
 
 {#if makerMark(device.name)}
   <section class="panel">
@@ -157,10 +165,11 @@
   <WheelControls id={device.id} maker={device.manufacturer} />
 {/if}
 
-<section class="panel">
+<section class="panel inputs">
   <h2>Live inputs</h2>
   {#if inputs && (inputs.axes.length || inputs.buttons)}
     {#if details?.through}<p>These are all the inputs on the {details.through}, shared by everything plugged into it.</p>{/if}
+    <div class="live" class:both={inputs.axes.length && inputs.buttons}>
     {#if inputs.axes.length}
       <ul class="axes">
         {#each inputs.axes as axis, index (index)}
@@ -174,6 +183,7 @@
       </ul>
     {/if}
     {#if inputs.buttons}
+      <div>
       <p>{inputs.buttons} buttons{inputs.held.length ? ` · pressed: ${inputs.held.join(", ")}` : " · press one to see it light up"}</p>
       <ul class="buttons">
         {#each { length: shownButtons } as _, index (index)}
@@ -183,7 +193,9 @@
       {#if inputs.buttons > 32}
         <button type="button" onclick={() => (allButtons = !allButtons)}>{allButtons ? "Show fewer" : `Show all ${inputs.buttons}`}</button>
       {/if}
+      </div>
     {/if}
+    </div>
   {:else}
     {#if details && !details.controller}<p>Windows reports no buttons or axes for this device.</p>
     {:else}<Spinner label="Reading inputs…" />{/if}
@@ -192,25 +204,33 @@
 </div>
 
 <style>
-  .details { animation: details-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .details { display: flex; flex: 1; flex-direction: column; gap: 10px; animation: details-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes details-in { from { opacity: 0; transform: translateX(28px); } }
   p, small, dt { color: var(--kmd-muted); }
   .pick { cursor: pointer; padding: 8px 14px; border: 1px solid var(--kmd-stroke); border-radius: 8px; font-size: 13px; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-bottom: 14px; }
-  .panel { padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); }
-  h2 { font-size: 15px; margin-bottom: 12px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; }
+  .picture { position: relative; min-height: 190px; color: var(--kmd-muted); }
+  /* Placed against the panel, so a large picture can never stretch the row. */
+  .picture > :global(*) { position: absolute; inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); }
+  .panel, .details :global(> section) { min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); box-shadow: none; }
+  h2 { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--kmd-stroke); font-size: 15px; }
+  .inputs { flex: 1; }
+  .live { display: grid; gap: 14px 32px; align-items: start; }
+  .live.both { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); }
+  .live p { margin: 0; }
+  @media (max-width: 1100px) { .live.both { grid-template-columns: minmax(0, 1fr); } }
   dl { margin: 0; display: grid; gap: 9px; }
   dl div { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; }
   dd { margin: 0; text-align: end; overflow-wrap: anywhere; user-select: text; }
   ul { list-style: none; padding: 0; margin: 10px 0; }
-  .axes { display: grid; gap: 8px; }
-  .axes li { display: grid; grid-template-columns: 150px 1fr 46px 60px; align-items: center; gap: 12px; font-size: 13px; }
+  .axes { display: grid; gap: 12px; margin: 0; }
+  .axes li { display: grid; grid-template-columns: 90px 1fr 46px 50px; align-items: center; gap: 12px; font-size: 13px; }
   .axes output, .axes small { text-align: end; font-variant-numeric: tabular-nums; }
   .bar { height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--kmd-sink) 45%, transparent); box-shadow: inset 0 0 0 1px var(--kmd-stroke); }
   .bar i { display: block; height: 100%; background: var(--ember); }
-  .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; }
-  .buttons li { display: grid; place-items: center; height: 30px; border-radius: 6px; border: 1px solid var(--kmd-stroke); font-size: 11px; color: var(--kmd-muted); }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 6px; }
+  .buttons li { display: grid; place-items: center; height: 36px; border-radius: 6px; border: 1px solid var(--kmd-stroke); font-size: 12px; font-family: var(--font-numeric); color: var(--kmd-muted); }
   .buttons li.down { background: var(--ember); color: var(--kmd-accent-ink); border-color: transparent; box-shadow: 0 0 10px color-mix(in srgb, var(--kmd-glow) 80%, transparent); }
   .error { color: var(--kmd-warning); margin-bottom: 10px; }
 </style>

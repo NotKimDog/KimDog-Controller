@@ -3,6 +3,7 @@
   import AccountMenu from "./AccountMenu.svelte";
   import { SECTIONS, sectionOf, type Section } from "../sections";
   import { ui } from "../ui.svelte";
+  import { selected } from "../selected-device.svelte";
 
   type NavItem = { id: string; label: string; section?: string | null };
 
@@ -25,11 +26,19 @@
   // Going back to a section returns to the page last used there.
   const last: Record<string, string> = {};
   $effect(() => { if (active) last[active] = currentPage; });
+  // Device manager has its own entry under Devices, which opens the wheel base.
+  const managing = $derived(currentPage === "devices");
+
+  function openManager() {
+    selected.id = null;
+    onNavigate("devices");
+  }
 </script>
 
 {#snippet entry(section: Section)}
   {@const playing = section.id === "games" && ui.gaming}
-  <button class="item" class:active={active === section.id} aria-current={active === section.id ? "page" : undefined}
+  {@const here = active === section.id && !(section.id === "devices" && managing)}
+  <button class="item" class:active={here} aria-current={here ? "page" : undefined}
     title={playing ? `${section.label}, a game is running` : section.label} aria-label={section.label}
     onclick={() => onNavigate(section.id === "devices" ? "wheelbase" : last[section.id] ?? section.pages[0])}>
     <span class="tile"><NavIcon name={section.id} size={28} />{#if playing}<i></i>{/if}</span>
@@ -42,7 +51,16 @@
     <AccountMenu onSettings={() => onNavigate("settings")} />
   </div>
   <nav>
-    {#each main as section (section.id)}{@render entry(section)}{/each}
+    {#each main as section (section.id)}
+      {@render entry(section)}
+      {#if section.id === "devices" && items.some((item) => item.id === "devices")}
+        <button class="item" class:active={managing} aria-current={managing ? "page" : undefined}
+          title="Device manager: everything that is plugged in" onclick={openManager}>
+          <span class="tile"><NavIcon name="manager" size={28} /></span>
+          <span class="label">All devices</span>
+        </button>
+      {/if}
+    {/each}
   </nav>
   <div class="footer">
     {#each footer as section (section.id)}{@render entry(section)}{/each}
