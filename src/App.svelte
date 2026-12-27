@@ -225,7 +225,7 @@
 <svelte:window onkeydown={shortcut} oncontextmenu={browserMenu} />
 
 <div class="app-window">
-  {#if customTitleBar}<TitleBar info={appInfo} onSearch={phase === "ready" ? () => void search?.open() : undefined} onNavigate={phase === "ready" ? navigate : undefined} />{/if}
+  {#if customTitleBar}<TitleBar info={appInfo} page={phase === "ready" ? navItems.find((item) => item.id === currentPage)?.label : undefined} onSearch={phase === "ready" ? () => void search?.open() : undefined} onNavigate={phase === "ready" ? navigate : undefined} />{/if}
   <div class="app-body">
 {#if shutdown}
   <ShutdownScreen progress={shutdown} />

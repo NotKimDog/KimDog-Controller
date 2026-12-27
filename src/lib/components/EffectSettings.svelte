@@ -202,7 +202,7 @@
   .choice button.on { border-color: var(--kmd-accent); background: var(--kmd-accent-subtle); }
   .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .swatches button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
-  .swatches button.on { border-color: #fff; box-shadow: 0 0 10px #fff8; }
+  .swatches button.on { border-color: var(--kmd-text); box-shadow: 0 0 10px color-mix(in srgb, var(--kmd-ink) 50%, transparent); }
   .swatches input { width: 44px; height: 30px; padding: 2px; }
   label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   label.look { justify-content: flex-start; }

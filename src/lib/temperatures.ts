@@ -4,10 +4,10 @@ export type Reading = { label: string; short: string; info: string; celsius: num
 
 /** The bands used for colouring. They are a guide, not MOZA's own limits. */
 export const BANDS = [
-  { below: 30, name: "Cold", colour: "#4cc3ff" },
-  { below: 55, name: "Normal", colour: "#34e29b" },
-  { below: 70, name: "Warm", colour: "#ffb020" },
-  { below: Infinity, name: "Hot", colour: "#ff5470" },
+  { below: 30, name: "Cold", colour: "var(--kmd-cold)" },
+  { below: 55, name: "Normal", colour: "var(--kmd-live)" },
+  { below: 70, name: "Warm", colour: "var(--kmd-warning)" },
+  { below: Infinity, name: "Hot", colour: "var(--kmd-danger)" },
 ];
 
 export const bandOf = (celsius: number) => BANDS.find((band) => celsius < band.below) ?? BANDS[BANDS.length - 1];

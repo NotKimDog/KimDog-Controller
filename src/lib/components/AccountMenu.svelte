@@ -221,7 +221,7 @@
   .named strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--kmd-text); }
   .named small { font-size: 10.5px; white-space: nowrap; }
   img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-  .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--kmd-glow) 28%, transparent), transparent 42%), var(--kmd-surface); box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65); text-align: start; animation: unfold 0.18s ease-out; }
+  .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--kmd-glow) 28%, transparent), transparent 42%), var(--kmd-surface); box-shadow: var(--kmd-pop-shadow); text-align: start; animation: unfold 0.18s ease-out; }
   .who { display: flex; align-items: center; gap: 14px; }
   .who > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
   .who strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }

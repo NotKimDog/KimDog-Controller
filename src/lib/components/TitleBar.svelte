@@ -5,8 +5,8 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open } from "@tauri-apps/plugin-shell";
 
-  let { info, onNavigate, onSearch }: {
-    info: { platform: string; version: string } | null; onNavigate?: (page: string) => void; onSearch?: () => void;
+  let { info, page, onNavigate, onSearch }: {
+    info: { platform: string; version: string } | null; page?: string; onNavigate?: (page: string) => void; onSearch?: () => void;
   } = $props();
 
   const window = getCurrentWindow();
@@ -40,15 +40,18 @@
       <small data-tauri-drag-region>CONTROLLER</small>
     </span>
     {#if info}<span class="version" title="{info.platform} · v{info.version}" data-tauri-drag-region>v{info.version}</span>{/if}
+    {#if page}<span class="crumb" data-tauri-drag-region>{page}</span>{/if}
   </div>
-  <div class="drag-space" data-tauri-drag-region></div>
-  <div class="tools">
-    {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
+  <div class="middle" data-tauri-drag-region>
     {#if onSearch}
       <button class="search" title="Search Pages and Presets (Ctrl+K)" onclick={onSearch}>
-        <Icon name="search" size={15} /><span>Search</span><kbd>Ctrl K</kbd>
+        <Icon name="search" size={15} /><span>Search pages and presets</span><kbd>Ctrl K</kbd>
       </button>
     {/if}
+  </div>
+  <div class="end" data-tauri-drag-region>
+  <div class="tools">
+    {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
     <NotificationBell {onNavigate} />
     <button class="tool" aria-label="Help on the KimDog Website" title="Help and Support"
       onclick={() => run(() => open(support))}><Icon name="help" /></button>
@@ -67,22 +70,26 @@
       <span class="close" aria-hidden="true"></span>
     </button>
   </div>
+  </div>
 </header>
 
 <style>
-  .title-bar { position: relative; z-index: 30; display: flex; align-items: stretch; height: 3.5rem; flex-shrink: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--kmd-glow) 22%, transparent), transparent 34%), var(--kmd-navigation); user-select: none; }
+  .title-bar { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem) minmax(0, 1fr); align-items: stretch; height: 3.25rem; flex-shrink: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--kmd-glow) 22%, transparent), transparent 34%), var(--kmd-navigation); user-select: none; }
   .title-bar::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, var(--kmd-accent-1), var(--kmd-stroke) 30%); }
-  .identity, .tools, .caption { display: flex; align-items: center; }
+  .identity, .middle, .end, .tools, .caption { display: flex; align-items: center; }
+  .middle { justify-content: center; padding-inline: .5rem; }
+  .end { justify-content: flex-end; align-items: stretch; }
+  .crumb { display: flex; align-items: center; gap: .8rem; min-width: 0; overflow: hidden; margin-inline-start: .35rem; font-size: .85rem; font-weight: 700; text-overflow: ellipsis; }
+  .crumb::before { content: ""; width: 1px; height: 1.2rem; background: var(--kmd-stroke-hover); }
   .identity { gap: .7rem; padding-inline: 1.15rem .9rem; white-space: nowrap; }
   .identity img { width: 2rem; height: 2rem; object-fit: contain; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--kmd-glow) 65%, transparent)); }
   .wordmark { display: grid; line-height: 1; }
   .wordmark strong { font-size: 1.05rem; font-weight: 900; letter-spacing: .14em; }
   .wordmark small { margin-top: 3px; font-size: .52rem; font-weight: 700; letter-spacing: .5em; color: var(--kmd-accent); }
   .version { margin-inline-start: .5rem; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--kmd-glow) 35%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--kmd-glow) 10%, transparent); color: var(--kmd-muted); font-size: .7rem; font-weight: 600; }
-  .drag-space { flex: 1; min-width: 0; }
   .tools { gap: .3rem; margin-inline-end: .7rem; font-size: .8rem; }
-  .search { display: inline-flex; align-items: center; gap: .5rem; height: 34px; min-width: 13rem; margin-inline-end: .5rem; padding-inline: .8rem .5rem; border: 1px solid var(--kmd-stroke); border-radius: 99px; background: var(--kmd-raised); box-shadow: none; color: var(--kmd-muted); font-weight: 500; }
-  .search span { flex: 1; text-align: start; }
+  .search { display: flex; align-items: center; gap: .6rem; width: 100%; height: 34px; padding-inline: .8rem .5rem; border: 1px solid var(--kmd-stroke); border-radius: 99px; background: var(--kmd-raised); box-shadow: none; color: var(--kmd-muted); font-weight: 500; }
+  .search span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: start; }
   .search:hover:not(:disabled) { border-color: var(--kmd-accent); color: var(--kmd-text); }
   .tool { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; box-shadow: none; color: var(--kmd-muted); }
   .tool:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); border-color: transparent; color: var(--kmd-text); }
@@ -112,9 +119,11 @@
   .close::before, .close::after { content: ""; position: absolute; top: 50%; left: 0; width: 100%; border-top: 1px solid; transform: rotate(45deg); }
   .close::after { transform: rotate(-45deg); }
   .error { color: var(--kmd-warning); }
+  @media (max-width: 1000px) { .crumb, .version { display: none; } }
   @media (max-width: 760px) {
-    .wordmark, .version, .search span, .search kbd { display: none; }
-    .search { min-width: 0; padding-inline: .6rem; }
+    .title-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .wordmark, .search span, .search kbd { display: none; }
+    .search { width: auto; padding-inline: .6rem; }
     .caption button { width: 2.2rem; }
   }
 </style>

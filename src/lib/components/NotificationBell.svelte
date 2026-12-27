@@ -64,7 +64,7 @@
   .trigger { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; box-shadow: none; color: var(--kmd-muted); }
   .trigger:hover:not(:disabled), .trigger.open { background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); border-color: transparent; color: var(--kmd-text); }
   .trigger b { position: absolute; top: 2px; right: 1px; min-width: 16px; padding: 0 4px; border-radius: 9px; background: var(--kmd-accent-1); color: #fff; font-size: 10px; line-height: 16px; }
-  section { position: absolute; z-index: 60; top: calc(100% + 10px); right: 0; width: 340px; overflow: hidden; border: 1px solid var(--kmd-stroke-hover); border-radius: 14px; background: var(--kmd-surface); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6); animation: drop 0.18s ease-out; }
+  section { position: absolute; z-index: 60; top: calc(100% + 10px); right: 0; width: 340px; overflow: hidden; border: 1px solid var(--kmd-stroke-hover); border-radius: 14px; background: var(--kmd-surface); box-shadow: var(--kmd-pop-shadow); animation: drop 0.18s ease-out; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--kmd-stroke); }
   header button { padding: 0; border: 0; background: none; box-shadow: none; color: var(--kmd-accent); font-size: 12px; }
   ul { max-height: min(420px, 65vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; }

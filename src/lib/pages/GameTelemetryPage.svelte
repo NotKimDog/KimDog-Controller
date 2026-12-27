@@ -328,8 +328,8 @@
   .summary { gap: clamp(16px, 2cqi, 36px); }
   .summary img { width: clamp(180px, 16cqi, 340px); max-width: 100%; border-radius: 8px; }
   .status { display: inline-block; font-size: .85rem; padding: .28rem .7rem; border-radius: 999px; background: var(--kmd-raised); }
-  .connected { background: #173e33; color: #a5e6cb; }
-  .stale { background: #3c3020; color: #f0c67b; }
+  .connected { background: var(--kmd-live-subtle); color: var(--kmd-live); }
+  .stale { background: var(--kmd-warning-subtle); color: var(--kmd-warning); }
   .overview, .game-groups, .details-content { display: grid; gap: inherit; }
   .details-content[hidden] { display: none; }
   .details-control { display: flex; justify-content: flex-start; }

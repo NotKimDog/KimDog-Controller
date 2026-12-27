@@ -298,11 +298,11 @@
   p { color: var(--kmd-muted); margin-top: 4px; }
   .card { margin-top: 10px; }
   .field { display: grid; gap: 6px; margin: 12px 0; }
-  .field input, .actions input { min-width: 0; padding: 9px 12px; border: 1px solid var(--kmd-border, #333); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+  .field input, .actions input { min-width: 0; padding: 9px 12px; border: 1px solid var(--kmd-stroke-hover); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
   .actions input { flex: 1; }
   .picker { margin: 12px 0; }
   .picker summary { cursor: pointer; }
-  .picker input[type="search"] { width: 100%; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--kmd-border, #333); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+  .picker input[type="search"] { width: 100%; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--kmd-stroke-hover); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
   .list { max-height: 320px; overflow-y: auto; }
   .group { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
   .part { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; }

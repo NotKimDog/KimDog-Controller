@@ -259,7 +259,7 @@
   h3 small { margin-inline-start: 10px; letter-spacing: normal; text-transform: none; font-weight: 400; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
   .effect { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--kmd-stroke); border-radius: var(--radius); background: color-mix(in srgb, var(--kmd-sink) 25%, transparent); }
-  .effect.on { border-color: color-mix(in srgb, var(--colour) 55%, transparent); background: color-mix(in srgb, var(--colour) 7%, rgba(0, 0, 0, 0.25)); }
+  .effect.on { border-color: color-mix(in srgb, var(--colour) 55%, transparent); background: color-mix(in srgb, var(--colour) 7%, color-mix(in srgb, var(--kmd-sink) 25%, transparent)); }
   .line { display: flex; align-items: center; gap: 10px; }
   .title, .body { padding: 0; background: transparent; border: 0; box-shadow: none; text-align: start; }
   .title:hover:not(:disabled), .body:hover:not(:disabled) { background: transparent; }
@@ -270,7 +270,7 @@
   .effect:hover { border-color: var(--kmd-accent); }
   .strip { display: flex; align-items: center; gap: 4px; }
   .strip i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--kmd-ink) 9%, transparent); }
-  .strip i.lit { background: color-mix(in srgb, var(--colour) 35%, #222); }
+  .strip i.lit { background: color-mix(in srgb, var(--colour) 35%, color-mix(in srgb, var(--kmd-ink) 12%, var(--kmd-surface))); }
   .effect.on .strip i.lit { background: var(--colour); box-shadow: 0 0 8px var(--colour); }
   em { font-style: normal; font-size: 10.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; color: var(--kmd-live); }
 </style>

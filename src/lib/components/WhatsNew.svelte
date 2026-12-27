@@ -108,7 +108,7 @@
 {/if}
 
 <style>
-  dialog { margin: auto; width: min(680px, 92vw); max-height: min(820px, 92vh); padding: 0; overflow: hidden; border: 1px solid var(--kmd-stroke-hover); border-radius: 22px; background: var(--kmd-surface); color: var(--kmd-text); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px color-mix(in srgb, var(--kmd-glow) 18%, transparent); outline: none; }
+  dialog { margin: auto; width: min(680px, 92vw); max-height: min(820px, 92vh); padding: 0; overflow: hidden; border: 1px solid var(--kmd-stroke-hover); border-radius: 22px; background: var(--kmd-surface); color: var(--kmd-text); box-shadow: var(--kmd-pop-shadow), 0 0 60px color-mix(in srgb, var(--kmd-glow) 18%, transparent); outline: none; }
   dialog[open] { display: flex; flex-direction: column; animation: rise 0.28s ease-out; }
   dialog::backdrop { background: color-mix(in srgb, var(--kmd-sink) 70%, transparent); }
   header { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 22px 28px; border-bottom: 1px solid var(--kmd-stroke-hover); background: radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--kmd-glow) 38%, transparent), transparent 62%); }

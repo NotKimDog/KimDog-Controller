@@ -51,7 +51,7 @@
 {/if}
 
 <style>
-  .notice { position: fixed; z-index: 30; inset: auto 1.25rem 3rem auto; width: min(27rem, calc(100vw - 2.5rem)); padding: 1rem; background: var(--kmd-surface); border: 1px solid var(--kmd-accent); border-radius: var(--radius); box-shadow: 0 .6rem 2rem #000a; }
+  .notice { position: fixed; z-index: 30; inset: auto 1.25rem 3rem auto; width: min(27rem, calc(100vw - 2.5rem)); padding: 1rem; background: var(--kmd-surface); border: 1px solid var(--kmd-accent); border-radius: var(--radius); box-shadow: var(--kmd-pop-shadow); }
   ol { padding-inline-start: 1.35rem; margin: .65rem 0; }
   li + li { margin-top: .3rem; }
   .actions { display: flex; justify-content: flex-end; gap: .45rem; }
