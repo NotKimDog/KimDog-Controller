@@ -1,7 +1,23 @@
-import artwork from "./game-artwork.json";
+import bundled from "./game-artwork.json";
 import { GAME_ART as cdn } from "./cdn";
 
-const images: Record<string, { file?: string; source?: string }> = artwork;
+type Cover = { file: string; source: string };
+const KEY = "gameArtwork";
+
+/** Covers listed on the CDN, kept from the last time it was read. Plain file names only. */
+function listed(): Record<string, Cover> {
+  try {
+    const entries = Object.entries(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, Cover>);
+    return Object.fromEntries(entries.filter(([, cover]) => /^[\w.-]+$/.test(cover?.file ?? "")));
+  } catch { return {}; }
+}
+
+export const images: Record<string, Cover> = { ...bundled, ...listed() };
+
+export function keepListedArt(json: string) {
+  localStorage.setItem(KEY, json);
+  Object.assign(images, listed());
+}
 
 const normalise = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 const byName = new Map(Object.entries(images).map(([title, image]) => [normalise(title), image]));

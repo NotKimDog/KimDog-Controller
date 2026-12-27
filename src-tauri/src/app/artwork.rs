@@ -13,7 +13,7 @@ use tauri::{
     AppHandle, Manager,
 };
 
-const CDN: &str = "https://cdn.kimdog-logistics.com/KimDog_Controller/artwork/";
+const CDN: &str = "https://cdn.kimdog-logistics.com/KimDog_Controller/";
 const LARGEST: usize = 8 * 1024 * 1024;
 const STALE_AFTER: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
@@ -35,7 +35,7 @@ fn kind(path: &str) -> Option<&'static str> {
 }
 
 #[allow(deprecated)] // The same TLS provider as the rest of the app.
-async fn download(path: &str) -> Option<Vec<u8>> {
+pub(crate) async fn download(path: &str) -> Option<Vec<u8>> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -60,7 +60,7 @@ async fn download(path: &str) -> Option<Vec<u8>> {
 }
 
 async fn fetch_and_keep(path: &str, file: &Path) -> Option<Vec<u8>> {
-    let bytes = download(path).await?;
+    let bytes = download(&format!("artwork/{path}")).await?;
     if let Err(error) = crate::presets::atomic_save(file, &bytes) {
         tracing::warn!("Could not keep a picture: {error}");
     }

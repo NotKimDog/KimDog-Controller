@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setConnectionSounds, sounds } from "../sounds.svelte";
   import { applyAppearance } from "../appearance";
   import ThemeSettings from "../components/ThemeSettings.svelte";
   import ServiceStatus from "../components/ServiceStatus.svelte";
@@ -169,6 +170,7 @@
             {@render row("power", "Start with Windows", "Open KimDog when you sign in.", autostart ?? false, (value) => void toggleAutostart(value), autostart === null || autostartPending)}
           {/if}
           {@render pref("start_minimized", "minimise", "Start minimised", "Takes effect next time KimDog starts.")}
+          {@render row("bell", "Connection sounds", "A short tone when a device is plugged in or drops out.", sounds.connections, setConnectionSounds)}
           {@render pref("minimize_to_tray", "tray", "Minimise to the system tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
           {@render pref("close_to_tray", "close", "Close button hides to the tray", "Use Quit in the tray menu to exit.")}
         </section>

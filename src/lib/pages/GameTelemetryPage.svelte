@@ -4,7 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-shell";
   import { onMount } from "svelte";
-  import artwork from "../game-artwork.json";
+  import { images } from "../artwork";
   import { convertTelemetryReading, loadTelemetryUnits, saveTelemetryUnits, usesMiles } from "../telemetry-units";
   import { privacy } from "../privacy.svelte";
 
@@ -122,7 +122,6 @@
     }
   }
 
-  const images: Record<string, { file: string; source: string }> = artwork;
   const cover = $derived(live?.active_game ? images[live.active_game] : undefined);
   const status = $derived(live?.connected ? "Live" : ({
     unavailable: "Unavailable", waiting: "Waiting for feed", weak: "Last sample · waiting for feed", lost: "Last values · feed stopped",

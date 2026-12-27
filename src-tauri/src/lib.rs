@@ -285,6 +285,7 @@ pub fn run() {
             commands::get_telemetry_status,
             commands::install_game_telemetry,
             commands::get_game_config,
+            commands::update_game_list,
             commands::get_running_games,
             games::installations::scan_installed_games,
             games::installations::launch_installed_game,

@@ -209,3 +209,13 @@ pub async fn install_game_telemetry(
     .await
     .map_err(|error| error.to_string())?
 }
+
+/// Fetches the game list on the CDN and adds any new games. Returns how many.
+#[tauri::command]
+pub async fn update_game_list(state: State<'_, Arc<AppState>>) -> Result<usize, String> {
+    let bytes = crate::app::artwork::download("data/GameConfigInfo.xml")
+        .await
+        .ok_or("The game list could not be fetched.")?;
+    let xml = String::from_utf8(bytes).map_err(|_| "The game list is not text.")?;
+    crate::games::config::add_games(&state.documents, &xml)
+}

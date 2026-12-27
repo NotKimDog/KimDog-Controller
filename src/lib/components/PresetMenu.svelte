@@ -5,7 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { isFavourite, ordered, toggleFavourite } from "../favourites.svelte";
   import { privacy } from "../privacy.svelte";
-  import artwork from "../game-artwork.json";
+  import { images } from "../artwork";
   import Icon from "./Icon.svelte";
   import Star from "./Star.svelte";
   import VerifiedTick from "./VerifiedTick.svelte";
@@ -42,7 +42,6 @@
   let newName = $state("");
   let newAuthor = $state("");
 
-  const images: Record<string, { file: string }> = artwork;
   // The same matching the backend uses: marks and launcher suffixes ignored.
   const gameKey = (name: string) => name.trim().replace(/\(CM\)$/, "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
   const boundTo = (id: string) => Object.keys(bindings).filter((game) => bindings[game] === id).sort();

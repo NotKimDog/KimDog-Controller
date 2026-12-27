@@ -4,7 +4,7 @@
   import { every } from "../ui.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
-  import artwork from "../game-artwork.json";
+  import { images } from "../artwork";
   import TelemetryForward from "../components/TelemetryForward.svelte";
   import { convertTelemetryReading, loadTelemetryUnits, usesMiles } from "../telemetry-units";
   import { privacy } from "../privacy.svelte";
@@ -23,7 +23,6 @@
   type Game = { name: string; rank: number; path: string; program: string };
   type Installed = { name: string; executable: string; folder: string; can_launch: boolean; custom_path: boolean };
   type GameConfig = { path: string; games: Game[] };
-  const images: Record<string, { file: string; source: string }> = artwork;
 
   let { windows, onTelemetry }: { windows: boolean; onTelemetry: () => void } = $props();
   let config = $state<GameConfig | null>(null);

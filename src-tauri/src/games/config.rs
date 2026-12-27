@@ -132,6 +132,57 @@ pub fn ensure(documents: &Path) -> Result<PathBuf, String> {
     Ok(destination)
 }
 
+/// A name without case, spaces or marks such as ®, to tell whether two match.
+fn loose(name: &str) -> String {
+    name.chars()
+        .filter(|letter| letter.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Adds the games in a newer list that the user's own does not have. Nothing
+/// already there is changed, so chosen paths are kept.
+pub fn add_games(documents: &Path, newer: &str) -> Result<usize, String> {
+    let newer = parse(newer)?.games;
+    let destination = ensure(documents)?;
+    let mut xml = fs::read_to_string(&destination).map_err(|error| error.to_string())?;
+    let current = parse(&xml)?.games;
+    let mut known: std::collections::HashSet<String> =
+        current.iter().map(|game| loose(&game.name)).collect();
+    let mut rank = current.iter().map(|game| game.rank).max().unwrap_or(0);
+    let mut added = String::new();
+    let mut count = 0;
+    for game in newer {
+        let name = game.name.trim();
+        // A program is a file name only, never a path to somewhere.
+        let program = game.program.trim();
+        if name.is_empty()
+            || name.len() > 100
+            || program.len() > 100
+            || program.contains(['/', '\\', ':'])
+            || !known.insert(loose(name))
+        {
+            continue;
+        }
+        rank = rank.saturating_add(1);
+        count += 1;
+        added.push_str(&format!(
+            "    <Game>\n        <name>{}</name>\n        <rank>{rank}</rank>\n        <path></path>\n        <program>{}</program>\n    </Game>\n",
+            quick_xml::escape::escape(name),
+            quick_xml::escape::escape(program),
+        ));
+    }
+    if count > 0 {
+        let closing = xml
+            .rfind("</Game_Config>")
+            .ok_or("Game_Config closing element is missing.")?;
+        xml.insert_str(closing, &added);
+        crate::presets::atomic_save(&destination, xml.as_bytes())
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(count)
+}
+
 pub fn read(documents: &Path) -> Result<GameConfigView, String> {
     let path = ensure(documents)?;
     let xml = fs::read_to_string(&path)
@@ -169,6 +220,20 @@ mod tests {
         fs::write(&imported.path, config.replace("game.exe", "custom.exe")).unwrap();
         assert_eq!(read(&documents).unwrap().games[0].program, "custom.exe");
 
+        fs::remove_dir_all(documents).unwrap();
+    }
+
+    #[test]
+    fn a_newer_list_only_adds_what_is_missing() {
+        let documents = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let before = read(&documents).unwrap().games.len();
+        let newer = r#"<Game_Config><Game><name>Assetto-Corsa®</name><rank>0</rank><program>other.exe</program></Game><Game><name>Brand New &amp; Shiny</name><rank>0</rank><program>new.exe</program></Game><Game><name>Sneaky</name><rank>0</rank><program>..\evil.exe</program></Game></Game_Config>"#;
+        assert_eq!(add_games(&documents, newer).unwrap(), 1);
+        assert_eq!(add_games(&documents, newer).unwrap(), 0);
+        let after = read(&documents).unwrap().games;
+        assert_eq!(after.len(), before + 1);
+        assert_eq!(after.last().unwrap().name, "Brand New & Shiny");
+        assert!(after.iter().all(|game| game.program != "other.exe"));
         fs::remove_dir_all(documents).unwrap();
     }
 

@@ -6,6 +6,9 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- New: Games added to KimDog's list show up without waiting for an app update.
+- New: Optional sounds when a device connects or drops out, in Settings.
+- Improved: Device manager loads a device's settings by itself and tidies the button grid.
 - Improved: Redesigned Games page with your current game up front, bigger covers and one-click filters.
 - Improved: Redesigned What's new window, with New, Improved and Bug Fix in their own colours.
 - New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.

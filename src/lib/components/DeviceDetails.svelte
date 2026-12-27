@@ -34,6 +34,10 @@
   let details = $state<Details | null>(null);
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
+  let allButtons = $state(false);
+  // A base reports 128 buttons, most of them never wired. Enough are shown to
+  // cover any that have been pressed.
+  const shownButtons = $derived(!inputs ? 0 : allButtons ? inputs.buttons : Math.min(inputs.buttons, Math.max(32, ...inputs.held)));
   let health = $state<BaseHealth | null>(null);
   let bluetooth = $state<string | null>(null);
   const adjustable = $derived(device.manufacturer === "MOZA" && (["wheelbase", "wheel", "pedals", "handbrake", "shifter", "meter"].includes(device.kind) || /hub/i.test(device.name)));
@@ -148,7 +152,7 @@
   {#if temperatures.length}<Temperatures readings={temperatures} status={fault} />{/if}
 </div>
 
-{#if adjustable}<DeviceSettings id={device.id} />{/if}
+{#if adjustable}<DeviceSettings id={device.id} auto />{/if}
 
 {#if makerMark(device.name)}
   <section class="panel">
@@ -180,10 +184,13 @@
     {#if inputs.buttons}
       <p>{inputs.buttons} buttons{inputs.held.length ? ` · pressed: ${inputs.held.join(", ")}` : " · press one to see it light up"}</p>
       <ul class="buttons">
-        {#each { length: inputs.buttons } as _, index (index)}
+        {#each { length: shownButtons } as _, index (index)}
           <li class:down={inputs.held.includes(index + 1)}>{index + 1}</li>
         {/each}
       </ul>
+      {#if inputs.buttons > 32}
+        <button type="button" onclick={() => (allButtons = !allButtons)}>{allButtons ? "Show fewer" : `Show all ${inputs.buttons}`}</button>
+      {/if}
     {/if}
   {:else}
     {#if details && !details.controller}<p>Windows reports no buttons or axes for this device.</p>
