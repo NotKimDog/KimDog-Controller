@@ -33,6 +33,7 @@
     [/button/i, "mapping"],
     [/account|cloud|website/i, "cloud"],
   ];
+  const LABEL = /^(New|Improved|Bug Fix): /;
   const icon = (note: string) => topics.find(([pattern]) => pattern.test(note))?.[1] ?? "bolt";
   const day = (date: string) =>
     new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -61,7 +62,8 @@
         <ul>
           {#each entry.notes as note, index (note)}
             <li style:animation-delay="{Math.min(index, 10) * 45}ms">
-              <span><Icon name={icon(note)} size={17} /></span>{note}
+              <span><Icon name={icon(note)} size={17} /></span>
+              <p>{#if LABEL.test(note)}<strong>{note.match(LABEL)![0]}</strong>{/if}{note.replace(LABEL, "")}</p>
             </li>
           {/each}
         </ul>
@@ -91,6 +93,7 @@
   ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
   li { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--kmd-ink) 6%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--kmd-ink) 3%, transparent); font-size: 13.5px; line-height: 1.5; animation: rise 0.3s ease-out backwards; }
   li span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--kmd-glow) 16%, transparent); color: var(--kmd-accent); }
+  li p { margin: 0; }
   footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 28px; border-top: 1px solid var(--kmd-stroke-hover); }
   footer small { color: var(--kmd-muted); }
   footer button { min-width: 110px; }

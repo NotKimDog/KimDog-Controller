@@ -13,6 +13,40 @@ const newer = (a, b) => {
   return false;
 };
 
+// Labelled notes are listed in this order, then the rest.
+const LABELS = [
+  ["New", /^(new|added)$/i],
+  ["Improved", /^(improved|improvements?|changed)$/i],
+  ["Bug Fix", /^(bugs?|bug ?fix(es)?|fix(es|ed)?)$/i],
+];
+const labelFor = (word) => LABELS.find(([, pattern]) => pattern.test(word.trim()))?.[0];
+
+/** One change, with its label. "fix: x", "Fixed x" and anything under "### Bug Fixes" are all bug fixes. */
+function labelled(text, heading) {
+  const [, word, rest] = text.match(/^([A-Za-z]+(?: ?fix(?:es)?)?)\s*(?::| -| –)\s*(.+)$/i) ?? [];
+  let label = word && labelFor(word);
+  const note = label ? rest : text;
+  label ??= heading ?? (/^(bug ?)?fix(es|ed)?\b/i.test(note) ? "Bug Fix" : undefined);
+  return label ? `${label}: ${note[0].toUpperCase()}${note.slice(1)}` : note;
+}
+
+/** The changes listed in a section, one per line, grouped by label. */
+export function releaseLines(text) {
+  let heading;
+  const notes = [];
+  for (const line of text.split("\n")) {
+    const title = line.match(/^###\s+(.+)/)?.[1];
+    if (title) heading = labelFor(title);
+    const item = line.match(/^\s*[-*]\s+(.+)/)?.[1].trim();
+    if (item) notes.push(labelled(item, heading));
+  }
+  const rank = (note) => {
+    const at = LABELS.findIndex(([label]) => note.startsWith(`${label}: `));
+    return at < 0 ? LABELS.length : at;
+  };
+  return notes.sort((a, b) => rank(a) - rank(b));
+}
+
 /** Kept as it is when already ahead of the published one, else one patch above it. */
 export function nextVersion(current, published) {
   if (!published || newer(current, published)) return current;
@@ -52,9 +86,9 @@ export function prepareRelease(root, published) {
 
   const section = markdown.match(/^## Unreleased[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!section) throw new Error("CHANGELOG.md has no '## Unreleased' heading.");
-  let notes = section[1].split("\n").map((line) => line.match(/^\s*[-*]\s+(.+)/)?.[1].trim()).filter(Boolean);
+  let notes = releaseLines(section[1]);
   // A failed or repeated build of the same version keeps the notes it already had.
-  if (!notes.length) notes = JSON.parse(json).find((entry) => entry.version === version)?.notes ?? commits(root, history[0]?.date);
+  if (!notes.length) notes = JSON.parse(json).find((entry) => entry.version === version)?.notes ?? releaseLines(commits(root, history[0]?.date).map((line) => `- ${line}`).join("\n"));
   if (!notes.length) notes = ["Fixes and improvements."];
 
   const entry = `## ${version} - ${date}\n${notes.map((note) => `- ${note}`).join("\n")}\n\n`;

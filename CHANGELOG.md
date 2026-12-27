@@ -1,18 +1,22 @@
 # Changelog
 
 Write what changed under Unreleased, in plain words for the people using the app.
+One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to label it
+(`Fix:` and `Fixed` count as `Bug Fix:`). The build groups them in that order.
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
-- The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
-- The wheel base's Bluetooth is switched on the first time KimDog sees it. Turn it off and it stays off.
-- Device manager shows the name your wheel base uses on Bluetooth.
-- A new Shifter screen: blip strength and length with Short, Full and Long, calibration, and a live gear gate.
-- Play a startup tune to hear it, and two extra paddle modes on rims that report them.
-- More MOZA settings, shown when your device has them: force feedback smoothing, startup tune, wheel button combinations, sequential shifter lights and paddle mode, Universal Hub ports, and dash lights, colours and rev points.
-- Cards under Your rig on Home light up with your accent colour when you point at them.
-- Wheels with clutch paddles can have them calibrated, on the Wheel page.
-- A new About tab in Settings, with the version, updates and links to the website, help and GitHub.
+
+## 0.1.4 - 2026-12-27
+- New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
+- New: The wheel base's Bluetooth is switched on the first time KimDog sees it. Turn it off and it stays off.
+- New: Device manager shows the name your wheel base uses on Bluetooth.
+- New: Redesigned Shifter screen: blip strength and length with Short, Full and Long, calibration, and a live gear gate.
+- New: Play a startup tune to hear it, and two extra paddle modes on rims that report them.
+- New: More MOZA settings, shown when your device has them: force feedback smoothing, startup tune, wheel button combinations, sequential shifter lights and paddle mode, Universal Hub ports, and dash lights, colours and rev points.
+- New: Wheels with clutch paddles can have them calibrated, on the Wheel page.
+- New: About tab in Settings, with the version, updates and links to the website, help and GitHub.
+- Improved: Cards under Your rig on Home light up with your accent colour when you point at them.
 
 ## 0.1.3 - 2026-12-26
 - MOZA, Thrustmaster and VRS device pictures are much sharper, at the same size on screen. Photos you add yourself are kept sharper too.
@@ -24,7 +28,7 @@ Write what changed under Unreleased, in plain words for the people using the app
 - Load cell brakes start at a 50/50 sensor mix, and pedal and handbrake curves show their starting point.
 - The amber warning strip above the bottom bar is gone.
 - Button mapping is simpler: bind like in a game, press the button on your rig, then the key, and it is saved. Options and copying a whole controller are folded away.
-- The Handbrake and Shifter pages no longer lose their two-column layout after a calibration.
+- Bug Fix: The Handbrake and Shifter pages no longer lose their two-column layout after a calibration.
 - Pedals are shown as they sit, clutch, brake, then throttle, on Home and the Pedals page.
 - An unplugged device shows a brief spinner, then its picture greyed out until it is back. A device with no picture now says so instead of showing a drawing.
 - Gear from many more makers is named and shown with its live inputs, including Fanatec, Simagic, Simucube, Asetek, Heusinkveld, VRS, PXN and Cammus.
@@ -41,7 +45,7 @@ Write what changed under Unreleased, in plain words for the people using the app
 - A new title bar with notifications, a new sidebar with your account at the top, and a more useful bottom bar.
 - Status lights pulse, and a Status tab in Settings shows whether KimDog's services are online.
 - Wheel lighting now lives on the Steering Wheel page, and room lights are under Ambient RGB.
-- Starting the lights again brings the rim buttons back.
+- Bug Fix: Starting the lights again brings the rim buttons back.
 
 ## 0.1.1 - 2026-12-26
 - Share your setup with a link: base settings, any presets, button maps, rim lights and stalk keys.

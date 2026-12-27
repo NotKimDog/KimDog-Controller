@@ -7,6 +7,8 @@
 
   const history = changelog as { version: string; date: string; notes: string[] }[];
 
+  const LABEL = /^(New|Improved|Bug Fix): /;
+
   type Channel = "early_access" | "stable";
   type Release = { tag_name: string; name: string | null; body: string | null };
   const downloads = "https://kimdog-logistics.com/controller";
@@ -121,7 +123,7 @@
     {#each history as entry, index (entry.version)}
       <details open={index === 0}>
         <summary>Version {entry.version} · {new Date(entry.date).toLocaleDateString("en-GB")}</summary>
-        <ul>{#each entry.notes as note (note)}<li>{note}</li>{/each}</ul>
+        <ul>{#each entry.notes as note (note)}<li>{#if LABEL.test(note)}<strong>{note.match(LABEL)![0]}</strong>{/if}{note.replace(LABEL, "")}</li>{/each}</ul>
       </details>
     {/each}
   {/if}
