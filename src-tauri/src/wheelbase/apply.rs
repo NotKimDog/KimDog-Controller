@@ -22,6 +22,9 @@ struct Register {
     write_key: u8,
     subkey: Option<u8>,
     bytes: Vec<u8>,
+    /// The preset's name for it, and the wire value as `shown * ratio.0 / ratio.1`.
+    field: &'static str,
+    ratio: (i32, i32),
 }
 
 #[derive(Clone, PartialEq)]
@@ -157,6 +160,8 @@ fn register_values(
                     write_key: key,
                     subkey: None,
                     bytes: raw.to_be_bytes().to_vec(),
+                    field,
+                    ratio: (scale, divisor),
                 });
             } else {
                 skipped.push(label);
@@ -174,6 +179,8 @@ fn register_values(
                 write_key: 0x4c,
                 subkey: None,
                 bytes: vec![value as u8],
+                field: "gameForceFeedbackFilter",
+                ratio: (1, 1),
             });
         } else {
             skipped.push("Force Feedback Interpolation");
@@ -198,6 +205,8 @@ fn register_values(
                     write_key: key,
                     subkey: None,
                     bytes: (value as u16).to_be_bytes().to_vec(),
+                    field,
+                    ratio: (1, 1),
                 });
             } else {
                 skipped.push(label);
@@ -230,6 +239,8 @@ fn register_values(
                     write_key: 0x22,
                     subkey: Some(index),
                     bytes: vec![value as u8],
+                    field,
+                    ratio: (1, 1),
                 });
             } else {
                 skipped.push("Force Curve");
@@ -253,6 +264,8 @@ fn register_values(
                     write_key: 0x4e,
                     subkey: Some(index),
                     bytes: vec![((value * 255 + 50) / 100) as u8],
+                    field,
+                    ratio: (255, 100),
                 });
             } else {
                 skipped.push(label);
@@ -260,6 +273,29 @@ fn register_values(
         }
     }
     (registers, skipped)
+}
+
+/// Every preset setting the base can be asked about.
+fn readable() -> Vec<Register> {
+    let mut profile = crate::lighting::default_profiles().remove(0);
+    profile.moza = None;
+    // Any value each one accepts: only the register and its size are wanted.
+    profile.wheelbase = Some(
+        crate::wheelbase::CONTROLS
+            .iter()
+            .map(|control| (control.key.into(), control.max.min(100)))
+            .collect(),
+    );
+    register_values(&profile).0
+}
+
+/// A reply turned back into the number the sliders show.
+fn shown(reg: &Register, bytes: &[u8]) -> i32 {
+    let wire = bytes
+        .iter()
+        .fold(0, |total, byte| total * 256 + i32::from(*byte));
+    let (scale, divisor) = reg.ratio;
+    (wire * divisor + scale / 2) / scale
 }
 
 fn desired(app: &AppState) -> Result<Option<Job>, String> {
@@ -704,6 +740,41 @@ pub async fn set_wheelbase_live(
     .map_err(|error| error.to_string())?
 }
 
+/// What the base holds now, so a change made elsewhere, such as in MOZA's phone
+/// app, shows up. A setting that does not answer is left out.
+#[tauri::command]
+pub async fn read_wheelbase_live(
+    state: tauri::State<'_, Arc<AppState>>,
+    device_id: String,
+) -> Result<crate::wheelbase::Values, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let port = state
+            .devices
+            .read()
+            .iter()
+            .find(|device| {
+                device.id == device_id
+                    && device.connected
+                    && device.kind == crate::devices::DeviceKind::Wheelbase
+                    && device.manufacturer.eq_ignore_ascii_case("MOZA")
+            })
+            .and_then(|device| device.port.clone())
+            .ok_or("Connect the wheelbase by USB.")?;
+        with_port(&state, &port, |session| {
+            Ok(readable()
+                .iter()
+                .filter_map(|reg| {
+                    let bytes = session.read_register(reg).ok()?;
+                    Some((reg.field.into(), shown(reg, &bytes)))
+                })
+                .collect())
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 fn center_base(app: &AppState) -> Result<(), String> {
     let (port, model) = app
         .devices
@@ -926,6 +997,24 @@ mod tests {
             2700
         );
         assert_eq!(register_values(&profile).0[0].bytes, 1350u16.to_be_bytes());
+    }
+
+    #[test]
+    fn what_is_written_reads_back_as_the_same_number() {
+        let all = readable();
+        assert_eq!(all.len(), crate::wheelbase::CONTROLS.len());
+        for reg in &all {
+            assert_eq!(
+                shown(reg, &reg.bytes),
+                100.min(if reg.field == "gameForceFeedbackReversal" {
+                    1
+                } else {
+                    100
+                }),
+                "{}",
+                reg.field
+            );
+        }
     }
 
     #[test]

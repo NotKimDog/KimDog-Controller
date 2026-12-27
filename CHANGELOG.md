@@ -38,6 +38,12 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: The bar at the top of each device page no longer shows the COM port.
 - Improved: Headings, buttons and setting names now use capital letters throughout.
 - New: Hover the i beside a setting to see what it does.
+- Improved: The force curve and equaliser are large graphs with points you drag.
+- Improved: The base temperatures at the top of its page are coloured by how warm they are.
+- Improved: Wheel lighting and Ambient RGB have a new layout, with a live preview, a section menu and clearer controls.
+- Bug Fix: A Bluetooth light that is off or out of range now says so.
+- New: The wheel base page follows changes made elsewhere, such as in MOZA’s phone app, and saves them to your preset.
+- Bug Fix: The base’s Bluetooth and status light switches were the wrong way round.
 - New: Game force feedback and Torque limit show the torque in N·m for your base.
 - New: Click the number beside a slider to type your own value, with its limits shown.
 - Improved: The base’s temperature setting is now called Performance output, with Reserved and Full. It sits under Soft stop strength.

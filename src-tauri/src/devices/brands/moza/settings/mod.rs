@@ -576,7 +576,7 @@ fn write_setting(state: &AppState, id: &str, key: &str, value: f64) -> Result<f6
 /// output. Each is set the first time a base is seen and never again, so a later
 /// change is left alone.
 pub(crate) fn base_defaults_once(state: &AppState) {
-    set_once(state, "base-bluetooth-set", "bluetooth", 85.0);
+    set_once(state, "base-bluetooth-set", "bluetooth", 0.0);
     set_once(state, "base-performance-set", "temperatureStrategy", 1.0);
 }
 

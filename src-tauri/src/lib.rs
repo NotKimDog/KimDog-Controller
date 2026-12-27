@@ -350,6 +350,7 @@ pub fn run() {
             commands::rename_preset,
             wheelbase::apply::center_wheelbase,
             wheelbase::apply::set_wheelbase_live,
+            wheelbase::apply::read_wheelbase_live,
             commands::get_base_health,
             commands::pit_house_open,
             app::requirements::check_requirements,

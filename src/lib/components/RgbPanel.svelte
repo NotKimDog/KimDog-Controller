@@ -49,13 +49,20 @@
   const own = $derived({
     startup: (buttonsRim && draft?.rim_startups[buttonsRim]?.startup) || draft?.startup || "",
   });
+  // Name, title, what it covers and its icon.
   const tabs = $derived([
-    ["Standby", "Idle Effect"], ["Startup", "Startup"], ["RPM & Limiter", "RPM & Redline"], ["Indicators", "Indicators"],
-    ...(ambient ? [] : [["Effects", "Telemetry Effects"]]),
-    ["LED Colours", ambient ? "Light Colours" : "RPM Colours"],
-    ...(ambient ? [["Bluetooth Devices", "Bluetooth Devices"]] : []),
-    ...(buttons ? [["Buttons", "Buttons"]] : []),
+    ["Standby", "Idle Effect", "While nothing is running", "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16v5M16.500 18.500h5"],
+    ["Startup", "Startup", "When the lights come on", "M12 3v9M7 6.500a8 8 0 1 0 10 0"],
+    ["RPM & Limiter", "RPM & Redline", "Revs and the flash", "M4 17a8 8 0 1 1 16 0M12 17l4-6"],
+    ["Indicators", "Indicators", "Turn signals", "M9 6l-6 6 6 6zM15 6l6 6-6 6z"],
+    ...(ambient ? [] : [["Effects", "Telemetry Effects", "Flags, warnings and lamps", "M13 3L5 13h6l-1 8 8-11h-6z"]]),
+    ["LED Colours", ambient ? "Light Colours" : "RPM Colours", "A colour for each light", "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"],
+    ...(ambient ? [["Bluetooth Devices", "Bluetooth Devices", "Connect your strips", "M7 8l10 8-5 5V3l5 5L7 16"]] : []),
+    ...(buttons ? [["Buttons", "Buttons", "Colours and animation", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"]] : []),
   ]);
+  const QUICK = ["#FF2D3D", "#FF7A00", "#FFD400", "#22D060", "#00DDFF", "#2F6BFF", "#8B5CF6", "#FF2FB0", "#FFFFFF"];
+  // Only these effects draw with the second colour.
+  const TWO_COLOUR = ["Alternating", "Colour Wipe", "Custom Gradient", "Colour drift", "Alternating fade"];
   // Compare by value: the order of keys changes when a preset is loaded.
   const stable = (value: object) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item)
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
@@ -114,15 +121,14 @@
       // Trying the startup is a preview too; otherwise the bar shows your own brightness.
       const settings = { ...$state.snapshot(draft), ...own, ...(bootStart !== null ? FULL : {}) };
       const seconds = (now-(bootStart ?? previewStart))/1000;
-      // The buttons are only shown beside the bar while a startup is being tried.
-      buttonPixels = bootStart !== null && buttons
-        ? await invoke<number[][]>("preview_buttons", { settings, seconds, colours: $state.snapshot(buttons.colours), boot: true })
+      const caps = buttons
+        ? await invoke<number[][]>("preview_buttons", { settings, seconds, colours: $state.snapshot(buttons.colours), boot: bootStart !== null })
         : [];
       if (previewEffect && setRules) settings.telemetry_effects = $state.snapshot(setRules);
       const frame = await invoke<number[][]>("preview_rgb", {settings, boot: bootStart !== null,
         seconds, ambient,
         count: ambient ? Math.min(32, Math.max(1, Math.round(ambientPreviewCount ?? 6))) : 10, previewRpm, previewSignal, previewEffect});
-      if (playing && version === previewVersion) pixels = frame;
+      if (playing && version === previewVersion) { pixels = frame; buttonPixels = caps; }
     } catch (reason) { error = String(reason); }
     finally { pending = false; }
   }
@@ -340,11 +346,38 @@
   <label>Outside to Centre <input type="checkbox" bind:checked={draft!.indicator_outside_in} onchange={() => keep("indicator_outside_in")} /></label>
 {/snippet}
 
+{#snippet colour(label: string, key: "primary" | "secondary" | "startup_primary" | "startup_secondary" | "redline_colour")}
+  <div class="colour" role="group" aria-label={label}>
+    <span>{label}</span>
+    <div class="dots">
+      {#each QUICK as hex (hex)}
+        <button style:--dot={hex} class:on={draft![key].toUpperCase() === hex} aria-label={`${label} ${hex}`} title={hex} onclick={() => draft![key] = hex}></button>
+      {/each}
+      <input type="color" aria-label={`Custom ${label.toLowerCase()}`} title="Any colour" bind:value={draft![key]} />
+    </div>
+  </div>
+{/snippet}
+
+{#snippet option(label: string, about: string, checked: boolean, set: (on: boolean) => void, disabled = false)}
+  <label class="toggle">
+    <span><strong>{label}</strong>{#if about}<small>{about}</small>{/if}</span>
+    <input type="checkbox" {checked} {disabled} onchange={(event) => set(event.currentTarget.checked)} />
+  </label>
+{/snippet}
+
+{#snippet level(label: string, value: number, min: number, max: number, step: number, shown: string, set: (value: number) => void, scale = 1)}
+  <label class="level">
+    <span>{label}</span>
+    <b use:typed={scale}>{shown}</b>
+    <input type="range" {min} {max} {step} {value} style="--fill:{(value - min) / (max - min) * 100}%" oninput={(event) => set(Number(event.currentTarget.value))} />
+  </label>
+{/snippet}
+
 <div class="studio">
   {#if view && draft}
-    <section class="stage">
+    <section class="stage" class:room={ambient}>
       <div class="stage-head">
-        <span class="pill" class:live={draft.enabled && hardwareAvailable} role="status">{hardwareAvailable ? view.status : "Preview Only on This System"}</span>
+        <span class="pill" class:live={draft.enabled && hardwareAvailable && !/unavailable/i.test(view.status)} class:warn={/unavailable/i.test(view.status)} role="status">{hardwareAvailable ? view.status : "Preview Only on This System"}</span>
         <div class="stage-actions">
           {#if ambient}
             <label class="count">Lights <input type="number" min="1" max="32" step="1" bind:value={ambientPreviewCount}
@@ -353,125 +386,193 @@
           <button onclick={() => {
             if (playing) { previewVersion += 1; playing = false; } else { resetPreview(); }
           }}>{playing ? "Pause Preview" : "Resume Preview"}</button>
-          <label class="power">Send To {ambient ? "lights" : "wheel"} <input type="checkbox" bind:checked={draft.enabled} disabled={!hardwareAvailable} /></label>
+          <label class="power">Send to {ambient ? "Lights" : "Wheel"} <input type="checkbox" bind:checked={draft.enabled} disabled={!hardwareAvailable} /></label>
         </div>
       </div>
-      <div class="bar" aria-label="Lighting Preview">
-        {#each pixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
-      </div>
-      {#if buttonPixels.length}
-        <div class="bar" aria-label="Button Preview">
-          {#each buttonPixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
+
+      {#if ambient}
+        <div class="scene" aria-label="Lighting Preview">
+          <div class="wall" aria-hidden="true">
+            {#each pixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
+          </div>
+          <div class="monitor" aria-hidden="true"></div>
+          <div class="strip">
+            {#each pixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
+          </div>
+        </div>
+      {:else}
+        <div class="dash" aria-label="Lighting Preview">
+          <div class="revs">
+            {#each pixels as pixel}<span style:--led={`rgb(${pixel.join(",")})`}></span>{/each}
+          </div>
+          {#if buttonPixels.length}
+            <div class="caps" aria-label="Button Preview">
+              {#each buttonPixels as pixel}<i style:--led={`rgb(${pixel.join(",")})`}></i>{/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </section>
 
-    <nav aria-label="Lighting Sections" class="segments">
-      {#each tabs as [name, label]}<button class:chosen={tab === name} aria-pressed={tab === name} onclick={() => { tab = name; resetPreview(); }}>{label}</button>{/each}
-    </nav>
+    <div class="workspace" class:wide={tab === "Buttons"}>
+      <nav aria-label="Lighting Sections" class="rail">
+        {#each tabs as [name, label, about, icon] (name)}
+          <button class:chosen={tab === name} aria-pressed={tab === name} onclick={() => { tab = name; resetPreview(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+            <span><strong>{label}</strong><small>{about}</small></span>
+          </button>
+        {/each}
+      </nav>
 
-    {#if tab === "Buttons" && buttons && options}
-      {#key buttons.model}
-        <WheelButtons {buttons} {options} {apply} bind:draft={() => draft!, (value) => (draft = value)} onSaved={(saved) => (buttons = saved)} />
-      {/key}
-    {:else}
-      <div class="columns">
-        <section class="card">
-          {#if tab === "Standby"}
-          <div class="rows">
-            <EffectPicker label="Effect" title="Idle Effect" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
-            <label>Primary <input type="color" bind:value={draft.primary} /></label>
-            <label>Secondary <input type="color" bind:value={draft.secondary} /></label>
-            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.brightness} style="--fill:{draft.brightness}%" /><span use:typed>{draft.brightness}%</span></label>
-            <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.speed} style="--fill:{(draft.speed - 0.1) / 4.9 * 100}%"/><span use:typed>{draft.speed.toFixed(1)}×</span></label>
-            <label>Intensity <input type="range" min="0" max="1" step=".05" bind:value={draft.intensity} style="--fill:{draft.intensity * 100}%"/></label>
-            <label>Trail <input type="number" min="1" max="10" bind:value={draft.trail}/></label>
-            <label><input type="checkbox" bind:checked={draft.reverse}/> Reverse</label>
-            <label><input type="checkbox" bind:checked={draft.repeat}/> Repeat</label>
-            <button onclick={resetPreview}>Preview Standby</button>
+      <div class="content">
+        {#if tab === "Buttons" && buttons && options}
+          <div class="cards buttons-grid">
+            {#key buttons.model}
+              <WheelButtons {buttons} {options} {apply} bind:draft={() => draft!, (value) => (draft = value)} onSaved={(saved) => (buttons = saved)} />
+            {/key}
           </div>
-          {:else if tab === "Startup"}
-          <div class="rows">
-            <EffectPicker label="Animation" title="Startup Animation" value={own.startup} items={named(view.startup, info.STARTUP)} frame={startupFrame} below={buttons ? buttonStartupFrame : undefined}
-              onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} />
-            <small>{buttonsRim ? `Saved for your ${buttonsRim} wheel. The lights${buttons ? " And Buttons" : ""} play it together, then hold green when all is well, amber or red if not.` : "It ends green when all is well, amber or red if not."}</small>
-            <label>Primary <input type="color" bind:value={draft.startup_primary} /></label>
-            <label>Secondary <input type="color" bind:value={draft.startup_secondary} /></label>
-            <label>Brightness <input type="range" min="0" max="100" bind:value={draft.startup_brightness} style="--fill:{draft.startup_brightness}%"/><span use:typed>{draft.startup_brightness}%</span></label>
-            <label>Speed <input type="range" min=".1" max="5" step=".1" bind:value={draft.startup_speed} style="--fill:{(draft.startup_speed - 0.1) / 4.9 * 100}%"/></label>
-            {#if own.startup === "Custom Startup Sequence"}<label>Sequence <textarea rows="3" bind:value={draft.startup_sequence} aria-label="Custom startup sequence"></textarea></label>{/if}
-            {#if ambient}<label><input type="checkbox" bind:checked={draft.synchronize_startup}/> Synchronize with Wheel Startup</label>{/if}
-            <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview Startup</button>
-            <button onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and Play on Hardware</button>
-            {#if hardwareAvailable && !draft.enabled}<small>Enable hardware RGB output to play the animation on your lights.</small>{/if}
-          </div>
-          {:else if tab === "RPM & Limiter"}
-          <div class="rows">
-            <label><input type="checkbox" bind:checked={draft.telemetry}/> Switch to Telemetry in Supported Games</label>
-            <label>Idle RPM <input type="number" min="0" max="49999" bind:value={draft.idle_rpm}/></label>
-            <label>Fallback Maximum RPM <input type="number" min="500" max="50000" bind:value={draft.max_rpm}/></label>
-            <label><input type="checkbox" bind:checked={draft.redline_flash}/> Flash at Redline</label>
-            {#if draft.redline_flash}
-              {#if options}
-                <EffectPicker label="Flash Style" title="Redline Flash" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
+        {:else if tab === "Standby"}
+          <div class="cards">
+            <section class="card">
+              <h2>Effect</h2>
+              <EffectPicker label="Effect" title="Idle Effect" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.effect} items={named(view.effects, info.IDLE, options?.random_effects)} frame={idleFrame} settings={idleSettings} onPick={(value) => apply({ effect: String(value) })} />
+              <button onclick={resetPreview}>Play From the Start</button>
+            </section>
+            <section class="card">
+              <h2>Colours</h2>
+              {@render colour("Primary", "primary")}
+              {#if TWO_COLOUR.includes(draft.effect)}{@render colour("Secondary", "secondary")}{/if}
+              {#if options?.random_effects.includes(draft.effect) && draft.random_colours}<p class="note">Random colours are on for this effect, so these are not used.</p>{/if}
+            </section>
+            <section class="card">
+              <h2>Motion and Brightness</h2>
+              {@render level("Brightness", draft.brightness, 0, 100, 1, `${draft.brightness}%`, (value) => draft!.brightness = value)}
+              {#if !["Static", "LED Off"].includes(draft.effect)}
+                {@render level("Speed", draft.speed, 0.1, 5, 0.1, `${draft.speed.toFixed(1)}×`, (value) => draft!.speed = value)}
+                {@render level("Effect Strength", draft.intensity, 0, 1, 0.05, `${Math.round(draft.intensity * 100)}%`, (value) => draft!.intensity = value, 100)}
               {/if}
-              {#if draft.redline_style === 1}<label>Flash Colour <input type="color" bind:value={draft.redline_colour}/></label>{/if}
-              <label>Flash Speed <input type="range" min=".25" max="3" step=".25" bind:value={draft.flash_speed} style="--fill:{(draft.flash_speed - 0.25) / 2.75 * 100}%"/><span use:typed>{draft.flash_speed.toFixed(2)}×</span></label>
-              <label>Flash Brightness <input type="range" min="0" max="1" step=".05" bind:value={draft.flash_intensity} style="--fill:{draft.flash_intensity * 100}%"/><span use:typed={100}>{Math.round(draft.flash_intensity * 100)}%</span></label>
-              <label>Flash Threshold <input type="number" min="1" max="100" bind:value={draft.redline_percent}/> %</label>
-              <small>Percentage of live engine max RPM. Uses the fallback if the game omits it.</small>
-              <button disabled={!draft.telemetry} onclick={() => {
-                if (!draft) return;
-                resetPreview();
-                previewRpm = Math.ceil(draft.max_rpm * draft.redline_percent / 100);
-                previewStart = performance.now();
-              }}>Preview Redline Flash</button>
-              {#if !draft.telemetry}<small>Enable telemetry to preview the redline flash.</small>{/if}
-            {/if}
-    
+              {#if draft.effect === "Comet" || draft.effect === "Meteor"}
+                {@render level("Tail Length", draft.trail, 1, 10, 1, `${draft.trail}`, (value) => draft!.trail = value)}
+              {/if}
+              {@render option("Reverse Direction", "Runs the effect the other way.", draft.reverse, (on) => draft!.reverse = on)}
+              {@render option("Repeat", "Off plays it for a few seconds, then holds.", draft.repeat, (on) => draft!.repeat = on)}
+            </section>
           </div>
-          {:else if tab === "Indicators"}
-          <div class="rows">
-            <label><input type="checkbox" bind:checked={draft.indicators}/> Show Game Turn Indicators</label>
-            <label>Indicator Brightness <input type="range" min="0" max="100" bind:value={draft.indicator_brightness} style="--fill:{draft.indicator_brightness}%"/><span use:typed>{draft.indicator_brightness}%</span></label>
-            <label><input type="checkbox" bind:checked={draft.indicator_priority}/> Indicators Take Priority Over RPM and Redline</label>
+        {:else if tab === "Startup"}
+          <div class="cards">
+            <section class="card">
+              <h2>Animation</h2>
+              <EffectPicker label="Animation" title="Startup Animation" value={own.startup} items={named(view.startup, info.STARTUP)} frame={startupFrame} below={buttons ? buttonStartupFrame : undefined}
+                onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} />
+              <p class="note">{buttonsRim ? `Saved for your ${buttonsRim} wheel. The lights${buttons ? " and buttons" : ""} play it together, then hold green when all is well, amber or red if not.` : "It ends green when all is well, amber or red if not."}</p>
+              {#if own.startup === "Custom Startup Sequence"}<label class="area">Sequence <textarea rows="3" bind:value={draft.startup_sequence} aria-label="Custom startup sequence"></textarea></label>{/if}
+              {#if ambient}{@render option("Start With the Wheel", "Plays at the same time as the wheel’s startup.", draft.synchronize_startup, (on) => draft!.synchronize_startup = on)}{/if}
+              <div class="actions">
+                <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview Startup</button>
+                <button class="primary" onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and Play on Hardware</button>
+              </div>
+              {#if hardwareAvailable && !draft.enabled}<p class="note">Turn on “Send to {ambient ? "Lights" : "Wheel"}” above to play it on your lights.</p>{/if}
+            </section>
+            <section class="card">
+              <h2>Colours</h2>
+              {@render colour("Primary", "startup_primary")}
+              {@render colour("Secondary", "startup_secondary")}
+            </section>
+            <section class="card">
+              <h2>Speed and Brightness</h2>
+              {@render level("Brightness", draft.startup_brightness, 0, 100, 1, `${draft.startup_brightness}%`, (value) => draft!.startup_brightness = value)}
+              {@render level("Speed", draft.startup_speed, 0.1, 5, 0.1, `${draft.startup_speed.toFixed(1)}×`, (value) => draft!.startup_speed = value)}
+            </section>
+          </div>
+        {:else if tab === "RPM & Limiter"}
+          <div class="cards">
+            <section class="card">
+              <h2>Rev Lights</h2>
+              {@render option("Follow the Game", "Switches to revs in supported games.", draft.telemetry, (on) => draft!.telemetry = on)}
+              <label class="entry">Idle RPM <input type="number" min="0" max="49999" bind:value={draft.idle_rpm}/></label>
+              <label class="entry">Fallback Maximum RPM <input type="number" min="500" max="50000" bind:value={draft.max_rpm}/></label>
+              <p class="note">The fallback is only used when a game does not send the engine’s maximum.</p>
+            </section>
+            <section class="card">
+              <h2>Redline Flash</h2>
+              {@render option("Flash at Redline", "", draft.redline_flash, (on) => draft!.redline_flash = on)}
+              {#if draft.redline_flash}
+                {#if options}
+                  <EffectPicker label="Flash Style" title="Redline Flash" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.redline_style} items={numbered(options.limiters, info.LIMITERS)} frame={limiterFrame} settings={limiterSettings} onPick={(value) => apply({ redline_style: Number(value) })} />
+                {/if}
+                {#if draft.redline_style === 1}{@render colour("Flash Colour", "redline_colour")}{/if}
+                {@render level("Flash Speed", draft.flash_speed, 0.25, 3, 0.25, `${draft.flash_speed.toFixed(2)}×`, (value) => draft!.flash_speed = value)}
+                {@render level("Flash Brightness", draft.flash_intensity, 0, 1, 0.05, `${Math.round(draft.flash_intensity * 100)}%`, (value) => draft!.flash_intensity = value, 100)}
+                {@render level("Flash From", draft.redline_percent, 1, 100, 1, `${draft.redline_percent}%`, (value) => draft!.redline_percent = value)}
+                <button disabled={!draft.telemetry} onclick={() => {
+                  if (!draft) return;
+                  resetPreview();
+                  previewRpm = Math.ceil(draft.max_rpm * draft.redline_percent / 100);
+                  previewStart = performance.now();
+                }}>Preview Redline Flash</button>
+                {#if !draft.telemetry}<p class="note">Turn on “Follow the Game” to preview the flash.</p>{/if}
+              {/if}
+            </section>
+          </div>
+        {:else if tab === "Indicators"}
+          <div class="cards">
+            <section class="card">
+              <h2>Turn Signals</h2>
+              {@render option("Show Game Indicators", "", draft.indicators, (on) => draft!.indicators = on)}
+              {@render option("Indicators First", ambient ? "Keeps the strip dark between flashes." : "Reserves the signalling side. The other side still shows revs.", draft.indicator_priority, (on) => draft!.indicator_priority = on)}
+              {@render level("Brightness", draft.indicator_brightness, 0, 100, 1, `${draft.indicator_brightness}%`, (value) => draft!.indicator_brightness = value)}
+              <div class="actions">
+                {#each [["left", "Preview Left"], ["right", "Preview Right"], ["hazard", "Preview Hazards"]] as [side, label] (side)}
+                  <button class:chosen={previewSignal === side} onclick={() => { const next = previewSignal === side ? null : side; resetPreview(); previewSignal = next; }}>{label}</button>
+                {/each}
+              </div>
+              <p class="note">ATS and ETS2 send live indicator timing.</p>
+            </section>
             {#if !ambient && options}
-              <EffectPicker label="Animation" title="Indicator Animation" onShow={onWheel} note={ambient ? undefined : WHEEL_NOTE} value={draft.indicator_animation} items={numbered(options.indicators, info.INDICATORS)} frame={indicatorFrame} settings={indicatorSettings} onPick={(value) => apply({ indicator_animation: Number(value) })} />
-              <label>LEDs per Side <input type="range" min="1" max="5" bind:value={draft.indicator_leds} style="--fill:{(draft.indicator_leds - 1) * 25}%"/><span use:typed>{draft.indicator_leds}</span></label>
-              <label>Direction <select bind:value={draft.indicator_outside_in}><option value={false}>Centre to Outside</option><option value={true}>Outside to Centre</option></select></label>
-              {#if draft.indicator_animation !== 0}
-                <label>Animation Length <input type="range" min="100" max="450" step="10" bind:value={draft.indicator_duration_ms} style="--fill:{(draft.indicator_duration_ms - 100) / 3.5}%"/><span use:typed>{draft.indicator_duration_ms} ms</span></label>
-                <label><input type="checkbox" bind:checked={draft.indicator_adaptive}/> Match the Truck’s Own Blink Length</label>
-                <label><input type="checkbox" bind:checked={draft.indicator_end_flash}/> Flash the Whole Side at the End</label>
-              {/if}
+              <section class="card">
+                <h2>Animation</h2>
+                <EffectPicker label="Animation" title="Indicator Animation" onShow={onWheel} note={WHEEL_NOTE} value={draft.indicator_animation} items={numbered(options.indicators, info.INDICATORS)} frame={indicatorFrame} settings={indicatorSettings} onPick={(value) => apply({ indicator_animation: Number(value) })} />
+                {@render level("LEDs per Side", draft.indicator_leds, 1, 5, 1, `${draft.indicator_leds}`, (value) => draft!.indicator_leds = value)}
+                <label class="entry">Direction <select bind:value={draft.indicator_outside_in}><option value={false}>Centre to Outside</option><option value={true}>Outside to Centre</option></select></label>
+                {#if draft.indicator_animation !== 0}
+                  {@render level("Animation Length", draft.indicator_duration_ms, 100, 450, 10, `${draft.indicator_duration_ms} ms`, (value) => draft!.indicator_duration_ms = value)}
+                  {@render option("Match the Truck’s Blink", "Uses the truck’s own blink length.", draft.indicator_adaptive, (on) => draft!.indicator_adaptive = on)}
+                  {@render option("Flash at the End", "Flashes the whole side as it finishes.", draft.indicator_end_flash, (on) => draft!.indicator_end_flash = on)}
+                {/if}
+              </section>
             {/if}
-            <div class="previews">
-              {#each [["left", "Preview Left"], ["right", "Preview Right"], ["hazard", "Preview Hazards"]] as [side, label]}
-                <button class:chosen={previewSignal === side} onclick={() => { const next = previewSignal === side ? null : side; resetPreview(); previewSignal = next; }}>{label}</button>
-              {/each}
-            </div>
-            <small>ATS and ETS2 provide live indicator timing. {ambient ? "Priority keeps the strip dark between flashes." : "Priority reserves the signalling side. The other side still shows RPM."}</small>
           </div>
-          {:else if tab === "Effects" && options}
+        {:else if tab === "Effects" && options}
+          <section class="card">
             <EffectsPanel onShow={onWheel} bind:editing={effectSet} bind:sets={draft.effect_sets}
               bind:rules={() => setRules ?? draft!.telemetry_effects, (next) => { if (setRules) draft!.effect_sets[effectSet] = next; else draft!.telemetry_effects = next; }}
               bind:previewing={previewEffect} {options} buttonColours={buttons?.colours ?? []} telemetryOn={draft.telemetry} {patternFrame} {apply} />
-          {:else if tab === "Bluetooth Devices"}
-          <div class="rows">
-              <label><input type="checkbox" bind:checked={draft.auto_connect_lights} disabled={!hardwareAvailable}/> Auto-Connect Compatible Bluetooth Lights</label>
-              <label>Extra Bluetooth Addresses
-                <textarea rows="3" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
+          </section>
+        {:else if tab === "Bluetooth Devices"}
+          <div class="cards">
+            <section class="card">
+              <h2>Bluetooth Lights</h2>
+              {@render option("Connect Automatically", "Joins compatible Bluetooth lights when it finds them.", draft.auto_connect_lights, (on) => draft!.auto_connect_lights = on, !hardwareAvailable)}
+              <label class="area">Extra Bluetooth Addresses
+                <textarea rows="4" bind:value={draft.devices} disabled={!hardwareAvailable} placeholder="AA:BB:CC:DD:EE:FF"></textarea>
               </label>
+            </section>
           </div>
-          {:else}
-          <div class="rows">
-            <div class="palette">{#each draft.wheel_palette as _, index}<label>LED {index + 1}<input type="color" bind:value={draft.wheel_palette[index]} /></label>{/each}</div>
-            <label><input type="checkbox" bind:checked={draft.palette_in_standby}/> Use Palette in Static Standby</label>
-            <label><input type="checkbox" bind:checked={draft.palette_in_telemetry}/> Use Palette for the Live RPM Bar</label>
-          </div>
-          {/if}
-        </section>
+        {:else}
+          <section class="card">
+            <h2>{ambient ? "Light Colours" : "RPM Colours"}</h2>
+            <div class="palette">
+              {#each draft.wheel_palette as hex, index}
+                <label style:--led={hex}><input type="color" bind:value={draft.wheel_palette[index]} />LED {index + 1}</label>
+              {/each}
+            </div>
+            {@render option("Use in Static Idle", "The Static effect shows these colours.", draft.palette_in_standby, (on) => draft!.palette_in_standby = on)}
+            {@render option("Use for Rev Lights", "The live RPM bar uses these colours.", draft.palette_in_telemetry, (on) => draft!.palette_in_telemetry = on)}
+          </section>
+        {/if}
+      </div>
 
+      {#if tab !== "Buttons"}
         <aside class="card presets">
           <h2>Presets</h2>
           <label class="stack">Saved Preset
@@ -487,62 +588,111 @@
             <button onclick={() => saveProfile(true)} disabled={saving || !presetName.trim()}>Save as Copy</button>
             <button onclick={() => save(false, true)} disabled={saving}>Apply Preset</button>
           {/if}
-          <label class="follow"><input type="checkbox" bind:checked={draft.follow_rig_preset} />
-            <span>Follow the Rig Preset’s {ambient ? "ambient lighting" : "wheel colours"}</span>
-          </label>
+          {@render option(`Follow the Rig Preset`, `Takes its ${ambient ? "ambient lighting" : "wheel colours"}.`, draft.follow_rig_preset, (on) => draft!.follow_rig_preset = on)}
         </aside>
-      </div>
-    {/if}
+      {/if}
+    </div>
 
+    {#if dirty || message}
       <footer class="savebar">
-        <span class:dirty role="status">{message || (dirty ? "Unsaved changes" : "All Changes Saved")}</span>
+        <span class:dirty role="status">{message || "Unsaved changes"}</span>
         <button onclick={reloadSaved} disabled={saving || !dirty}>Discard</button>
         <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save Changes</button>
       </footer>
+    {/if}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
+
 <style>
   .sides { display: flex; align-items: center; gap: 8px; }
   .sides span { margin-inline-end: auto; font-size: 13.5px; }
   .sides button.chosen { border-color: transparent; background: linear-gradient(135deg, var(--kmd-accent-1), var(--kmd-accent-3)); color: #fff; }
-  .studio { display: grid; gap: 16px; }
-  .stage { padding: 16px 20px 26px; border-radius: var(--radius-lg); border: 1px solid var(--kmd-stroke); background: radial-gradient(70% 120% at 50% 110%, color-mix(in srgb, var(--kmd-glow) 12%, transparent), transparent 70%), var(--panel); box-shadow: var(--shadow); display: grid; gap: 22px; }
+  .studio { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; }
+
+  /* The preview: a dash for the wheel, a lit room for the strips. */
+  .stage { display: grid; gap: 14px; padding: 14px 16px 18px; border-radius: 12px; background: radial-gradient(60% 110% at 50% 115%, color-mix(in srgb, var(--kmd-glow) 14%, transparent), transparent 70%), color-mix(in srgb, var(--kmd-ink) 4%, transparent); }
   .stage-head, .stage-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
   .stage-head .pill { white-space: normal; }
+  .count, .power { display: flex; align-items: center; gap: 10px; color: var(--kmd-muted); }
   .count input { width: 72px; }
-  .count, .power { color: var(--kmd-muted); }
-  .bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding: 18px 22px; border-radius: 99px; background: #040508; box-shadow: inset 0 0 0 1px var(--kmd-stroke); min-height: 60px; }
-  .bar span { justify-self: center; width: 100%; max-width: 44px; height: 24px; border-radius: 8px; background: var(--led); box-shadow: 0 0 20px -2px var(--led); }
-  .segments { justify-self: start; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); border: 1px solid var(--kmd-stroke); }
-  .segments button { background: transparent; border-color: transparent; box-shadow: none; color: var(--kmd-muted); padding: 7px 16px; }
-  .segments button.chosen { background: var(--ember); color: var(--kmd-accent-ink); }
-  .columns { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
-  @media (max-width: 1120px) { .columns { grid-template-columns: minmax(0, 1fr); } }
-  .rows { display: grid; }
-  .rows > * { min-height: 52px; border-bottom: 1px solid var(--kmd-stroke); }
-  .rows > *:last-child { border-bottom: 0; }
-  .rows > small { display: flex; align-items: center; color: var(--kmd-muted); }
-  .rows > button { justify-self: start; align-self: center; min-height: 0; margin-top: 12px; border-bottom: 1px solid var(--kmd-stroke); }
-  label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .rows input[type="range"] { width: min(300px, 55%); margin-inline-start: auto; }
-  .rows input[type="range"]:last-child { margin-inline-end: calc(3.5em + 12px); }
-  .rows input[type="range"] + span { min-width: 3.5em; text-align: end; font-family: var(--font-numeric); }
-  .rows input[type="number"] { width: 100px; margin-inline-start: auto; }
-  .rows textarea { width: 55%; resize: vertical; margin-block: 8px; }
-  .rows select { min-width: 200px; max-width: 60%; }
-  .palette { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding-block: 12px; }
-  .palette label { flex-direction: column; justify-content: center; gap: 6px; font-size: 12px; color: var(--kmd-muted); }
-  .palette input { width: 100%; height: 46px; }
-  .presets { display: grid; gap: 12px; }
+  .dash { justify-self: center; display: grid; gap: 18px; width: min(820px, 100%); padding: 18px 34px 22px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 34px 34px 90px 90px; background: linear-gradient(180deg, #171a22, #06070a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 40px -24px #000; }
+  .revs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-height: 46px; align-items: center; padding: 0 14px; border-radius: 14px; background: #020305; }
+  .revs span { height: 20px; border-radius: 6px; background: var(--led); box-shadow: 0 0 22px 0 var(--led); }
+  .caps { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  .caps i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #05060a; background: var(--led); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 20px -2px var(--led), inset 0 5px 8px rgba(255, 255, 255, 0.22); }
+  .scene { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 190px; overflow: hidden; border-radius: 12px; background: #040508; }
+  .wall, .strip { display: flex; align-self: stretch; }
+  .wall { position: absolute; inset: 0; }
+  .wall span { flex: 1; background: radial-gradient(75% 90% at 50% 100%, var(--led), transparent 72%); opacity: 0.6; mix-blend-mode: screen; transform: scaleX(1.8); }
+  .monitor { position: relative; width: min(330px, 46%); height: 128px; margin-bottom: 22px; border: 3px solid #1b1e27; border-radius: 8px; background: linear-gradient(160deg, #12141b, #07080b 60%); box-shadow: 0 0 30px #000a; }
+  .monitor::after { content: ""; position: absolute; left: 50%; top: 100%; width: 70px; height: 20px; transform: translateX(-50%); background: #14161d; clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
+  .strip { position: relative; gap: 6px; padding: 0 18px 8px; }
+  .strip span { flex: 1; height: 8px; border-radius: 99px; background: var(--led); box-shadow: 0 0 16px 1px var(--led); }
+
+  /* Sections down the left, settings in the middle, presets on the right. */
+  .workspace { display: grid; flex: 1; grid-template-columns: 236px minmax(0, 1fr) 290px; gap: 10px; align-items: stretch; }
+  .workspace.wide { grid-template-columns: 236px minmax(0, 1fr); }
+  .rail, .content, .presets { min-width: 0; }
+  .rail { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); }
+  .rail button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: start; background: transparent; border: 1px solid transparent; box-shadow: none; }
+  .rail button span { display: grid; min-width: 0; }
+  .rail strong { font-size: 13.5px; }
+  .rail small { color: var(--kmd-muted); font-size: 11.5px; font-weight: 400; white-space: normal; }
+  .rail svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--kmd-muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .rail button.chosen { border-color: color-mix(in srgb, var(--kmd-glow) 45%, transparent); background: color-mix(in srgb, var(--kmd-glow) 14%, transparent); }
+  .rail button.chosen svg { stroke: var(--kmd-accent); }
+  .content { display: grid; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px; align-items: stretch; }
+  .buttons-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+  .card { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .card h2 { font-size: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--kmd-stroke); }
+  .card > button { align-self: flex-start; }
+  .note { color: var(--kmd-muted); font-size: 12.5px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions button.chosen { background: var(--ember); color: var(--kmd-accent-ink); }
+
+  .level { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+  .level b { font-family: var(--font-numeric); color: var(--kmd-accent); text-align: end; }
+  .level input { grid-column: 1 / -1; width: 100%; margin: 0; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .toggle span { display: grid; gap: 2px; min-width: 0; }
+  .toggle strong { font-weight: 600; }
+  .toggle small { color: var(--kmd-muted); font-size: 12px; }
+  .toggle input { flex: none; }
+  .entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .entry input { width: 110px; }
+  .area { display: grid; gap: 6px; }
+  .area textarea { width: 100%; resize: vertical; }
+  .colour { display: grid; gap: 8px; }
+  .dots { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+  .dots button { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--dot); }
+  .dots button:hover:not(:disabled) { background: var(--dot); transform: scale(1.12); }
+  .dots button.on { border-color: var(--kmd-surface); box-shadow: 0 0 0 2px var(--kmd-ink), 0 0 14px var(--dot); }
+  .dots input { width: 46px; height: 30px; padding: 2px; }
+
+  .palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 12px; }
+  .palette label { display: grid; justify-items: center; gap: 6px; font-size: 12px; color: var(--kmd-muted); }
+  .palette input { width: 100%; height: 74px; border-radius: 12px; box-shadow: 0 0 22px -6px var(--led); }
+
+  .stack { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--kmd-muted); }
+  .stack select, .stack input { width: 100%; font-size: 14px; color: var(--kmd-text); }
+  .presets > button { align-self: stretch; }
+  .presets .toggle { padding-top: 14px; border-top: 1px solid var(--kmd-stroke); }
   .favourite-preset { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--kmd-muted); }
-  .stack { flex-direction: column; align-items: stretch; gap: 6px; font-size: 12.5px; color: var(--kmd-muted); }
-  .stack select, .stack input { width: 100%; max-width: 100%; font-size: 14px; color: var(--kmd-text); }
-  .follow { justify-content: flex-start; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--kmd-stroke); font-size: 12.5px; color: var(--kmd-muted); }
-  .savebar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--kmd-stroke); background: rgba(13, 15, 21, 0.94); backdrop-filter: blur(10px); }
+  .savebar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 10px; border: 1px solid var(--kmd-stroke); background: var(--kmd-navigation); }
   .savebar span { flex: 1; color: var(--kmd-muted); font-size: 12.5px; }
   .savebar span.dirty { color: var(--kmd-warning); }
-  .previews { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .previews button.chosen { background: var(--ember); color: var(--kmd-accent-ink); }
   .error { color: var(--kmd-warning); }
+
+  @media (max-width: 1280px) {
+    .workspace, .workspace.wide { grid-template-columns: 200px minmax(0, 1fr); }
+    .presets { grid-column: 2; }
+  }
+  @media (max-width: 820px) {
+    .workspace, .workspace.wide { grid-template-columns: minmax(0, 1fr); }
+    .presets { grid-column: 1; }
+    .rail { flex-direction: row; flex-wrap: wrap; }
+    .rail small { display: none; }
+  }
 </style>

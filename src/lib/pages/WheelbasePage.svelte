@@ -9,8 +9,8 @@
   import LiveWheel from "../components/LiveWheel.svelte";
   import PresetMenu, { type Preset } from "../components/PresetMenu.svelte";
   import Vibration from "../components/Vibration.svelte";
-  import { baseTemperatures, type BaseHealth } from "../temperatures";
-  import { every } from "../ui.svelte";
+  import { baseTemperatures, bandOf, type BaseHealth } from "../temperatures";
+  import { every, ui } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { keep, recall } from "../page-cache";
   import { onMount } from "svelte";
@@ -99,6 +99,44 @@
     catch (reason) { onBase = []; error = String(reason); }
   }
 
+  // Follows changes made elsewhere, such as in MOZA's phone app. It borrows the port the wheel's
+  // lights use, so it rests during a game and while the window is not being looked at.
+  let following = false;
+  // A preset just loaded or saved takes a moment to reach the base.
+  let quietUntil = 0;
+  // The last reading. Only a change seen happening is saved, never a difference that was already there.
+  let seen: Record<string, number> | null = null;
+
+  async function followBase() {
+    const id = shownBase;
+    const busy = () => saving || loading || sending || saveDialog.open || Date.now() < quietUntil || hardware?.state === "applying";
+    // After a break there is nothing to compare with, so start again.
+    if (ui.gaming || ui.hidden || document.hidden) { seen = null; return; }
+    if (following || !id || busy() || document.querySelector("dialog[open]")) return;
+    following = true;
+    try {
+      const found = await invoke<Record<string, number>>("read_wheelbase_live", { deviceId: id });
+      const settingsNow = await invoke<{ settings: OnBase[] }>("read_device_settings", { id });
+      // Anything done here while the base was answering wins.
+      if (busy() || id !== shownBase || !sent) return;
+      onBase = settingsNow.settings;
+      const before = seen;
+      const untouched = !modified;
+      const elsewhere: Record<string, number> = {};
+      seen = found;
+      for (const [key, value] of Object.entries(found)) {
+        // Still on its way to the base, or only rounded differently by it.
+        if (values[key] === undefined || values[key] !== sent[key] || Math.abs(values[key] - value) <= (RANGES.includes(key) ? 1 : 0)) continue;
+        sent[key] = value;
+        values[key] = value;
+        if (before && before[key] !== undefined && before[key] !== value) elsewhere[key] = value;
+      }
+      // The base already holds these, so they are only saved. Edits of your own are left for you to save.
+      if (untouched && settings?.can_update && Object.keys(elsewhere).length) await keepFromBase(elsewhere);
+    } catch { seen = null; /* Pit House or another tool has the port: try again shortly. */ }
+    finally { following = false; }
+  }
+
   async function write(setting: OnBase, value: number) {
     const id = base!.id;
     // A refused or cancelled change puts the control back to what the base holds.
@@ -140,7 +178,8 @@
   onMount(() => {
     void initialize();
     const stop = every(2500, () => { if (!saving && !loading && !saveDialog.open) void refresh(); });
-    return () => { stop(); window.clearTimeout(timer); };
+    const follow = every(3000, followBase);
+    return () => { stop(); follow(); window.clearTimeout(timer); };
   });
 
   async function initialize() {
@@ -155,6 +194,16 @@
       account = (await invoke<{ name: string } | null>("account_profile"))?.name ?? "";
       me = account || me;
     } catch { /* Signed out or offline: the name can be typed. */ }
+  }
+
+  async function keepFromBase(changed: Record<string, number>) {
+    const next = { ...settings!.values, ...changed };
+    try {
+      await invoke("save_wheelbase_settings", { profileId: settings!.profile_id, deviceId: base?.id ?? "", values: next });
+      settings!.values = next;
+      message = `Saved the change made on the base to ${settings!.profile_name}.`;
+      await refreshPresets();
+    } catch (reason) { error = String(reason); }
   }
 
   async function refresh() {
@@ -186,6 +235,8 @@
     error = ""; live = "";
     try {
       const result = await invoke<Settings>("get_wheelbase_settings", { profileId, deviceId: base?.id ?? "" });
+      quietUntil = Date.now() + 4000;
+      seen = null;
       sent = { ...result.values };
       settings = result;
       values = { ...result.values };
@@ -363,7 +414,7 @@
 
   <DeviceHeader title="Base" kind="wheelbase" device={base ? { ...base, connected: true } : undefined}>
     {#snippet info()}
-      {#each temperatures as reading (reading.label)}<span title={reading.info}>{reading.short} <b>{Math.round(reading.celsius)}°C</b></span>{/each}
+      {#each temperatures as reading (reading.label)}<span title="{bandOf(reading.celsius).name}. {reading.info}">{reading.short} <b style:color={bandOf(reading.celsius).colour}>{reading.celsius}°C</b></span>{/each}
     {/snippet}
     {#snippet actions()}
       {#if bases.length > 1}
@@ -400,12 +451,12 @@
           {@render fields(["Steering", "Soft Stop", "Force Feedback", "Game Effects", "Mechanical Effects", ...(moza ? ["Safety"] : [])])}
         {:else if tab === "curve"}
           <div class="panels">
-            <section class="panel">
+            <section class="panel graphed">
               <h2>Force Feedback Curve<InfoTip setting="forceCurve" label="Force Feedback Curve" /></h2>
               <ForceCurve bind:values />
               <p class="hint">Drag a point, or select it and use the arrow keys.</p>
             </section>
-            <section class="panel">
+            <section class="panel graphed">
               <h2>Equaliser<InfoTip setting="equaliser" label="Equaliser" /></h2>
               <Equaliser bind:values />
               <p class="hint">The dashed line is 100%, which leaves a band as the game sends it.</p>
@@ -451,6 +502,8 @@
   nav { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--kmd-stroke); padding-bottom: 8px; }
   nav button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
   .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; align-items: stretch; }
+  .panel.graphed { display: flex; flex-direction: column; }
+  .graphed > button { align-self: start; }
   .panel { align-content: start; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); padding: 14px 16px; min-width: 0; }
   .panel h2 { margin-bottom: 8px; }
   .field { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--kmd-stroke); }

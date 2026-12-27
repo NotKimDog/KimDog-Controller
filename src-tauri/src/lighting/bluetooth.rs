@@ -30,9 +30,15 @@ impl Lamp {
                 None => BluetoothLEDevice::FromBluetoothAddressAsync(address),
             }
             .map_err(|error| format!("Opening Bluetooth device: {error}"))?;
-            let device = operation
-                .await
-                .map_err(|error| format!("Opening Bluetooth device: {error}"))?;
+            let device = operation.await.map_err(|error| {
+                // Windows hands back nothing, with a "success" code, for a
+                // light it cannot see.
+                if error.code().is_ok() {
+                    "Light not found. Check it is switched on and in range".to_string()
+                } else {
+                    format!("Opening Bluetooth device: {error}")
+                }
+            })?;
             let services = device
                 .GetGattServicesForUuidWithCacheModeAsync(
                     GUID::from_u128(0x0000fff0_0000_1000_8000_00805f9b34fb),

@@ -106,10 +106,10 @@
   }
 </script>
 
-<div class="field">
-  <span>{label}</span>
-  <button class="current" aria-haspopup="dialog" onclick={show}>{current?.name ?? value}<small>Change</small></button>
-</div>
+<button class="current" aria-haspopup="dialog" aria-label={`${label}: ${current?.name ?? value}. Change`} onclick={show}>
+  <span><strong>{current?.name ?? value}</strong>{#if current?.description}<small>{current.description}</small>{/if}</span>
+  <em class="change">Change</em>
+</button>
 
 <dialog bind:this={dialog} aria-label={title} onclose={stop}>
   <header>
@@ -165,9 +165,11 @@
 </dialog>
 
 <style>
-  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .current { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 240px; }
-  .current small { color: var(--kmd-accent); font-size: 12px; }
+  .current { display: flex; align-self: stretch; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 14px 16px; text-align: start; border: 1px solid color-mix(in srgb, var(--kmd-glow) 40%, transparent); background: color-mix(in srgb, var(--kmd-glow) 10%, transparent); }
+  .current > span { display: grid; gap: 4px; min-width: 0; }
+  .current strong { font-size: 18px; }
+  .current small { color: var(--kmd-muted); font-size: 12px; font-weight: 400; white-space: normal; }
+  .current .change { flex: none; background: var(--ember); color: var(--kmd-accent-ink); padding: 4px 12px; font-size: 11.5px; }
   dialog { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 80px); padding: 0; margin: auto; color: var(--kmd-text); background: var(--panel); border: 1px solid var(--kmd-stroke); border-radius: 14px; }
   dialog[open] { display: flex; flex-direction: column; animation: open 0.22s cubic-bezier(0.2, 0.7, 0.2, 1); }
   dialog::backdrop { background: #000b; }

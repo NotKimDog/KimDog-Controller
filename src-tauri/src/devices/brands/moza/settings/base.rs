@@ -140,13 +140,21 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         main_item("workMode", "Standby Mode", &[52], &[51], ON_OFF),
         "Standby mode changes whether the base drives the motor. Change it?",
     ),
-    main_item("baseLight", "Base Status Light", &[8], &[9], ON_OFF),
+    // Backwards like Bluetooth: MOZA Pit House shows 0 as on.
+    main_item(
+        "baseLight",
+        "Base Status Light",
+        &[8],
+        &[9],
+        Kind::Choice(&[("Off", 1), ("On", 0)]),
+    ),
     main_item(
         "bluetooth",
         "Bluetooth",
         &[70],
         &[71],
-        Kind::Choice(&[("Off", 0), ("On", 85)]),
+        // The base counts this one backwards: 0 is on.
+        Kind::Choice(&[("Off", 85), ("On", 0)]),
     ),
     Item {
         key: "startupTune",
