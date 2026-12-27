@@ -6,8 +6,9 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: Quitting KimDog switches the wheel and room lights off, and they come back when it opens.
 - Improved: Device Manager splits into pages, with arrows, when your gear no longer fits.
-- New: A phone or tablet on a USB cable shows in Device Manager.
+- New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.
 - Improved: Ambient RGB effects run much more smoothly, especially through the bridge server.
 - New: Room lights have their own card in Device Manager, where you can rename, reorder and identify them.
 - Bug Fix: Picking a startup animation with “Use This” did nothing.

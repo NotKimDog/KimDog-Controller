@@ -81,7 +81,7 @@
   const lightsOpen = $derived(selected.id === LIGHTS);
   type Portable = { id: string; name: string; apple: boolean };
   let handsets = $state<Portable[]>([]);
-  const isTablet = (name: string) => /pad|tab/i.test(name);
+  const isTablet = (name: string) => /pad|tab|\bTB-?[A-Z]?\d|\bSM-[TXP]\d/i.test(name);
   async function findHandsets() {
     try { handsets = await invoke<Portable[]>("get_portable_devices"); }
     catch { handsets = []; }

@@ -10,6 +10,7 @@ pub mod alerts;
 mod bluetooth;
 pub mod bridge;
 pub mod buttons;
+mod dark;
 pub mod effects;
 pub mod indicators;
 mod output;

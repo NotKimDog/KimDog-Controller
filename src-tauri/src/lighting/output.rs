@@ -1,4 +1,4 @@
-use super::{buttons, effects, watch::Watch};
+use super::{buttons, dark, effects, watch::Watch};
 use crate::{
     state::AppState,
     wheelbase::apply::{self, Session},
@@ -147,6 +147,8 @@ fn wheel(state: Weak<AppState>) {
     let mut haptics = crate::input::haptics::Player::default();
     let mut rim: Option<String> = None;
     let mut was_paused = false;
+    // The rim whose lights have been looked at since KimDog started.
+    let mut woken: Option<String> = None;
     // Reads of the rim's button colours that found none, and when to look again.
     let mut button_misses = 0;
     let mut button_retry = Instant::now();
@@ -227,7 +229,17 @@ fn wheel(state: Weak<AppState>) {
                             let _ = buttons::release(&mut port);
                         }
                     }
-                    if let Err(err) = owned.restore(&app) {
+                    if stopping {
+                        if let Err(err) =
+                            apply::open_device(&owned.port, &owned.model).and_then(|mut port| {
+                                send_frame(&mut port, &[[0; 3]; 10])
+                                    .and_then(|()| dark::off(&mut port, &app, &owned.rim))
+                                    .map_err(|error| error.to_string())
+                            })
+                        {
+                            tracing::warn!("Could not switch the wheel lights off: {err}");
+                        }
+                    } else if let Err(err) = owned.restore(&app) {
                         tracing::warn!("Could not restore wheel RGB mode: {err}");
                     }
                 }
@@ -267,6 +279,21 @@ fn wheel(state: Weak<AppState>) {
                     if let Some(_guard) = app.serial_gate.try_lock() {
                         if listener.is_none() && !app.serial_yield.load(Ordering::Acquire) {
                             listener = apply::open_device(port_name, model).ok();
+                        }
+                        // Left dark last time and not being lit by us now: give it back.
+                        let attached = app.wheel_rim.read().clone();
+                        if let (Some(port), Some(name)) = (listener.as_mut(), attached) {
+                            if !settings.enabled && woken.as_ref() != Some(&name) {
+                                let mode = app
+                                    .wheel_lighting_originals
+                                    .lock()
+                                    .get(&name)
+                                    .map(|&(mode, _)| mode);
+                                if let Err(error) = dark::on(port, &app, &name, mode) {
+                                    tracing::warn!("Could not restore the wheel lights: {error}");
+                                }
+                                woken = Some(name);
+                            }
                         }
                         if listener.as_mut().is_some_and(|port| {
                             watch.tick(port, &app).is_err()
@@ -375,8 +402,12 @@ fn wheel(state: Weak<AppState>) {
                         {
                             // Telemetry with a constant standby is what KimDog
                             // sets, so it never replaces what was noted before.
+                            // Nor does the darkness KimDog left it in when it closed.
+                            let left_dark = dark::is_dark(&app, name);
                             let mut originals = app.wheel_lighting_originals.lock();
-                            if (mode, idle) != (1, 1) || !originals.contains_key(name) {
+                            if (!left_dark && (mode, idle) != (1, 1))
+                                || !originals.contains_key(name)
+                            {
                                 originals.insert(name.clone(), (mode, idle));
                             }
                         }
@@ -400,6 +431,7 @@ fn wheel(state: Weak<AppState>) {
                             return Err(error.to_string());
                         }
                         ownership = Some(record);
+                        dark::on(port, &app, name, None).map_err(|error| error.to_string())?;
                         app.rgb.write().wheel.boot = Some(Instant::now());
                         boot = Some(0.);
                     } else if reopened || entered_game {
@@ -695,7 +727,11 @@ async fn ambient(state: Weak<AppState>) {
             for lamp in lamps.into_values() {
                 blackout.spawn(async move { lamp.send([0, 0, 0]).await });
             }
-            remote_writes.shutdown().await;
+            // Colours already on their way must land before the black one does.
+            let _ = tokio::time::timeout(Duration::from_secs(1), async {
+                while remote_writes.join_next().await.is_some() {}
+            })
+            .await;
             let (config, ready) = {
                 let server = app.rgb_bridge.read();
                 (server.config.clone(), server.ready())
