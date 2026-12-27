@@ -28,7 +28,7 @@ function publishDashboard() {
   };
   const app = "http://localhost:8765";
   swap("fetch('/api/telemetry')", `fetch('${app}/api/telemetry')`);
-  swap("new EventSource('/api/telemetry/events')", `new EventSource('${app}/api/telemetry/events')`);
+  swap("new EventSource('/api/telemetry/events", `new EventSource('${app}/api/telemetry/events`);
   // The website has its own sign-in, and may not use the app's.
   swap("void refreshWebProfile();", "");
   swap("</style>", "#account-open{display:none}\n</style>");

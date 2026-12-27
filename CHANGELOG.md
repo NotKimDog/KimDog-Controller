@@ -6,66 +6,68 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+
+## 0.2.0 - 2026-12-27
+- New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.
+- New: Room lights have their own card in Device Manager, where you can rename, reorder and identify them.
+- New: Ambient RGB can drive Bluetooth lights through a KimDog RGB Bridge server, for PCs without Bluetooth.
+- New: Home has a banner for your game, and a Play now row of tall game posters.
+- New: Your devices sit along the bottom of every page, one click from their settings, showing your steering angle as you turn.
+- New: Games added to KimDog's list show up without waiting for an app update.
+- New: Optional sounds when a device connects or drops out, in Settings.
+- New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.
+- New: Telemetry support on the Games page lists every value KimDog reads from that game, with live readings while you drive.
+- New: Choose a wheel base preset for a game from the Games page.
+- New: All devices, in the side menu, opens Device manager from any page.
+- New: Hover the i beside a setting to see what it does.
+- New: The wheel base page follows changes made elsewhere, such as in MOZA’s phone app, and saves them to your preset.
+- New: Game force feedback and Torque limit show the torque in N·m for your base.
+- New: Click the number beside a slider to type your own value, with its limits shown.
+- New: KimDog sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
+- New: Logitech keyboards and mice on a USB receiver, such as the K400 Plus, show in All Devices with their battery level and an estimate of how long is left.
+- New: A phone or tablet on Wi-Fi shows in All Devices while it has the dashboard open. The address to open is at the top of the page.
+- New: Keyboard and mouse batteries are drawn green, amber or red, and fill from left to right while charging.
+- New: Click a phone or tablet in All Devices to see its maker, model, USB details and whether file transfer and USB debugging are on.
 - Improved: Quitting KimDog switches the wheel and room lights off, and they come back when it opens.
 - Improved: Device Manager splits into pages, with arrows, when your gear no longer fits.
-- New: A phone or tablet on a USB cable shows in Device Manager, including with USB debugging on.
 - Improved: Ambient RGB effects run much more smoothly, especially through the bridge server.
-- New: Room lights have their own card in Device Manager, where you can rename, reorder and identify them.
-- Bug Fix: Picking a startup animation with “Use This” did nothing.
 - Improved: Indicator, redline and startup previews, and effect menus, play on your lights.
 - Improved: Ambient RGB changes reach your lights and are saved as you make them.
-- New: Ambient RGB can drive Bluetooth lights through a KimDog RGB Bridge server, for PCs without Bluetooth.
 - Improved: Games shows your own hardware and exactly what each game supports.
 - Improved: Every page uses the whole window.
 - Improved: Device pages share one header, named like the card you clicked, without a second picture of the device.
 - Improved: Device settings are set out in titled columns that fill the window.
-- New: Home has a banner for your game, and a Play now row of tall game posters.
-- New: Your devices sit along the bottom of every page, one click from their settings, showing your steering angle as you turn.
 - Improved: Devices opens straight on your wheel base, and the cards along the bottom move between devices.
 - Improved: The wheel base page is laid out in columns, with your angle and Center at the start and a status line on top.
 - Improved: The side menu is slimmer, with a name under each icon.
 - Improved: Games shows your list on the left and the chosen game on the right, with Play, your devices, a setup guide and telemetry.
 - Improved: Settings has tabs along the top, with the app’s version and links beside them.
-- New: Games added to KimDog's list show up without waiting for an app update.
-- New: Optional sounds when a device connects or drops out, in Settings.
 - Improved: Device manager loads a device's settings by itself and tidies the button grid.
 - Improved: Redesigned Games page with your current game up front, bigger covers and one-click filters.
 - Improved: Redesigned What's new window, with New, Improved and Bug Fix in their own colours.
-- New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.
-- Bug Fix: Ten games showed the wrong cover, such as GRID showing Grand Theft Auto, and the Richard Burns Rally logo was hard to see.
-- New: Telemetry support on the Games page lists every value KimDog reads from that game, with live readings while you drive.
 - Improved: The telemetry guide is now part of each game on the Games page.
 - Improved: Games opens on your installed games, in a tidier list.
-- New: Choose a wheel base preset for a game from the Games page.
 - Improved: The vJoy output tabs for pedals, shifter and handbrake are laid out in columns, with Save always on screen.
 - Improved: A cleaner sidebar with bigger icons.
 - Improved: Pedal and handbrake graphs move smoothly.
-- New: All devices, in the side menu, opens Device manager from any page.
 - Improved: Two rows of devices fit in Device manager without scrolling.
 - Improved: Device manager keeps to details about the device. Temperatures show when you open the wheel base, and its settings are on the wheel base page.
 - Improved: A device’s details show its picture and every button, in the same panels as the rest of the app.
 - Improved: The bar at the top of each device page no longer shows the COM port.
 - Improved: Headings, buttons and setting names now use capital letters throughout.
-- New: Hover the i beside a setting to see what it does.
 - Improved: The force curve and equaliser are large graphs with points you drag.
 - Improved: The base temperatures at the top of its page are coloured by how warm they are.
 - Improved: Wheel lighting and Ambient RGB have a new layout, with a live preview, a section menu and clearer controls.
-- Bug Fix: A Bluetooth light that is off or out of range now says so.
-- New: The wheel base page follows changes made elsewhere, such as in MOZA’s phone app, and saves them to your preset.
-- Bug Fix: The base’s Bluetooth and status light switches were the wrong way round.
-- New: Game force feedback and Torque limit show the torque in N·m for your base.
-- New: Click the number beside a slider to type your own value, with its limits shown.
 - Improved: The base’s temperature setting is now called Performance output, with Reserved and Full. It sits under Soft stop strength.
 - Improved: Settings that change how the wheel feels sit with the other sliders, and Base settings keeps just the light, Bluetooth, standby and startup sound.
 - Improved: The wheel base page has more room, with Soft stop and Safety in columns of their own.
-- New: KimDog sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
-- Bug Fix: The pedal travel graph stopped short of the left edge.
 - Improved: Bigger wheel and stalk pictures, so the button numbers are easier to read.
-- New: Logitech keyboards and mice on a USB receiver, such as the K400 Plus, show in All Devices with their battery level and an estimate of how long is left.
-- New: A phone or tablet on Wi-Fi shows in All Devices while it has the dashboard open. The address to open is at the top of the page.
-- New: Keyboard and mouse batteries are drawn green, amber or red, and fill from left to right while charging.
 - Improved: The startup screen now reads your gear, lights and batteries, so pages show them straight away.
-- New: Click a phone or tablet in All Devices to see its maker, model, USB details and whether file transfer and USB debugging are on.
+- Bug Fix: Picking a startup animation with “Use This” did nothing.
+- Bug Fix: Ten games showed the wrong cover, such as GRID showing Grand Theft Auto, and the Richard Burns Rally logo was hard to see.
+- Bug Fix: A Bluetooth light that is off or out of range now says so.
+- Bug Fix: The base’s Bluetooth and status light switches were the wrong way round.
+- Bug Fix: The pedal travel graph stopped short of the left edge.
 
 ## 0.1.4 - 2026-12-27
 - New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
