@@ -6,6 +6,13 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- New: Home has a banner for your game, and a Play now row of tall game posters.
+- New: Your devices sit along the bottom of every page, one click from their settings, showing your steering angle as you turn.
+- Improved: Devices opens straight on your wheel base, and the cards along the bottom move between devices.
+- Improved: The wheel base page is laid out in columns, with your angle and Center at the start and a status line on top.
+- Improved: The side menu is slimmer, with a name under each icon.
+- Improved: Games shows your list on the left and the chosen game on the right, with Play, your devices, a setup guide and telemetry.
+- Improved: Settings has tabs along the top, with the app’s version and links beside them.
 - New: Games added to KimDog's list show up without waiting for an app update.
 - New: Optional sounds when a device connects or drops out, in Settings.
 - Improved: Device manager loads a device's settings by itself and tidies the button grid.

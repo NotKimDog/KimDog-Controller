@@ -34,6 +34,7 @@
   import GamesPage from "./lib/pages/GamesPage.svelte";
   import SettingsPage from "./lib/pages/SettingsPage.svelte";
   import StatusStrip from "./lib/components/StatusStrip.svelte";
+  import DeviceDock from "./lib/components/DeviceDock.svelte";
   import UpdateNotice from "./lib/components/UpdateNotice.svelte";
   import WhatsNew from "./lib/components/WhatsNew.svelte";
   import BootScreen from "./lib/components/BootScreen.svelte";
@@ -49,7 +50,6 @@
   const section = $derived(sectionOf(currentPage));
   let navItems = $state<NavItem[]>([]);
   let appInfo = $state<AppInfo | null>(null);
-  let collapsed = $state(true);
   let developerMode = $state(false);
   type Setup = { accepted:boolean; complete:boolean; update_channel:"early_access"|"stable"; error:string|null };
   let setup = $state<Setup | null>(null);
@@ -134,7 +134,6 @@
   });
 
   function applyPreferences(prefs: Preferences) {
-    collapsed = prefs.compact_sidebar;
     privacy.enabled = prefs.privacy_mode;
     developerMode = prefs.developer_mode;
     ui.compactDensity = prefs.compact_density;
@@ -243,18 +242,12 @@
   {#if !appInfo?.safe_mode}<TelemetrySetupNotice onGames={() => navigate("games")} />{/if}
   {#if !appInfo?.safe_mode}<UpdateNotice onDetails={() => navigate("settings")} />{/if}
   {#if appInfo}<WhatsNew version={appInfo.version} />{/if}
-  <div class="shell" class:collapsed>
+  <div class="shell">
     <Sidebar
       items={navItems.filter((item) => item.id !== "debug" || developerMode)}
       {currentPage}
-      {collapsed}
       onNavigate={navigate}
-      onToggle={() => (collapsed = !collapsed)}
     />
-
-    {#if section?.style === "column"}
-      <SectionNav {section} items={navItems} {currentPage} onNavigate={navigate} />
-    {/if}
 
     <div class="stage">
     {#key currentPage}<div class="veil" aria-hidden="true"><Spinner size={38} /></div>{/key}
@@ -292,7 +285,7 @@
       {:else if currentPage === "ambient"}
         <AmbientPage hardwareAvailable={appInfo?.platform === "Windows"} />
       {:else if currentPage === "games"}
-        <GamesPage windows={appInfo?.platform === "Windows"} onTelemetry={() => navigate("game-telemetry")} />
+        <GamesPage windows={appInfo?.platform === "Windows"} onTelemetry={() => navigate("game-telemetry")} onNavigate={navigate} />
       {:else if currentPage === "telemetry-guide"}
         <TelemetryGuidePage windows={appInfo?.platform === "Windows"} />
       {:else if currentPage === "game-telemetry"}
@@ -308,7 +301,10 @@
   <QuickSearch bind:this={search} pages={navItems.filter((item) => item.id !== "debug" || developerMode)} onNavigate={navigate} />
   {#if !appInfo?.safe_mode}<DeviceToasts />{/if}
   {#if !appInfo?.safe_mode}<HeatWarning onNavigate={navigate} />{/if}
-  {#if !appInfo?.safe_mode}<StatusStrip onNavigate={navigate} />{/if}
+  {#if !appInfo?.safe_mode}
+    <DeviceDock page={currentPage} onNavigate={navigate} />
+    <StatusStrip onNavigate={navigate} />
+  {/if}
 {/if}
   </div>
 </div>

@@ -10,22 +10,22 @@
   import UpdatesPanel from "../components/UpdatesPanel.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { open } from "@tauri-apps/plugin-shell";
 
   type Info = {name:string;version:string;stage:string;platform:string};
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
   type Section = "General" | "Appearance" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
-  const sections: { id: Section; hint: string; icon: string }[] = [
-    { id: "General", hint: "Startup, tray and privacy", icon: "settings" },
-    { id: "Appearance", hint: "Theme, colour and density", icon: "density" },
-    { id: "Controller", hint: "Presets and keyboard output", icon: "steering-wheel" },
-    { id: "Backups", hint: "Save, move and restore", icon: "backup" },
-    { id: "Updates", hint: "Versions and channel", icon: "refresh" },
-    { id: "Status", hint: "Services and pings", icon: "plug" },
-    { id: "Advanced", hint: "Diagnostics and setup", icon: "wrench" },
-    { id: "About", hint: "Version, links and credits", icon: "info" },
+  const sections: Section[] = ["General", "Appearance", "Controller", "Backups", "Updates", "Status", "Advanced", "About"];
+  const links = [
+    { title: "Website", url: "https://kimdog-logistics.com/controller" },
+    { title: "Help and support", url: "https://kimdog-logistics.com/support" },
+    { title: "GitHub", url: "https://github.com/NotKimDog/KimDog-Controller" },
   ];
+  async function visit(url: string) {
+    try { await open(url); } catch (reason) { error = String(reason); }
+  }
   let sync = $state<"" | "saving" | "synced" | "signed_out" | "offline">("");
   const syncText = {
     "": "", saving: "Saving…", synced: "Saved to your KimDog account",
@@ -143,7 +143,7 @@
 
 <div class="page">
   <header class="top">
-    <div><h1>Settings</h1><p>Changes save as you make them.</p></div>
+    <h1>Settings</h1>
     {#if sync}
       <button class="sync-state" class:ok={sync === "synced"} class:warn={sync === "offline"} title="Check again"
         disabled={sync === "saving"} onclick={() => void syncNow()}>
@@ -151,15 +151,12 @@
       </button>
     {/if}
   </header>
+  <nav aria-label="Settings sections">
+    {#each sections as item (item)}
+      <button aria-current={section === item ? "page" : undefined} onclick={() => section = item}>{item}</button>
+    {/each}
+  </nav>
   <div class="layout">
-    <nav aria-label="Settings sections">
-      {#each sections as item (item.id)}
-        <button aria-current={section === item.id ? "page" : undefined} onclick={() => section = item.id}>
-          <span class="badge"><Icon name={item.icon} /></span>
-          <span class="words"><b>{item.id}</b><small>{item.hint}</small></span>
-        </button>
-      {/each}
-    </nav>
     <div class="content">
       {#if message}<p class="success" role="status">{privacy.text(message)}</p>{/if}
       {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
@@ -196,7 +193,6 @@
           onSet={set} />
         <section class="card">
           {@render heading("sidebar", "Layout", "How much fits on screen.")}
-          {@render pref("compact_sidebar", "sidebar", "Compact navigation", "Start with the side menu narrowed.")}
           {@render pref("compact_density", "density", "Compact density", "Fit more on small rig monitors.")}
         </section>
       {:else if section === "Controller" && info}
@@ -271,28 +267,47 @@
     </section>
   {/if}
     </div>
+    <aside aria-label="About this app">
+      <img src="/kimdog.png" alt="" />
+      <h2>KimDog Controller</h2>
+      {#if info}<strong>V{info.version}</strong>{/if}
+      <p>KimDog Studios</p>
+      {#each links as link (link.url)}
+        <button class="link" onclick={() => visit(link.url)}>{link.title}</button>
+      {/each}
+      <button class="link" onclick={() => section = "About"}>Credits and licences</button>
+      <button class="primary" onclick={() => section = "Updates"}>Check for updates</button>
+    </aside>
   </div>
 </div>
 
 <style>
   .badge { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); color: var(--kmd-muted); transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; }
   .badge.big { width: 44px; height: 44px; border-radius: 13px; }
-  .badge.big, .row-setting.on .badge, nav button[aria-current] .badge { background: var(--kmd-accent-subtle); color: var(--kmd-accent); box-shadow: inset 0 0 0 1px rgba(157, 107, 255, 0.35); }
+  .badge.big, .row-setting.on .badge { background: var(--kmd-accent-subtle); color: var(--kmd-accent); box-shadow: inset 0 0 0 1px rgba(157, 107, 255, 0.35); }
   .heading { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
   .heading h2 { margin: 0; }
   .heading small { color: var(--kmd-muted); font-size: 12.5px; }
   .words { display: grid; gap: 3px; flex: 1; min-width: 0; }
   .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; align-items: stretch; }
   .with-icon { display: inline-flex; align-items: center; gap: 8px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+  .page { max-width: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
   p { color: var(--kmd-muted); margin: 0; }
-  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
-  nav { display: grid; gap: 6px; position: sticky; top: 0; }
-  nav button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 12px; background: var(--kmd-surface); border: 1px solid var(--kmd-stroke); }
-  nav button small { color: var(--kmd-muted); font-weight: 400; }
-  nav button[aria-current] { background: var(--kmd-accent-subtle); border-color: var(--kmd-accent); }
-  .content { display: grid; gap: 14px; }
-  .card { display: grid; gap: 4px; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 14px; }
+  nav button { padding: 6px 0 9px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-weight: 700; }
+  nav button:hover:not(:disabled) { background: none; color: var(--kmd-text); }
+  nav button[aria-current] { border-bottom-color: var(--kmd-accent-1); color: var(--kmd-text); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: start; }
+  .content { display: grid; gap: 22px; max-width: 760px; }
+  .content .card { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .content .heading .badge { display: none; }
+  aside { position: sticky; top: 0; display: grid; justify-items: start; gap: 8px; padding: 4px 0 4px 28px; border-left: 1px solid var(--kmd-stroke); }
+  aside img { width: 72px; height: 72px; object-fit: contain; }
+  aside h2 { margin: 6px 0 0; font-size: 22px; }
+  .link { padding: 3px 0; border: 0; background: none; box-shadow: none; color: var(--kmd-muted); text-decoration: underline; }
+  .link:hover:not(:disabled) { background: none; color: var(--kmd-accent); }
+  aside .primary { margin-top: 8px; }
   .row-setting { display: flex; align-items: center; gap: 14px; margin: 0 -10px; padding: 12px 10px; background: linear-gradient(var(--kmd-stroke), var(--kmd-stroke)) 10px 0 / calc(100% - 20px) 1px no-repeat; border-radius: 10px; cursor: pointer; transition: background-color 0.15s ease; }
   .row-setting:hover { background-color: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
   .row-setting.off { opacity: 0.55; cursor: default; }
@@ -306,5 +321,5 @@
   .path { overflow-wrap: anywhere; }
   .error { color: var(--kmd-warning); }
   .success { color: var(--kmd-live); }
-  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } nav { position: static; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { position: static; padding: 0; border: 0; } }
 </style>

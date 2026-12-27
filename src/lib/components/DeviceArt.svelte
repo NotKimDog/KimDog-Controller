@@ -10,7 +10,9 @@
   // A spinner covers the moment it goes or comes back.
   import { pictures, official, unavailable, oemPicture, findPicture } from "../pictures.svelte";
   import Spinner from "./Spinner.svelte";
-  let { name = "", away = false }: { kind: string; name?: string; away?: boolean } = $props();
+  import type { Snippet } from "svelte";
+  // `fallback` is drawn when there is no picture, instead of the words.
+  let { name = "", away = false, fallback }: { kind: string; name?: string; away?: boolean; fallback?: Snippet } = $props();
   // The maker's artwork wins; a user's own photo only fills a gap.
   const oem = $derived(oemPicture(name));
   const photo = $derived(oem ?? pictures[name]);
@@ -41,7 +43,7 @@
 {:else if photo}
 <img src={photo} class:away class:padded={photo === oem && name.startsWith("MOZA ")} alt="" onerror={() => { if (photo === oem && !official[name]) unavailable[name] = true; }} />
 {:else if name}
-<div class="state" class:away>No image available</div>
+<div class="state" class:away>{#if fallback}{@render fallback()}{:else}No image available{/if}</div>
 {/if}
 
 <style>

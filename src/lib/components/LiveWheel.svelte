@@ -8,7 +8,7 @@
 
   type Axis = { name: string; axis: string | null; percent: number; raw: number };
   type Inputs = { held: number[]; axes: Axis[] };
-  let { baseId, rimName, range, away = false }: { baseId: string; rimName: string | undefined; range: number | null; away?: boolean } = $props();
+  let { baseId, rimName, range, away = false, numberOnly = false }: { baseId: string; rimName: string | undefined; range: number | null; away?: boolean; numberOnly?: boolean } = $props();
 
   let inputs = $state<Inputs | null>(null);
   let controller: string | null = null;
@@ -48,9 +48,11 @@
     {:else if steering}{Math.round(position * 100)}<small>%</small>
     {:else}—{/if}
   </output>
+  {#if !numberOnly}
   <div class="art" style:transform={!away && hasPicture(rimName ?? "") ? `rotate(${turned}deg)` : null}>
     <DeviceArt kind="wheel" name={rimName ?? ""} {away} />
   </div>
+  {/if}
 </div>
 
 <style>

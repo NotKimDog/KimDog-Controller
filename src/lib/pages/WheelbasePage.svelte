@@ -1,6 +1,5 @@
 <script lang="ts">
   import Spinner from "../components/Spinner.svelte";
-  import DeviceArt from "../components/DeviceArt.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
   import Equaliser from "../components/Equaliser.svelte";
   import ForceCurve from "../components/ForceCurve.svelte";
@@ -15,7 +14,7 @@
   import { invoke } from "@tauri-apps/api/core";
 
   type ApplyStatus = { state: string; message: string };
-  type Base = { id: string; name: string; model: string; port: string | null; kind: string; manufacturer: string };
+  type Base = { id: string; name: string; model: string; port: string | null; kind: string; manufacturer: string; firmware?: string | null };
   type Control = { key: string; label: string; min: number; max: number; unit: string; group: string };
   type Settings = { controls: Control[]; profile_id: string; profile_name: string; values: Record<string, number>; can_update: boolean };
   type Presets = {
@@ -25,7 +24,7 @@
   };
   const REASONS = { binding: "your game binding", favourite: "your favourite", moza: "Moza Racing's preset" };
 
-  const TABS = [["basic", "Basic"], ["curve", "Curve & equaliser"], ["effects", "Effects & damping"], ["vibration", "Vibration"], ["base", "Base settings"]] as const;
+  const TABS = [["basic", "Basic"], ["curve", "Curve & equaliser"], ["vibration", "Vibration"], ["base", "Base settings"]] as const;
   // What the base itself accepts, where that is narrower than a preset can hold.
   const LIMITS: Record<string, [number, number]> = {
     maximumSteeringAngle: [90, 2700], maximumGameSteeringAngle: [90, 2700],
@@ -255,7 +254,13 @@
   <div class="panels">
     {#each groups(names) as [title, controls] (title)}
       <section class="panel">
-        <h2>{title}</h2>
+        <h2>{title === "Steering" ? "Steer settings" : title}</h2>
+        {#if title === "Steering" && base}
+          <div class="angle">
+            <LiveWheel baseId={base.id} rimName={rim?.name} range={values.maximumSteeringAngle ?? null} numberOnly />
+            {#if moza}<button class="primary" onclick={centre} disabled={saving}>Center</button>{/if}
+          </div>
+        {/if}
         {#each controls as control (control.key)}
           <div class="field">
             {#if control.key === "softLimitStrength"}
@@ -287,25 +292,18 @@
   {#if message}<p class="note success" role="status">{privacy.text(message)}</p>{/if}
   {#if hardware?.state === "failed"}<p class="note error" role="status">{hardware.message}</p>{/if}
 
-  <div class="layout">
-    <aside class="panel">
-      <p class="section-label">Wheel base</p>
-      <h1>{base?.name ?? "No wheelbase"}</h1>
-      <p>{loading ? "Checking USB devices…" : base ? "Connected" + (base.port ? " · " + base.port : "") + (rim ? " · " + rim.name : "") : "Plug in a wheelbase"}</p>
-      {#if bases.length > 1}
-        <select aria-label="Connected base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
-          {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-        </select>
-      {/if}
-      <div class="art"><DeviceArt kind="wheelbase" name={base?.name ?? "Wheelbase"} away={!loading && !base} /></div>
-      {#if base}<LiveWheel baseId={base.id} rimName={rim?.name} range={values.maximumSteeringAngle ?? null} />{/if}
-      {#if moza}<button onclick={centre} disabled={saving}>Center wheel</button>{/if}
-      {#if temperatures.length}
-        <ul class="temps" aria-label="Base temperatures">
-          {#each temperatures as reading (reading.label)}<li title={reading.info}><small>{reading.short}</small><b>{Math.round(reading.celsius)}°</b></li>{/each}
-        </ul>
-      {/if}
-    </aside>
+  <header class="status">
+    <span class="state" class:on={!!base}>{loading ? "Checking…" : base ? "Connected" : "Disconnected"}</span>
+    <h1>{base?.name ?? "No wheelbase"}</h1>
+    {#if bases.length > 1}
+      <select aria-label="Connected base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
+        {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
+      </select>
+    {/if}
+    {#if base?.port}<span>{base.port}</span>{/if}
+    {#if base?.firmware}<span>Firmware <b>{base.firmware}</b></span>{/if}
+    {#each temperatures as reading (reading.label)}<span title={reading.info}>{reading.short} <b>{Math.round(reading.celsius)}°C</b></span>{/each}
+  </header>
 
     {#if settings && presets}
       <div class="main" class:gone={!base} inert={!base}>
@@ -330,7 +328,7 @@
         </nav>
 
         {#if tab === "basic"}
-          {@render fields(["Steering", "Force feedback"])}
+          {@render fields(["Steering", "Force feedback", "Game effects", "Mechanical effects"])}
         {:else if tab === "curve"}
           <div class="panels">
             <section class="panel">
@@ -345,8 +343,6 @@
               <button onclick={() => [100, 100, 100, 100, 100, 0].forEach((value, index) => values[`equalizerGain${index + 1}`] = value)}>Reset equaliser</button>
             </section>
           </div>
-        {:else if tab === "effects"}
-          {@render fields(["Game effects", "Mechanical effects"])}
         {:else if tab === "vibration"}
           <Vibration />
         {:else if base}
@@ -355,7 +351,6 @@
         {/if}
       </div>
     {:else if loading}<Spinner label="Loading preset settings…" />{/if}
-  </div>
 </div>
 
 <dialog bind:this={saveDialog} aria-labelledby="save-title">
@@ -371,28 +366,26 @@
 </dialog>
 
 <style>
-  .page { width: 100%; max-width: 1600px; margin: 0 auto; }
+  .page { width: 100%; max-width: none; padding-block: 14px; }
+  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-bottom: 10px; padding: 10px 16px; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); font-size: 12.5px; color: var(--kmd-muted); }
+  .status h1 { margin: 0; font-size: 18px; color: var(--kmd-text); }
+  .status b { color: var(--kmd-text); font-family: var(--font-numeric); }
+  .state { padding: 2px 10px; border: 1px solid var(--kmd-danger); border-radius: 4px; color: var(--kmd-danger); font-size: 11.5px; font-weight: 700; }
+  .state.on { border-color: var(--kmd-live); color: var(--kmd-live); }
+  .angle { display: grid; justify-items: center; gap: 10px; padding: 8px 0 14px; }
   p { color: var(--kmd-muted); }
-  .section-label { color: var(--kmd-accent); font-weight: 600; }
-  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
-  aside { display: grid; justify-items: center; gap: 10px; text-align: center; position: sticky; top: 0; }
-  aside h1 { font-size: 22px; }
-  aside p { font-size: 12px; }
-  .art { width: 170px; aspect-ratio: 4 / 3; }
-  .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; list-style: none; margin: 0; padding: 0; width: 100%; }
-  .temps li { display: grid; justify-items: center; padding: 6px; border: 1px solid var(--kmd-stroke); border-radius: 8px; }
   .main.gone { opacity: 0.35; filter: grayscale(1); }
   .main { display: grid; gap: 14px; min-width: 0; }
   .toolbar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-  .toolbar { justify-content: space-between; background: var(--kmd-surface); padding: 12px 16px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }
+  .toolbar { justify-content: space-between; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); padding: 10px 16px; border-radius: 6px; }
   h2 { font-size: 15px; }
   .following { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--kmd-live); }
   small { color: var(--kmd-muted); font-size: 11px; }
   label { display: flex; align-items: center; gap: 8px; }
   nav { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--kmd-stroke); padding-bottom: 8px; }
   nav button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
-  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
-  .panel { border: 1px solid var(--kmd-stroke); border-radius: 12px; background: var(--kmd-surface); padding: 16px; min-width: 0; }
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; align-items: stretch; }
+  .panel { align-content: start; border-radius: 6px; background: color-mix(in srgb, var(--kmd-ink) 4%, transparent); padding: 14px 16px; min-width: 0; }
   .panel h2 { margin-bottom: 8px; }
   .field { display: grid; gap: 7px; padding: 10px 0; border-top: 1px solid var(--kmd-stroke); }
   .setting { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -410,8 +403,4 @@
   dialog::backdrop { background: #090c16ba; }
   form { display: grid; gap: 16px; }
   form .actions { justify-content: end; }
-  @media (max-width: 1000px) {
-    .layout { grid-template-columns: 1fr; }
-    aside { position: static; }
-  }
 </style>
