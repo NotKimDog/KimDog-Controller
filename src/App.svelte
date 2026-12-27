@@ -42,7 +42,7 @@
   import { rest, ui } from "./lib/ui.svelte";
 
   type NavItem = { id: string; label: string; icon: string; section?: string | null };
-  type Preferences = { compact_sidebar: boolean; privacy_mode: boolean; developer_mode: boolean; compact_density: boolean; performance_mode: boolean; theme: string; accent: string; text_weight: string };
+  type Preferences = { compact_sidebar: boolean; privacy_mode: boolean; developer_mode: boolean; compact_density: boolean; performance_mode: boolean; theme: string; accent: string; text_weight: string; font: string };
   type AppInfo = { name: string; version: string; stage: string; platform: string; safe_mode: boolean };
 
   let currentPage = $state("overview");
@@ -142,7 +142,7 @@
     developerMode = prefs.developer_mode;
     ui.compactDensity = prefs.compact_density;
     ui.performanceMode = prefs.performance_mode;
-    applyAppearance(prefs.theme, prefs.accent, prefs.text_weight);
+    applyAppearance(prefs.theme, prefs.accent, prefs.text_weight, prefs.font);
     void invoke<CustomTheme[]>("get_themes").then(setThemes).catch(() => {});
   }
 

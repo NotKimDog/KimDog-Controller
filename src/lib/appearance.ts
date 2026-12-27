@@ -7,6 +7,12 @@ export type CustomTheme = {
   text: string; muted: string; accent: string; radius: number;
 };
 export type Weight = "normal" | "bold" | "black";
+export type Font = "geist" | "mono" | "system";
+export const FONTS: [Font, string, string][] = [
+  ["geist", "Geist", "The KimDog website's font"],
+  ["mono", "Geist Mono", "Every letter the same width"],
+  ["system", "Windows Default", "Your PC's own fonts"],
+];
 
 export const WEIGHTS: [Weight, string][] = [["normal", "Normal"], ["bold", "Bold"], ["black", "Extra Bold"]];
 export const DEFAULT_ACCENT = "#9d6bff";
@@ -59,7 +65,7 @@ const MADE = ["--kmd-canvas", "--kmd-navigation", "--kmd-surface", "--kmd-raised
   "--kmd-text", "--kmd-muted", "--kmd-ink", "--kmd-sink", "--kmd-stroke", "--kmd-stroke-hover", "--radius",
   "--radius-sm", "--radius-lg"];
 const light = window.matchMedia("(prefers-color-scheme: light)");
-let chosen: { theme: string; accent: string; weight: Weight } = { theme: "dark", accent: DEFAULT_ACCENT, weight: "normal" };
+let chosen: { theme: string; accent: string; weight: Weight; font: Font } = { theme: "dark", accent: DEFAULT_ACCENT, weight: "normal", font: "geist" };
 
 /** Dark or white writing on the accent, whichever reads better. */
 function inkOn(hex: string) {
@@ -69,10 +75,11 @@ function inkOn(hex: string) {
 
 function paint() {
   const root = document.documentElement;
-  const { theme, weight } = chosen;
+  const { theme, weight, font } = chosen;
   const made = trying ?? custom.find((item) => theme === `custom:${item.id}`);
   const accent = made?.accent ?? chosen.accent;
   root.dataset.weight = weight;
+  root.dataset.font = font;
   for (const name of MADE) root.style.removeProperty(name);
   // A made theme colours the whole app itself.
   if (made) root.dataset.made = "yes";
@@ -100,11 +107,12 @@ function paint() {
   }
 }
 
-export function applyAppearance(theme: string | undefined, accent: string | undefined, weight: string | undefined) {
+export function applyAppearance(theme: string | undefined, accent: string | undefined, weight: string | undefined, font: string | undefined) {
   chosen = {
     theme: theme && (THEMES.some(([id]) => id === theme) || theme.startsWith("custom:")) ? theme : "dark",
     accent: /^#[0-9a-f]{6}$/i.test(accent ?? "") ? accent! : DEFAULT_ACCENT,
     weight: WEIGHTS.some(([id]) => id === weight) ? (weight as Weight) : "normal",
+    font: FONTS.some(([id]) => id === font) ? (font as Font) : "geist",
   };
   localStorage.setItem(KEY, JSON.stringify(chosen));
   paint();

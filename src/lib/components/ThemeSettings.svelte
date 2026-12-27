@@ -2,11 +2,11 @@
   // Choosing a theme, and making your own.
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { ACCENTS, DEFAULT_ACCENT, THEMES, WEIGHTS, applyAppearance, contrast, previewTheme, setThemes, type CustomTheme } from "../appearance";
+  import { ACCENTS, DEFAULT_ACCENT, FONTS, THEMES, WEIGHTS, applyAppearance, contrast, previewTheme, setThemes, type CustomTheme } from "../appearance";
 
-  let { theme, accent, weight, onSet }: {
-    theme: string; accent: string; weight: string;
-    onSet: (key: "theme" | "accent" | "text_weight", value: string) => Promise<void>;
+  let { theme, accent, weight, font, onSet }: {
+    theme: string; accent: string; weight: string; font: string;
+    onSet: (key: "theme" | "accent" | "text_weight" | "font", value: string) => Promise<void>;
   } = $props();
 
   const COLOURS: [keyof CustomTheme, string][] = [
@@ -62,7 +62,7 @@
     draft = null;
     previewTheme(null);
     await onSet("theme", `custom:${made.id}`);
-    applyAppearance(`custom:${made.id}`, accent, weight);
+    applyAppearance(`custom:${made.id}`, accent, weight, font);
   }
 
   async function remove(item: CustomTheme) {
@@ -130,7 +130,7 @@
       {/each}
       <label class="pick">Your Own
         <input type="color" value={accent || DEFAULT_ACCENT}
-          oninput={(event) => applyAppearance(theme, event.currentTarget.value, weight)}
+          oninput={(event) => applyAppearance(theme, event.currentTarget.value, weight, font)}
           onchange={(event) => void onSet("accent", event.currentTarget.value)} />
       </label>
     </div>
@@ -139,7 +139,14 @@
 
 <section class="card">
   <h2>Text</h2>
-  <p>How heavy the writing is.</p>
+  <p>The font, and how heavy the writing is.</p>
+  <div class="fonts" role="group" aria-label="Font">
+    {#each FONTS as [id, title, hint] (id)}
+      <button type="button" data-sample={id} aria-pressed={(font || "geist") === id} onclick={() => void onSet("font", id)}>
+        <b aria-hidden="true">Aa 123</b><span>{title}</span><small>{hint}</small>
+      </button>
+    {/each}
+  </div>
   <div class="weights" role="group" aria-label="Text Weight">
     {#each WEIGHTS as [id, title] (id)}
       <button type="button" aria-pressed={(weight || "normal") === id} onclick={() => void onSet("text_weight", id)}>{title}</button>
@@ -148,6 +155,15 @@
 </section>
 
 <style>
+  .fonts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .fonts button { display: grid; justify-items: start; gap: 2px; min-width: 190px; padding: 12px 14px; text-align: start; }
+  .fonts button[aria-pressed="true"] { border-color: var(--kmd-accent); box-shadow: inset 0 0 0 1px var(--kmd-accent); }
+  .fonts small { color: var(--kmd-muted); font-size: 11.5px; }
+  /* Each card is written in its own font, whichever is in use. */
+  .fonts b { font-size: 22px; }
+  .fonts [data-sample="geist"] :is(b, span) { font-family: "Geist", sans-serif; }
+  .fonts [data-sample="mono"] :is(b, span) { font-family: "Geist Mono", monospace; }
+  .fonts [data-sample="system"] :is(b, span) { font-family: "Segoe UI", system-ui, sans-serif; }
   p, small { color: var(--kmd-muted); font-size: 12.5px; }
   p { margin: 2px 0 12px; }
   .themes { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }

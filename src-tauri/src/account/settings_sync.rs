@@ -36,6 +36,8 @@ pub struct Preferences {
     pub accent: String,
     /// "normal", "bold" or "black".
     pub text_weight: String,
+    /// "geist", "mono" or "system".
+    pub font: String,
 }
 
 impl Default for Preferences {
@@ -54,6 +56,7 @@ impl Default for Preferences {
             theme: "dark".into(),
             accent: "#9d6bff".into(),
             text_weight: "normal".into(),
+            font: "geist".into(),
         }
     }
 }

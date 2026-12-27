@@ -10,6 +10,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: The app uses the Geist font from the KimDog website, built in so it looks the same on every PC.
 - Improved: A new title bar with the current page and a search box in the middle.
 - Bug Fix: The Light theme now covers the whole app, including the title bar, sidebar and temperatures.
+- New: Choose the font under Appearance: Geist, Geist Mono or your Windows default.
 - New: Pick from five sounds for device connections, notifications and alerts, each with a preview.
 - New: choose your units in Settings: miles or kilometres, °C or °F, kilograms, pounds or tonnes, PSI or bar, and a 12 or 24-hour clock.
 - New: Settings > Audio, with separate switches and volumes for notification, alert and connection sounds.

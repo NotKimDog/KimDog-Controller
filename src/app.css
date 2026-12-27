@@ -88,6 +88,16 @@
   --panel: #000000;
 }
 
+/* The font, chosen under Appearance. Geist is the one set above. */
+:root[data-font="mono"] { --font: "Geist Mono", "Consolas", monospace; --font-display: "Geist Mono", "Consolas", monospace; }
+:root[data-font="system"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-numeric: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", system-ui, sans-serif;
+}
+/* Only plain Segoe UI's family goes up to Black. */
+:root[data-font="system"][data-weight="black"] { --font: "Segoe UI", system-ui, sans-serif; --font-display: "Segoe UI", system-ui, sans-serif; }
+
 /* Text weight, chosen under Appearance. It has to win over each component's own. */
 :root[data-weight="bold"] * { font-weight: 700 !important; }
 :root[data-weight="black"] * { font-weight: 900 !important; }

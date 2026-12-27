@@ -14,7 +14,7 @@
   import { open } from "@tauri-apps/plugin-shell";
 
   type Info = {name:string;version:string;stage:string;platform:string};
-  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string};
+  type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string;font:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
   type Section = "General" | "Appearance" | "Units" | "Audio" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
@@ -132,7 +132,7 @@
       await invoke("save_application_settings", { settings });
       privacy.enabled = settings.privacy_mode;
       onPreferences(settings);
-      applyAppearance(settings.theme, settings.accent, settings.text_weight);
+      applyAppearance(settings.theme, settings.accent, settings.text_weight, settings.font);
       await syncNow();
     } catch (reason) { sync = ""; error = String(reason); }
   }
@@ -155,7 +155,7 @@
   </label>
 {/snippet}
 
-{#snippet pref(key: Exclude<keyof Preferences, "theme" | "accent" | "text_weight">, icon: string, title: string, hint: string)}
+{#snippet pref(key: Exclude<keyof Preferences, "theme" | "accent" | "text_weight" | "font">, icon: string, title: string, hint: string)}
   {#if preferences}{@render row(icon, title, hint, preferences[key], (value) => void set(key, value))}{/if}
 {/snippet}
 
@@ -212,7 +212,7 @@
         </div>
         <p class="hint">Shortcuts: Ctrl+1 to Ctrl+9 switch pages in sidebar order, Ctrl+, opens Settings.</p>
       {:else if section === "Appearance" && preferences}
-        <ThemeSettings theme={preferences.theme || "dark"} accent={preferences.accent} weight={preferences.text_weight}
+        <ThemeSettings theme={preferences.theme || "dark"} accent={preferences.accent} weight={preferences.text_weight} font={preferences.font}
           onSet={set} />
         <section class="card">
           {@render heading("sidebar", "Layout", "How much fits on screen.")}
