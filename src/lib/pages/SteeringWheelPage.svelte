@@ -6,6 +6,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import DeviceStage from "../components/DeviceStage.svelte";
   import { keep, recall } from "../page-cache";
+  import { rig } from "../rig-cache.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
   import RgbPanel from "../components/RgbPanel.svelte";
   import { privacy } from "../privacy.svelte";
@@ -24,7 +25,7 @@
   let message = $state("");
   let failed = $state(false);
   let busy = $state(false);
-  let rim = $state("");
+  let rim = $state(rig.devices?.find((device) => device.kind === "wheel")?.id ?? "");
   const shown = $derived(wheel?.settings.filter((setting) => setting.tab === tab) ?? []);
   const sections = $derived([...new Set(shown.map((setting) => setting.section))]);
 

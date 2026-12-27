@@ -1,3 +1,5 @@
+pub mod visitors;
+
 use crate::{state::AppState, telemetry::TelemetryStatus};
 use parking_lot::{Condvar, Mutex};
 use std::{
@@ -41,6 +43,7 @@ struct HttpRequest {
     path: String,
     origin: Option<String>,
     host: Option<String>,
+    agent: String,
     has_body: bool,
 }
 
@@ -323,6 +326,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
     let mut path = String::new();
     let mut origin = None;
     let mut host = None;
+    let mut agent = String::new();
     let mut has_body = false;
     let mut first_line = true;
     loop {
@@ -369,6 +373,8 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
                 origin = Some(value.to_owned());
             } else if name.eq_ignore_ascii_case("host") {
                 host = Some(value.to_owned());
+            } else if name.eq_ignore_ascii_case("user-agent") {
+                agent = value.to_owned();
             } else if name.eq_ignore_ascii_case("content-length") {
                 has_body = value.parse::<usize>().unwrap_or(1) > 0;
             } else if name.eq_ignore_ascii_case("transfer-encoding") {
@@ -381,6 +387,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<HttpRequest>> 
         path,
         origin,
         host,
+        agent,
         has_body,
     }))
 }
@@ -629,7 +636,13 @@ fn serve(
                 ),
             }
         }
-        "/api/telemetry/events" if !head_only => stream_events(stream, hub, cors),
+        "/api/telemetry/events" if !head_only => {
+            let visitor = stream
+                .peer_addr()
+                .ok()
+                .and_then(|peer| visitors::describe(peer.ip(), &request.agent, requested_path));
+            stream_events(stream, hub, cors, visitor)
+        }
         "/api/telemetry/events" => respond(
             &stream,
             "405 Method Not Allowed",
@@ -753,7 +766,12 @@ fn publish_events(state: Arc<AppState>, hub: Arc<EventHub>) {
     }
 }
 
-fn stream_events(mut stream: TcpStream, hub: Arc<EventHub>, cors: &str) {
+fn stream_events(
+    mut stream: TcpStream,
+    hub: Arc<EventHub>,
+    cors: &str,
+    visitor: Option<visitors::Visitor>,
+) {
     let _ = stream.set_read_timeout(None);
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_nodelay(true);
@@ -765,6 +783,9 @@ fn stream_events(mut stream: TcpStream, hub: Arc<EventHub>, cors: &str) {
     }
 
     let (client_id, events) = hub.subscribe();
+    if let Some(visitor) = visitor {
+        visitors::arrived(client_id, visitor);
+    }
     loop {
         match events.receive(HEARTBEAT_INTERVAL) {
             Some(body) => {
@@ -784,4 +805,5 @@ fn stream_events(mut stream: TcpStream, hub: Arc<EventHub>, cors: &str) {
         }
     }
     hub.unsubscribe(client_id);
+    visitors::left(client_id);
 }

@@ -63,7 +63,10 @@ export function makerMark(name: string): string | undefined {
 export function cdnPicture(name: string) {
   if (name.startsWith("Logitech ")) {
     const match = LOGITECH.find(([pattern]) => pattern.test(name));
-    return match ? `${ARTWORK}Logitech/${match[1]}.webp` : "";
+    if (match) return `${ARTWORK}Logitech/${match[1]}.webp`;
+    // Keyboards, mice and the rest are filed under their own names.
+    const file = name.slice(9).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return `${ARTWORK}Logitech/${file}.png`;
   }
   if (name.startsWith("Thrustmaster ")) {
     const file = THRUSTMASTER.find(([pattern]) => pattern.test(name))?.[1];

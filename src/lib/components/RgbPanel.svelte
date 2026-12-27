@@ -4,6 +4,7 @@
   import Spinner from "./Spinner.svelte";
   import { onMount } from "svelte";
   import WheelButtons, { type Buttons } from "./WheelButtons.svelte";
+  import { rig } from "../rig-cache.svelte";
   import EffectsPanel from "./EffectsPanel.svelte";
   import EffectPicker from "./EffectPicker.svelte";
   import * as info from "../effect-info";
@@ -45,10 +46,13 @@
   let effectSet = $state("");
   const setRules = $derived(effectSet ? draft?.effect_sets[effectSet] : undefined);
   // Button colours appear only once the wheel reports that it has them.
-  let buttons = $state<Buttons | null>(null);
+  // Read at startup, so they are here as the page opens; asked once more below.
+  // svelte-ignore state_referenced_locally
+  let buttons = $state<Buttons | null>(ambient ? null : structuredClone($state.snapshot(rig.buttons)));
   let buttonsChecked = false;
   let buttonsBusy = false;
-  let buttonsRim = $state<string>();
+  // svelte-ignore state_referenced_locally
+  let buttonsRim = $state<string | undefined>(ambient ? undefined : rig.buttonsRim);
   let buttonPixels = $state<number[][]>([]);
   // Each rim keeps its own startup. Without a rim, the general choice is shown.
   const own = $derived({
@@ -112,7 +116,11 @@
         if (tab === "Buttons") tab = "Standby";
       }
       if (buttonsChecked) return;
-      buttons = await invoke<Buttons | null>("get_wheel_buttons");
+      const found = await invoke<Buttons | null>("get_wheel_buttons");
+      // Left alone when nothing changed, so an edit under way is not reset.
+      if (JSON.stringify(found) !== JSON.stringify($state.snapshot(buttons))) buttons = found;
+      rig.buttons = found;
+      rig.buttonsRim = rim;
       buttonsChecked = true;
     } catch {
       // No wheel yet, or another tool holds the port: try again later.
@@ -473,7 +481,7 @@
         {#if tab === "Buttons" && buttons && options}
           <div class="cards buttons-grid">
             {#key buttons.model}
-              <WheelButtons {buttons} {options} {apply} bind:draft={() => draft!, (value) => (draft = value)} onSaved={(saved) => (buttons = saved)} />
+              <WheelButtons {buttons} {options} {apply} bind:draft={() => draft!, (value) => (draft = value)} onSaved={(saved) => (buttons = rig.buttons = saved)} />
             {/key}
           </div>
         {:else if tab === "Standby"}

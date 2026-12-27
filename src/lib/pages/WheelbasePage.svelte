@@ -3,6 +3,7 @@
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
+  import { settingsRead } from "../rig-cache.svelte";
   import Equaliser from "../components/Equaliser.svelte";
   import InfoTip from "../components/InfoTip.svelte";
   import ForceCurve from "../components/ForceCurve.svelte";
@@ -95,6 +96,8 @@
   $effect(() => { if (shownBase) void readBase(shownBase); });
 
   async function readBase(id: string) {
+    const known = settingsRead[id]?.settings;
+    if (known) onBase = structuredClone(known) as OnBase[];
     try { onBase = (await invoke<{ settings: OnBase[] }>("read_device_settings", { id })).settings; }
     catch (reason) { onBase = []; error = String(reason); }
   }

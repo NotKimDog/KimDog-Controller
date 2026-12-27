@@ -297,6 +297,31 @@ pub async fn get_portable_devices() -> Vec<crate::devices::portable::Portable> {
     crate::devices::portable::connected().await
 }
 
+#[tauri::command]
+pub async fn get_peripherals(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<crate::devices::peripherals::Peripheral>, String> {
+    let history = state
+        .documents
+        .join("KimDog Controller")
+        .join("battery-history.json");
+    tauri::async_runtime::spawn_blocking(move || crate::devices::peripherals::connected(&history))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Phones and tablets with the dashboard open over Wi-Fi.
+#[tauri::command]
+pub fn get_visitors() -> Vec<crate::web_server::visitors::Visitor> {
+    crate::web_server::visitors::connected()
+}
+
+/// What to open on a phone or tablet so it shows up.
+#[tauri::command]
+pub fn get_dashboard_address() -> Option<String> {
+    crate::web_server::visitors::lan_address()
+}
+
 #[derive(serde::Serialize)]
 pub struct RoomLight {
     id: String,

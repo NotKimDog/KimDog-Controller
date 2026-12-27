@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { rig } from "../rig-cache.svelte";
   import { repeat } from "../ui.svelte";
   // A large picture of a wheel or stalk, with button numbers that light as you press.
   import { invoke } from "@tauri-apps/api/core";
@@ -64,6 +65,8 @@
   async function showLamps(on: boolean) {
     lamps = on;
     if (!on || colours.length) return;
+    colours = [...(rig.buttons?.colours ?? [])];
+    if (colours.length) return;
     try { colours = (await invoke<{ colours: string[] } | null>("get_wheel_buttons"))?.colours ?? []; }
     catch { /* The numbers still show without the colours. */ }
   }

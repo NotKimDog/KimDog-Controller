@@ -6,18 +6,17 @@
   import { privacy } from "../privacy.svelte";
   import Spinner from "./Spinner.svelte";
   import InfoTip from "./InfoTip.svelte";
+  import { settingsRead, type Found, type Setting } from "../rig-cache.svelte";
 
-  type Setting = {
-    key: string; group: string; label: string; min: number; max: number; step: number; unit: string;
-    choices: { label: string; value: number }[]; value: number | null; warning: string | null;
-    colour: boolean; readonly: boolean;
-  };
-  type Found = { settings: Setting[]; calibrations: [string, string][] };
   // `auto` reads on opening; `skip` leaves out settings shown elsewhere, and
   // `only` shows just some of them, with nothing at all if the device has none.
   let { id, auto = false, skip, only }: { id: string; auto?: boolean; skip?: RegExp; only?: RegExp } = $props();
 
-  let found = $state<Found | null>(null);
+  // What was read before shows straight away. Each device gets its own component.
+  // svelte-ignore state_referenced_locally
+  let found = $state<Found | null>(settingsRead[id] ? structuredClone(settingsRead[id]) : null);
+  // Counts changes made here, so a slower read cannot undo one.
+  let changes = 0;
   let busy = $state("");
   let calibrating = $state("");
   let error = $state("");
@@ -26,14 +25,28 @@
   const shown = $derived(found?.settings.filter((setting) => !skip?.test(setting.key) && (only?.test(setting.key) ?? true)) ?? []);
   const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
   const groups = $derived([...new Set(shown.map((setting) => setting.group))]);
-  onMount(() => { if (auto) void read(); });
+  onMount(() => { if (auto) void (found ? refresh() : read()); });
   const fill = (setting: Setting) => `${((setting.value ?? setting.min) - setting.min) / (setting.max - setting.min) * 100}%`;
 
   async function read() {
     busy = "read"; error = ""; saved = "";
-    try { found = await invoke<Found>("read_device_settings", { id }); }
+    try { keep(await invoke<Found>("read_device_settings", { id })); }
     catch (reason) { error = String(reason); }
     finally { busy = ""; }
+  }
+
+  function keep(next: Found) {
+    settingsRead[id] = next;
+    found = structuredClone(next);
+  }
+
+  // Quietly, for changes made elsewhere. What is shown stays if this fails.
+  async function refresh() {
+    const before = changes;
+    try {
+      const next = await invoke<Found>("read_device_settings", { id });
+      if (before === changes && !busy) keep(next);
+    } catch { /* Read Again says why. */ }
   }
 
   async function write(setting: Setting, value: number, input: HTMLInputElement | HTMLSelectElement) {
@@ -43,9 +56,11 @@
       return;
     }
     busy = setting.key; error = ""; saved = "";
+    changes += 1;
     try {
       setting.value = await invoke<number>("write_device_setting", { id, key: setting.key, value });
       saved = `${setting.label} saved on the device.`;
+      if (found) settingsRead[id] = $state.snapshot(found);
     } catch (reason) {
       error = String(reason);
       input.value = String(before);

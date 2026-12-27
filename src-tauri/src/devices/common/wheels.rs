@@ -104,7 +104,7 @@ fn key(vendor: u16, product: u16) -> String {
 }
 
 #[cfg(windows)]
-mod hid {
+pub(crate) mod hid {
     use windows::{
         core::PCWSTR,
         Win32::{
@@ -120,11 +120,12 @@ mod hid {
                     PHIDP_PREPARSED_DATA,
                 },
             },
-            Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE},
+            Foundation::{CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE},
             Storage::FileSystem::{
-                CreateFileW, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ,
-                FILE_SHARE_WRITE, OPEN_EXISTING,
+                CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_FLAG_OVERLAPPED,
+                FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
             },
+            System::IO::{CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED},
         },
     };
 
@@ -227,6 +228,153 @@ mod hid {
                 usize::from(caps.OutputReportByteLength),
             ))
         }
+    }
+
+    /// The way to a receiver's HID++ reports: long ones, and the short ones
+    /// its own registers are asked with.
+    pub struct Channel {
+        long: Open,
+        short: Option<Open>,
+    }
+
+    /// The length of a HID++ long report.
+    const LONG: usize = 20;
+
+    impl Channel {
+        /// Starts a transfer and waits a short while for it to finish.
+        fn transfer(
+            handle: HANDLE,
+            start: impl FnOnce(*mut OVERLAPPED) -> windows::core::Result<()>,
+            wait: u32,
+        ) -> Option<u32> {
+            let mut pending = OVERLAPPED::default();
+            if let Err(error) = start(&mut pending) {
+                if error.code() != ERROR_IO_PENDING.to_hresult() {
+                    return None;
+                }
+            }
+            let mut moved = 0;
+            // SAFETY: `pending` and its buffer outlive the transfer: a late one
+            // is cancelled and waited for before returning.
+            unsafe {
+                if GetOverlappedResultEx(handle, &pending, &mut moved, wait, false).is_err() {
+                    let _ = CancelIoEx(handle, Some(&pending));
+                    let _ = GetOverlappedResult(handle, &pending, &mut moved, true);
+                    return None;
+                }
+            }
+            Some(moved)
+        }
+
+        fn write(handle: HANDLE, report: &[u8]) -> Option<u32> {
+            Self::transfer(
+                handle,
+                // SAFETY: the buffer outlives the transfer, as above.
+                |pending| unsafe { WriteFile(handle, Some(report), None, Some(pending)) },
+                200,
+            )
+        }
+
+        /// The next long reports, until nothing more comes in time.
+        fn replies(&self, wait: u32) -> impl Iterator<Item = [u8; LONG]> + '_ {
+            let handle = self.long.0;
+            // Other traffic may arrive first, so more than one is looked at.
+            std::iter::from_fn(move || {
+                let mut reply = [0u8; LONG];
+                Self::transfer(
+                    handle,
+                    // SAFETY: the buffer outlives the transfer, as above.
+                    |pending| unsafe { ReadFile(handle, Some(&mut reply), None, Some(pending)) },
+                    wait,
+                )?;
+                Some(reply)
+            })
+            .take(8)
+        }
+
+        /// Sends one question to a device and gives back its answer's data.
+        pub fn ask(&self, device: u8, feature: u8, function: u8, data: &[u8]) -> Option<[u8; 16]> {
+            // The low nibble marks the replies meant for us.
+            let tag = function << 4 | 0x0a;
+            let mut report = [0u8; LONG];
+            report[..4].copy_from_slice(&[0x11, device, feature, tag]);
+            report[4..4 + data.len()].copy_from_slice(data);
+            Self::write(self.long.0, &report)?;
+            // A keyboard that has been idle takes a moment to wake its radio.
+            self.replies(1000)
+                .find(|reply| reply[1..4] == [device, feature, tag])
+                .and_then(|reply| reply[4..].try_into().ok())
+        }
+
+        /// Reads what the receiver has stored about a pairing. It answers this
+        /// itself, so it works while the device sleeps.
+        pub fn pairing(&self, entry: u8) -> Option<[u8; 16]> {
+            let short = self.short.as_ref()?;
+            Self::write(short.0, &[0x10, 0xff, 0x83, 0xb5, entry, 0, 0])?;
+            self.replies(150)
+                .find(|reply| reply[1..5] == [0xff, 0x83, 0xb5, entry])
+                .and_then(|reply| reply[4..].try_into().ok())
+        }
+    }
+
+    /// Opens the report channels of each matching product.
+    pub fn open_receivers(vendor: u16, wanted: impl Fn(u16) -> bool) -> Vec<(Channel, u16)> {
+        let mut long = Vec::new();
+        let mut short = Vec::new();
+        for path in paths() {
+            // SAFETY: `path` ends in a zero and outlives the call.
+            let Ok(handle) = (unsafe {
+                CreateFileW(
+                    PCWSTR(path.as_ptr()),
+                    (GENERIC_READ | GENERIC_WRITE).0,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    None,
+                )
+            }) else {
+                continue;
+            };
+            let open = Open(handle);
+            // SAFETY: the structures are the sizes these calls expect, and the
+            // preparsed data is freed after use.
+            let (product, usage) = unsafe {
+                let mut attributes = HIDD_ATTRIBUTES {
+                    Size: std::mem::size_of::<HIDD_ATTRIBUTES>() as u32,
+                    ..Default::default()
+                };
+                let mut data = PHIDP_PREPARSED_DATA::default();
+                if !HidD_GetAttributes(open.0, &mut attributes)
+                    || attributes.VendorID != vendor
+                    || !wanted(attributes.ProductID)
+                    || !HidD_GetPreparsedData(open.0, &mut data)
+                {
+                    continue;
+                }
+                let mut caps = HIDP_CAPS::default();
+                let status = HidP_GetCaps(data, &mut caps);
+                let _ = HidD_FreePreparsedData(data);
+                if status.is_err() || caps.UsagePage != 0xff00 {
+                    continue;
+                }
+                (attributes.ProductID, caps.Usage)
+            };
+            match usage {
+                1 => short.push((open, product)),
+                2 => long.push((open, product)),
+                _ => {}
+            }
+        }
+        long.into_iter()
+            .map(|(long, product)| {
+                let short = short
+                    .iter()
+                    .position(|(_, other)| *other == product)
+                    .map(|at| short.remove(at).0);
+                (Channel { long, short }, product)
+            })
+            .collect()
     }
 
     pub fn send(vendor: u16, product: u16, id: u8, reports: &[Vec<u8>]) -> Result<(), String> {

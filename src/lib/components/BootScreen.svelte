@@ -8,6 +8,7 @@
   import { findUpdate } from "../updates";
   import { remember } from "../device-status.svelte";
   import { privacy } from "../privacy.svelte";
+  import { gather, type Device } from "../rig-cache.svelte";
 
   let { active, version, onEnter, onFail }: {
     active: boolean; version: string; onEnter: () => void; onFail: (reason: string) => void;
@@ -16,7 +17,6 @@
   type Status = "waiting" | "running" | "ready" | "idle" | "attention";
   type Step = { label: string; status: Status; detail: string };
   type Check = { id: string; status: "attention" | "idle" | "ready"; detail: string };
-  type Device = { id: string; name: string; kind: string; connected: boolean; manufacturer: string };
 
   const step = (label: string): Step => ({ label, status: "waiting", detail: "Waiting" });
   const steps = $state({
@@ -26,6 +26,7 @@
     account: step("Your Account"),
     drivers: step("Drivers"),
     gear: step("Finding your gear"),
+    memory: step("Reading your gear"),
     engines: step("Hardware and Telemetry"),
   });
   const list = Object.values(steps);
@@ -156,6 +157,7 @@
   /** Starts the workers, then waits for the base to say which wheel is on it. */
   async function hardware() {
     set(steps.gear, "running", "Looking at USB and serial ports…");
+    set(steps.memory, "waiting", "Waiting for your gear");
     set(steps.engines, "running", "Starting…");
     const checks = await invoke<Check[]>("begin_runtime");
     const check = (id: string) => checks.find((item) => item.id === id);
@@ -179,6 +181,15 @@
     if (pitHouse) set(steps.gear, "attention", "Pit House is open · close it so KimDog can talk to your gear");
     else if (!devices.length) set(steps.gear, "idle", "Nothing plugged in yet · it appears as soon as you do");
     else set(steps.gear, "ready", devices.length === 1 ? "1 device connected" : `${devices.length} devices connected`);
+
+    // Lights, settings and batteries, so no page has to wait for them later.
+    set(steps.memory, "running", "Lights, settings and batteries…");
+    try {
+      await within(gather(devices, !pitHouse), 20000);
+      set(steps.memory, "ready", "Loaded and ready");
+    } catch {
+      set(steps.memory, "idle", "Still reading · carries on in the background");
+    }
   }
 
   async function run() {

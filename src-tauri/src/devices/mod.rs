@@ -1,5 +1,7 @@
+pub mod battery;
 mod brands;
 mod common;
+pub mod peripherals;
 pub mod portable;
 
 pub use brands::moza::{bluetooth, firmware, protocol, settings};

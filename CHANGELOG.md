@@ -61,6 +61,11 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: KimDog sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
 - Bug Fix: The pedal travel graph stopped short of the left edge.
 - Improved: Bigger wheel and stalk pictures, so the button numbers are easier to read.
+- New: Logitech keyboards and mice on a USB receiver, such as the K400 Plus, show in All Devices with their battery level and an estimate of how long is left.
+- New: A phone or tablet on Wi-Fi shows in All Devices while it has the dashboard open. The address to open is at the top of the page.
+- New: Keyboard and mouse batteries are drawn green, amber or red, and fill from left to right while charging.
+- Improved: The startup screen now reads your gear, lights and batteries, so pages show them straight away.
+- New: Click a phone or tablet in All Devices to see its maker, model, USB details and whether file transfer and USB debugging are on.
 
 ## 0.1.4 - 2026-12-27
 - New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
