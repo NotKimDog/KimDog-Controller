@@ -118,6 +118,7 @@ pub async fn scan_devices(state: State<'_, Arc<AppState>>) -> Result<Vec<DeviceS
     tauri::async_runtime::spawn_blocking(move || {
         let devices = devices::scan_devices();
         *state.devices.write() = devices.clone();
+        crate::devices::settings::bluetooth_on_once(&state);
         with_rim(&state, devices)
     })
     .await

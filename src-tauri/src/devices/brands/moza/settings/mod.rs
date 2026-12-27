@@ -572,6 +572,35 @@ fn write_setting(state: &AppState, id: &str, key: &str, value: f64) -> Result<f6
     })
 }
 
+/// Switches the base's Bluetooth on the first time KimDog sees it. It is done
+/// once, so a later choice to switch it off is left alone.
+pub(crate) fn bluetooth_on_once(state: &AppState) {
+    let marker = state.documents.join("KimDog Controller/base-bluetooth-set");
+    if marker.exists() {
+        return;
+    }
+    let base = state
+        .devices
+        .read()
+        .iter()
+        .find(|device| {
+            device.connected
+                && device.kind == DeviceKind::Wheelbase
+                && device.manufacturer.eq_ignore_ascii_case("MOZA")
+        })
+        .map(|device| device.id.clone());
+    let Some(id) = base else { return };
+    // A failure, such as Pit House holding the port, is tried again next scan.
+    match write_setting(state, &id, "bluetooth", 85.0) {
+        Ok(_) => {
+            if let Err(error) = crate::presets::atomic_save(&marker, b"") {
+                tracing::warn!("Could not note that the base's Bluetooth was set: {error}");
+            }
+        }
+        Err(error) => tracing::debug!("Base Bluetooth left as it is: {error}"),
+    }
+}
+
 fn run_calibration(state: &AppState, id: &str, name: &str, start: bool) -> Result<(), String> {
     let target = target(state, id)?;
     let calibration = calibrations(&target.kind)

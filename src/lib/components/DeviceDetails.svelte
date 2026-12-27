@@ -35,6 +35,7 @@
   let inputs = $state<Inputs | null>(null);
   let copied = $state(false);
   let health = $state<BaseHealth | null>(null);
+  let bluetooth = $state<string | null>(null);
   const adjustable = $derived(device.manufacturer === "MOZA" && (["wheelbase", "wheel", "pedals", "handbrake", "shifter", "meter"].includes(device.kind) || /hub/i.test(device.name)));
   let error = $state("");
 
@@ -49,6 +50,7 @@
       ["Name", device.name], ["Model", device.model], ["Type", type[0]], ["Manufacturer", maker],
     ])],
     ["Connection", present([
+      ["Bluetooth name", bluetooth && (privacy.enabled ? "Hidden" : bluetooth)],
       ["Connected", details?.through ? `Through the ${details.through}` : "Directly by USB"],
       ["Port", details?.through ? null : device.port],
       ["USB vendor ID", details?.usb ? hex(details.usb.vendor) : null],
@@ -97,6 +99,10 @@
       finally { busy = false; }
     };
     void read().then(live);
+    // Asked once: it never changes. Left out if it cannot be read just now.
+    if (device.kind === "wheelbase" && device.manufacturer === "MOZA") {
+      invoke<string>("get_base_bluetooth_name", { id: device.id }).then((name) => bluetooth = name, () => {});
+    }
     const stops = [every(1500, read), every(60, live)];
     return () => stops.forEach((stop) => stop());
   });

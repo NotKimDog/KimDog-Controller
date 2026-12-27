@@ -1,7 +1,7 @@
 mod brands;
 mod common;
 
-pub use brands::moza::{firmware, protocol, settings};
+pub use brands::moza::{bluetooth, firmware, protocol, settings};
 pub use brands::{logitech, moza, thrustmaster};
 #[cfg(windows)]
 use common::usb_names;

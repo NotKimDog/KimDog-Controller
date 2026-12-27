@@ -1,6 +1,6 @@
 <script lang="ts">
   // What is stored on the pedals, handbrake or shifter itself, next to live input.
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { keep, recall } from "../page-cache";
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
@@ -15,7 +15,8 @@
   type Found = { settings: Setting[]; calibrations: [string, string][] };
   type Device = { id: string; kind: string; manufacturer: string; name: string; connected: boolean };
   // `live` is percent per pedal (throttle, brake, clutch) or the lever. `gear` 0 is reverse.
-  let { kind, live = [], gear = null }: { kind: Kind; live?: (number | null)[]; gear?: number | null } = $props();
+  // `extra` sits at the top of the shifter's right-hand column.
+  let { kind, live = [], gear = null, extra }: { kind: Kind; live?: (number | null)[]; gear?: number | null; extra?: Snippet } = $props();
 
   const HISTORY_MS = 5000;
   const COLOURS = ["var(--kmd-live)", "var(--kmd-warning)", "var(--kmd-accent)"];
@@ -174,11 +175,25 @@
   </figure>
 {/snippet}
 
+{#snippet gate()}
+  <section class="card gatecard">
+    <svg class="gate" viewBox="0 0 200 130" role="img" aria-label={gear === null ? "Neutral" : `Gear ${GATE[gear]?.[0]}`}>
+      <path d="M20,30V65H180V30M60,30V100M100,30V100M140,30V100" />
+      {#each GATE as [name, x, y], index (name)}
+        <text {x} y={y < 60 ? 14 : 124} class:on={gear === index}>{name}</text>
+      {/each}
+      <circle cx="0" cy="0" r="12" style:transform="translate({gear === null ? 100 : GATE[gear][1]}px, {gear === null ? 65 : GATE[gear][2] < 60 ? 30 : 100}px)" />
+    </svg>
+    <strong class="letter" aria-hidden="true">{gear === null ? "N" : GATE[gear][0]}</strong>
+  </section>
+{/snippet}
+
 <div class="panel {kind}">
 {#if !device}
   <div class="card empty">
     {#if !looked}<Spinner label="Looking for the device…" />{:else}<Spinner size={28} label={`No MOZA ${kind} connected. Waiting for it to be plugged in…`} />{/if}
   </div>
+  {#if kind === "shifter"}<div class="side">{@render extra?.()}{@render gate()}</div>{/if}
 {:else}
   <section class="card top">
     <div class="art"><DeviceArt {kind} name={device.name} /></div>
@@ -196,27 +211,44 @@
         <button type="button" onclick={() => (peak = 0)}>Reset</button>
       </div>
     {/if}
-    {#if kind === "shifter"}
-      <svg class="gate" viewBox="0 0 200 120" role="img" aria-label={gear === null ? "Neutral" : `Gear ${GATE[gear]?.[0]}`}>
-        <path d="M20,20V60H180V20M60,20V100M100,20V100M140,20V100" />
-        {#each GATE as [name, x, y], index (name)}
-          <g class:on={gear === index}><circle cx={x} cy={y} r="13" /><text {x} y={y + 5}>{name}</text></g>
-        {/each}
-        {#if gear === null}<g class="on"><circle cx="100" cy="60" r="15" /><text x="100" y="65">N</text></g>{/if}
-      </svg>
-    {/if}
   </section>
 
   {#if error}<p class="error wide" role="alert">{privacy.text(error)}</p>{/if}
   {#if message}<p class="saved wide" role="status">{message}</p>{/if}
   {#if !found && busy}<Spinner label="Asking the device…" />{/if}
 
-  <!-- A sequential shifter's lights and paddle mode. Nothing shows for the H-pattern. -->
-  {#if kind === "shifter" && found}
-    {#key device.id}<div class="wide"><DeviceSettings id={device.id} auto only={/^(paddleSync|light)/} /></div>{/key}
+  {#if kind === "shifter"}
+    <div class="side">
+      {@render extra?.()}
+      {#if found}
+        {@const direction = get("direction")}
+        {#if direction || found.calibrations.length}
+          <section class="card rows">
+            {#if direction}
+              <label class="toggle"><span>Reverse shift direction</span>
+                <input type="checkbox" checked={direction.value === 1} disabled={busy}
+                  onchange={(event) => change([["direction", event.currentTarget.checked ? 1 : 0]])} /></label>
+            {/if}
+            {#each found.calibrations as [name, how] (name)}
+              {#if calibrating === name}
+                <div class="running"><span>{how}</span><button class="primary" type="button" disabled={busy} onclick={() => calibrate(name, false)}>Done</button></div>
+              {:else}
+                <div class="toggle"><span>Calibrate</span><button type="button" disabled={busy || !!calibrating} onclick={() => calibrate(name, true, how)}>Start calibration</button></div>
+              {/if}
+            {/each}
+          </section>
+        {/if}
+      {/if}
+      {@render gate()}
+    </div>
+    <!-- A sequential shifter's lights and paddle mode. Nothing shows for the H-pattern. -->
+    {#if found}
+      {#key device.id}<div class="wide"><DeviceSettings id={device.id} auto only={/^(paddleSync|light)/} /></div>{/key}
+    {/if}
   {/if}
 
   {#if found}
+    {#if kind !== "shifter"}
     <div class="columns">
       {#each sections as [title, prefix, index] (title)}
         {@const curve = curveOf(prefix)}
@@ -292,26 +324,8 @@
         </section>
       {/each}
 
-      {#if kind === "shifter"}
-        {@const direction = get("direction")}
-        <section class="card">
-          <h3>Shifter</h3>
-          {#if direction}
-            <label class="toggle"><span>Reverse shift direction</span>
-              <input type="checkbox" checked={direction.value === 1} disabled={busy}
-                onchange={(event) => change([["direction", event.currentTarget.checked ? 1 : 0]])} /></label>
-          {/if}
-          {#each found.calibrations as [name, how] (name)}
-            {#if calibrating === name}
-              <div class="running"><span>{how}</span><button class="primary" type="button" disabled={busy} onclick={() => calibrate(name, false)}>Done</button></div>
-            {:else}
-              <button type="button" disabled={busy || !!calibrating} onclick={() => calibrate(name, true, how)}>Calibrate</button>
-            {/if}
-          {/each}
-          <p>The gear shown on the gate comes from the mapping on the vJoy output tab.</p>
-        </section>
-      {/if}
     </div>
+    {/if}
     <p class="wide">Stored on the hardware, so every game gets it. A change is written as soon as you make it, then read back.</p>
   {/if}
 {/if}
@@ -333,12 +347,15 @@
   figcaption span { display: flex; align-items: center; gap: 6px; }
   figcaption i { width: 10px; height: 3px; border-radius: 2px; }
   figcaption b { color: var(--kmd-text); min-width: 3em; font-variant-numeric: tabular-nums; }
-  .gate { width: 260px; margin-left: auto; }
-  .gate path { fill: none; stroke: var(--kmd-stroke-hover); stroke-width: 5; stroke-linecap: round; }
-  .gate circle { fill: var(--kmd-canvas); stroke: var(--kmd-stroke-hover); stroke-width: 1.5; }
+  .side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .rows { display: grid; gap: 14px; }
+  .gatecard { display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 24px; padding-block: 36px; }
+  .gate { width: 100%; max-width: 320px; overflow: visible; }
+  .gate path { fill: none; stroke: var(--kmd-stroke-hover); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
   .gate text { fill: var(--kmd-muted); font-size: 13px; font-weight: 700; text-anchor: middle; }
-  .gate .on circle { fill: var(--kmd-accent); stroke: #fff; }
-  .gate .on text { fill: #fff; }
+  .gate text.on { fill: var(--kmd-accent); }
+  .gate circle { fill: var(--kmd-accent); filter: drop-shadow(0 0 7px var(--kmd-glow)); transition: transform 0.14s ease-out; }
+  .letter { min-width: 1.2em; font-family: var(--font-numeric); font-size: 108px; font-style: italic; line-height: 1; text-align: center; color: var(--kmd-accent); text-shadow: 0 0 24px color-mix(in srgb, var(--kmd-glow) 55%, transparent); }
   .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; }
   .columns .card { display: grid; gap: 12px; container-type: inline-size; }
   .body, .options { display: grid; gap: 12px; align-content: start; min-width: 0; }
@@ -362,7 +379,6 @@
     .handbrake .about, .shifter .about { justify-items: center; }
     .shifter .art { width: 100%; height: 340px; }
     .handbrake .art { width: 100%; height: 300px; }
-    .shifter .gate { width: 100%; max-width: 380px; margin: 0; }
   }
   .head, .toggle, .slider span { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .head b, output { font-family: var(--font-numeric); }

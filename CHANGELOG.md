@@ -5,6 +5,9 @@ Write what changed under Unreleased, in plain words for the people using the app
 
 ## Unreleased
 - The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
+- The wheel base's Bluetooth is switched on the first time KimDog sees it. Turn it off and it stays off.
+- Device manager shows the name your wheel base uses on Bluetooth.
+- A new Shifter screen: blip strength and length with Short, Full and Long, calibration, and a live gear gate.
 - Play a startup tune to hear it, and two extra paddle modes on rims that report them.
 - More MOZA settings, shown when your device has them: force feedback smoothing, startup tune, wheel button combinations, sequential shifter lights and paddle mode, Universal Hub ports, and dash lights, colours and rev points.
 - Cards under Your rig on Home light up with your accent colour when you point at them.

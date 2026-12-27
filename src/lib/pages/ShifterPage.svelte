@@ -89,8 +89,6 @@
       const settings = $state.snapshot(draft);
       settings.source_buttons = settings.source_buttons.map((button) => button || 0);
       settings.output_buttons = settings.output_buttons.map((button) => button || 0);
-      settings.blip_percent = Math.min(100, Math.max(0, Math.round(settings.blip_percent || 0)));
-      settings.blip_ms = Math.min(1000, Math.max(0, Math.round(settings.blip_ms || 0)));
       await invoke("save_shifter", { settings });
       saved = "Shifter settings saved.";
       await refresh();
@@ -101,6 +99,27 @@
     }
   }
 
+  // The blip applies as soon as it is changed. The saved gear mapping is sent
+  // with it, so edits not yet saved on the other tab stay unsaved.
+  const PRESETS = [["Short", 150], ["Full", 500], ["Long", 900]] as const;
+  const blipPercent = $derived(draft?.blip_percent || 80);
+  const blipTime = $derived(draft?.blip_ms || 300);
+
+  async function setBlip(change: Partial<Settings>) {
+    if (!draft || !view) return;
+    const blip = { blip: draft.blip, blip_percent: blipPercent, blip_ms: blipTime, ...change };
+    Object.assign(draft, blip);
+    error = "";
+    try {
+      await invoke("save_shifter", { settings: { ...$state.snapshot(view.settings), ...blip } });
+      await refresh();
+    } catch (reason) {
+      error = String(reason);
+    }
+  }
+
+  const slid = (value: number, min: number, max: number) => `${(value - min) / (max - min) * 100}%`;
+
   onMount(() => {
     if (!supported) return;
     void refresh();
@@ -109,6 +128,29 @@
   });
 </script>
 
+{#snippet blipCard()}
+  {#if draft && view}
+    <section class="card blip">
+      <label class="line"><span>Auto downshift throttle blip</span>
+        <span>{draft.blip ? "On" : "Off"} <input type="checkbox" checked={draft.blip} onchange={(event) => setBlip({ blip: event.currentTarget.checked })} /></span></label>
+      <label class="slider"><span class="line">Blip output<output>{blipPercent}%</output></span>
+        <input type="range" min="0" max="100" value={blipPercent} disabled={!draft.blip} style="--fill:{slid(blipPercent, 0, 100)}"
+          oninput={(event) => draft && (draft.blip_percent = Number(event.currentTarget.value))}
+          onchange={(event) => setBlip({ blip_percent: Number(event.currentTarget.value) })} /></label>
+      <label class="slider"><span class="line">Blip duration<output>{blipTime} ms</output></span>
+        <input type="range" min="100" max="1000" step="10" value={blipTime} disabled={!draft.blip} style="--fill:{slid(blipTime, 100, 1000)}"
+          oninput={(event) => draft && (draft.blip_ms = Number(event.currentTarget.value))}
+          onchange={(event) => setBlip({ blip_ms: Number(event.currentTarget.value) })} /></label>
+      <div class="line">
+        {#each PRESETS as [name, ms] (name)}
+          <button type="button" disabled={!draft.blip} aria-pressed={blipTime === ms} onclick={() => setBlip({ blip_ms: ms })}>{name}</button>
+        {/each}
+      </div>
+      <p>Raises the {output} throttle for a moment when you drop one gear. It needs your gears captured on the {linux ? "Virtual output" : "vJoy output"} tab, {output} pedal output on and your game using that throttle. Some online games do not allow input assists.</p>
+    </section>
+  {/if}
+{/snippet}
+
 <div class="page wide">
   <header><h1>Shifter</h1><p>Map reverse and gears 1–7 to buttons on {linux ? "KimDog Virtual Controller" : "vJoy Device 1"}.</p></header>
   <div class="tabs" role="tablist">
@@ -116,7 +158,7 @@
     <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual output" : "vJoy output"}</button>
   </div>
   {#if tab === "device"}
-    <HardwarePanel kind="shifter" gear={view?.gear ?? null} />
+    <HardwarePanel kind="shifter" gear={view?.gear ?? null} extra={supported ? blipCard : undefined} />
   {:else if !supported}
     <p>vJoy shifter output is available on Windows and Linux.</p>
   {:else if draft && view}
@@ -154,18 +196,6 @@
         {#if binding !== null}<p role="status">Return the shifter to neutral, then select {gears[binding]}.</p>{/if}
         <p>Use 0 for unassigned. Gear mappings take priority over other mappings to the same output button.</p>
       </section>
-      <section class="card">
-        <label><input type="checkbox" bind:checked={draft.blip} onchange={() => {
-          if (draft) { draft.blip_percent ||= 35; draft.blip_ms ||= 150; }
-        }} /> Blip the throttle on a downshift</label>
-        <p>Raises the {output} throttle for a moment when you drop one gear. It needs {output} pedal output on, with your game using that throttle. Some online games do not allow input assists, so check theirs first.</p>
-        {#if draft.blip}
-          <div class="row">
-            <label>Throttle % <input type="number" min="1" max="100" bind:value={draft.blip_percent} /></label>
-            <label>For milliseconds <input type="number" min="20" max="1000" step="10" bind:value={draft.blip_ms} /></label>
-          </div>
-        {/if}
-      </section>
       <button class="primary" disabled={busy}>Save shifter settings</button>
     </form>
   {:else if !error}
@@ -184,4 +214,10 @@
   .gear-grid { display: grid; align-items: center; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px 12px; }
   input[type="number"] { width: 5.5rem; }
   .error { color: var(--kmd-warning); }
+  .blip { gap: 16px; }
+  .blip .line { display: flex; justify-content: space-between; align-items: center; flex-wrap: nowrap; gap: 10px; }
+  .blip .slider { display: grid; gap: 6px; }
+  .blip output { font-family: var(--font-numeric); }
+  .blip button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
+  .blip p { font-size: 12.5px; margin: 0; }
 </style>

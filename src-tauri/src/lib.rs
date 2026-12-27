@@ -350,6 +350,7 @@ pub fn run() {
             app::requirements::remove_old_vjoy,
             app::requirements::restart_windows,
             restart_app,
+            devices::bluetooth::get_base_bluetooth_name,
             devices::settings::read_device_settings,
             devices::settings::write_device_setting,
             devices::settings::calibrate_device,

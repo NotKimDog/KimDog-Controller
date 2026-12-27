@@ -1,5 +1,6 @@
 //! MOZA gear: found by its serial ports and USB vendor number.
 
+pub mod bluetooth;
 pub mod firmware;
 pub mod pithouse;
 pub mod protocol;

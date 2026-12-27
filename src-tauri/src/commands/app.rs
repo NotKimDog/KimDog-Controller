@@ -438,6 +438,8 @@ pub async fn begin_runtime(
         if starting {
             state.runtime_started.store(true, Ordering::Release);
             crate::games::detection::start(&state, state.documents.clone());
+            let base = state.clone();
+            std::thread::spawn(move || crate::devices::settings::bluetooth_on_once(&base));
             crate::presets::import::start(&state);
             crate::wheelbase::apply::start(&state);
             crate::telemetry::start(&state, app.clone());
