@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clock } from "../units.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
 
@@ -19,7 +20,7 @@
     checking = true;
     try {
       services = await invoke<Service[]>("check_services");
-      checkedAt = new Date().toLocaleTimeString();
+      checkedAt = clock(Date.now(), { second: "2-digit" });
       error = "";
     } catch (reason) {
       error = String(reason);

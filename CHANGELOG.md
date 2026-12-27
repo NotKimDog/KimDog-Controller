@@ -7,6 +7,12 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: choose your units in Settings: miles or kilometres, °C or °F, kilograms, pounds or tonnes, PSI or bar, and a 12 or 24-hour clock.
+- New: Settings > Audio, with separate switches and volumes for notification, alert and connection sounds.
+- Improved: Settings has a new layout with its sections down the side.
+- New: Drive History is saved to your KimDog account when signed in, so it follows you to another PC.
+- Improved: closing a game now clears its telemetry, so the app goes back to showing no game.
+- Improved: car and track names in Drive History are written properly.
 - Improved: KimDog keeps updating at full speed while you play, so it stays live on a second screen.
 - New: a green light beside each Game Effect that the running game is using.
 - Bug Fix: Game Effect strengths are now read correctly while a game is using them.

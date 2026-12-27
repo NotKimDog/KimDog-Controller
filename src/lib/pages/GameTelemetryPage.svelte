@@ -165,7 +165,7 @@
   {#if value != null && Number.isFinite(value) && value >= 0 && unit === "s" && /time|duration/i.test(label)}
     {formatDuration(value)}
   {:else}
-    {format(reading.value, reading.unit === "mph" || reading.unit === "km/h" ? 0 : decimals)}{#if reading.unit && value != null}<small class:percent={reading.unit === "%"}>{reading.unit}</small>{/if}
+    {format(reading.value, reading.unit === "mph" || reading.unit === "km/h" ? 0 : reading.unit === "t" ? 2 : decimals)}{#if reading.unit && value != null}<small class:percent={reading.unit === "%"}>{reading.unit}</small>{/if}
   {/if}
 {/snippet}
 
@@ -173,7 +173,7 @@
   <dl class="readings">
     {#each rows as [label, value, unit, decimals] (label)}
       <div class="reading">
-        <dt title={label}>{label}</dt>
+        <dt title={label.replace(/ \(kg\)$/i, "")}>{label.replace(/ \(kg\)$/i, "")}</dt>
         <dd>{@render readingValue(label, value, unit, decimals)}</dd>
       </div>
     {/each}

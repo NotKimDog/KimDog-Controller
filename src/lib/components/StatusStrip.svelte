@@ -7,6 +7,7 @@
   import NavIcon from "./NavIcon.svelte";
   import { privacy } from "../privacy.svelte";
   import { BANDS, bandOf, baseTemperatures, type BaseHealth } from "../temperatures";
+  import { speedOf, speedUnit, temperature } from "../units.svelte";
   import { every, rest, ui } from "../ui.svelte";
   import { selected } from "../selected-device.svelte";
 
@@ -97,9 +98,9 @@
   {#if base}
     {#if shown}
       <button class="cell temperature" style:--tone={bandOf(shown.celsius).colour}
-        title={temperatures.map((item) => `${item.short}: ${item.celsius} °C`).join("\n")} onclick={() => onNavigate("devices")}>
+        title={temperatures.map((item) => `${item.short}: ${temperature(item.celsius)}`).join("\n")} onclick={() => onNavigate("devices")}>
         <Icon name="thermometer" />
-        <span><small>{shown.short} · {bandOf(shown.celsius).name}</small><b class="tone">{shown.celsius} °C</b></span>
+        <span><small>{shown.short} · {bandOf(shown.celsius).name}</small><b class="tone">{temperature(shown.celsius)}</b></span>
       </button>
     {/if}
   {/if}
@@ -112,7 +113,7 @@
     </span>
     {#if telemetry?.connected}
       <em><b>{gear}</b><small>gear</small></em>
-      <em><b>{telemetry.speed_kmh == null ? "—" : Math.round(telemetry.speed_kmh)}</b><small>km/h</small></em>
+      <em><b>{telemetry.speed_kmh == null ? "—" : Math.round(speedOf(telemetry.speed_kmh))}</b><small>{speedUnit()}</small></em>
       <em class="revs">
         <b>{telemetry.rpm == null ? "—" : Math.round(telemetry.rpm)}</b><small>rpm</small>
         <u><s class:limit={revs > 0.9} style:transform="scaleX({revs})"></s></u>

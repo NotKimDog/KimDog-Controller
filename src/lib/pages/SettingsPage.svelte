@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { setConnectionSounds, sounds } from "../sounds.svelte";
+  import { preview, setMasterVolume, setSound, sounds, type Kind } from "../sounds.svelte";
+  import { setUnit, units, type Units } from "../units.svelte";
   import { applyAppearance } from "../appearance";
   import ThemeSettings from "../components/ThemeSettings.svelte";
   import ServiceStatus from "../components/ServiceStatus.svelte";
@@ -16,8 +17,23 @@
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Appearance" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
-  const sections: Section[] = ["General", "Appearance", "Controller", "Backups", "Updates", "Status", "Advanced", "About"];
+  type Section = "General" | "Appearance" | "Units" | "Audio" | "Controller" | "Backups" | "Updates" | "Status" | "Advanced" | "About";
+  const sections: [Section, string][] = [
+    ["General", "power"], ["Appearance", "sidebar"], ["Units", "thermometer"], ["Audio", "bell"], ["Controller", "steering-wheel"],
+    ["Backups", "cloud"], ["Updates", "refresh"], ["Status", "plug"], ["Advanced", "wrench"], ["About", "info"],
+  ];
+  const UNIT_ROWS: { key: keyof Units; icon: string; title: string; hint: string; choices: [string, string][] }[] = [
+    { key: "distance", icon: "games", title: "Speed and Distance", hint: "Drive history, the speed readout and telemetry.", choices: [["mi", "Miles and mph"], ["km", "Kilometres and km/h"]] },
+    { key: "temperature", icon: "thermometer", title: "Temperature", hint: "The wheel base and anything a game reports.", choices: [["C", "Celsius °C"], ["F", "Fahrenheit °F"]] },
+    { key: "weight", icon: "library", title: "Weight", hint: "Cargo, fuel and other weights from games. Tonnes shows kilograms below one tonne.", choices: [["kg", "Kilograms"], ["lb", "Pounds"], ["t", "Tonnes"]] },
+    { key: "pressure", icon: "info", title: "Pressure", hint: "Tyre and boost pressures from games.", choices: [["psi", "PSI"], ["bar", "Bar"]] },
+    { key: "time", icon: "history", title: "Clock", hint: "Times in drive history and elsewhere in the app.", choices: [["12", "12-hour · 1:00 pm"], ["24", "24-hour · 13:00"]] },
+  ];
+  const SOUND_ROWS: { kind: Kind; icon: string; title: string; hint: string }[] = [
+    { kind: "notifications", icon: "bell", title: "Notification Sounds", hint: "When something is added to the bell: updates, cloud sync and the like." },
+    { kind: "alerts", icon: "thermometer", title: "Alert Sounds", hint: "When something needs you now, such as the wheel base running hot." },
+    { kind: "connections", icon: "plug", title: "Connection Sounds", hint: "When a device is plugged in or drops out." },
+  ];
   const links = [
     { title: "Website", url: "https://kimdog-logistics.com/controller" },
     { title: "Help and Support", url: "https://kimdog-logistics.com/support" },
@@ -151,12 +167,18 @@
       </button>
     {/if}
   </header>
-  <nav aria-label="Settings Sections">
-    {#each sections as item (item)}
-      <button aria-current={section === item ? "page" : undefined} onclick={() => section = item}>{item}</button>
-    {/each}
-  </nav>
   <div class="layout">
+    <nav aria-label="Settings Sections">
+      {#each sections as [item, icon] (item)}
+        <button aria-current={section === item ? "page" : undefined} onclick={() => section = item}><Icon name={icon} size={17} />{item}</button>
+      {/each}
+      <div class="about">
+        {#if info}<small>KimDog Controller V{info.version}</small>{/if}
+        {#each links as link (link.url)}
+          <button class="link" onclick={() => visit(link.url)}>{link.title}</button>
+        {/each}
+      </div>
+    </nav>
     <div class="content">
       {#if message}<p class="success" role="status">{privacy.text(message)}</p>{/if}
       {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
@@ -167,7 +189,6 @@
             {@render row("power", "Start with Windows", "Open KimDog when you sign in.", autostart ?? false, (value) => void toggleAutostart(value), autostart === null || autostartPending)}
           {/if}
           {@render pref("start_minimized", "minimise", "Start Minimised", "Takes effect next time KimDog starts.")}
-          {@render row("bell", "Connection Sounds", "A short tone when a device is plugged in or drops out.", sounds.connections, setConnectionSounds)}
           {@render pref("minimize_to_tray", "tray", "Minimise to the System Tray", "Lights, inputs and telemetry keep running. Click the tray icon to come back.")}
           {@render pref("close_to_tray", "close", "Close Button Hides to the Tray", "Use Quit in the tray menu to exit.")}
         </section>
@@ -194,6 +215,49 @@
         <section class="card">
           {@render heading("sidebar", "Layout", "How much fits on screen.")}
           {@render pref("compact_density", "density", "Compact Density", "Fit more on small rig monitors.")}
+        </section>
+      {:else if section === "Units"}
+        <section class="card">
+          {@render heading("thermometer", "Units", "How measurements are shown. Kept on this PC.")}
+          {#each UNIT_ROWS as item (item.key)}
+            <div class="row-setting choice">
+              <span class="badge"><Icon name={item.icon} /></span>
+              <span class="words"><b>{item.title}</b><small>{item.hint}</small></span>
+              <span class="segments" role="group" aria-label={item.title}>
+                {#each item.choices as [value, label] (value)}
+                  <button aria-pressed={units[item.key] === value} onclick={() => setUnit(item.key, value as never)}>{label}</button>
+                {/each}
+              </span>
+            </div>
+          {/each}
+        </section>
+      {:else if section === "Audio"}
+        <section class="card">
+          {@render heading("bell", "Audio", "The app's own sounds. Game audio is not affected.")}
+          <div class="row-setting choice">
+            <span class="badge"><Icon name="bell" /></span>
+            <span class="words"><b>Master Volume</b><small>Sets the level of every sound below.</small></span>
+            <span class="volume">
+              <input type="range" min="0" max="100" step="5" value={sounds.volume} aria-label="Master Volume" style="--fill:{sounds.volume}%"
+                oninput={(event) => setMasterVolume(Number(event.currentTarget.value))} />
+              <output>{sounds.volume}%</output>
+            </span>
+          </div>
+          {#each SOUND_ROWS as item (item.kind)}
+            <div class="row-setting choice" class:on={sounds[item.kind].on}>
+              <span class="badge"><Icon name={item.icon} /></span>
+              <span class="words"><b>{item.title}</b><small>{item.hint}</small></span>
+              <span class="volume">
+                <input type="range" min="0" max="100" step="5" value={sounds[item.kind].volume} aria-label={`${item.title} volume`}
+                  disabled={!sounds[item.kind].on} style="--fill:{sounds[item.kind].volume}%"
+                  oninput={(event) => setSound(item.kind, { volume: Number(event.currentTarget.value) })} />
+                <output>{sounds[item.kind].volume}%</output>
+                <button onclick={() => preview(item.kind)}>Test</button>
+                <input type="checkbox" checked={sounds[item.kind].on} aria-label={item.title}
+                  onchange={(event) => { setSound(item.kind, { on: event.currentTarget.checked }); if (event.currentTarget.checked) preview(item.kind); }} />
+              </span>
+            </div>
+          {/each}
         </section>
       {:else if section === "Controller" && info}
         <section class="card">
@@ -267,17 +331,6 @@
     </section>
   {/if}
     </div>
-    <aside aria-label="About This App">
-      <img src="/kimdog.png" alt="" />
-      <h2>KimDog Controller</h2>
-      {#if info}<strong>V{info.version}</strong>{/if}
-      <p>KimDog Studios</p>
-      {#each links as link (link.url)}
-        <button class="link" onclick={() => visit(link.url)}>{link.title}</button>
-      {/each}
-      <button class="link" onclick={() => section = "About"}>Credits and Licences</button>
-      <button class="primary" onclick={() => section = "Updates"}>Check for Updates</button>
-    </aside>
   </div>
 </div>
 
@@ -294,21 +347,25 @@
   .page { max-width: none; }
   .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
   p { color: var(--kmd-muted); margin: 0; }
-  nav { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 14px; }
-  nav button { padding: 6px 0 9px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-weight: 700; }
-  nav button:hover:not(:disabled) { background: none; color: var(--kmd-text); }
-  nav button[aria-current] { border-bottom-color: var(--kmd-accent-1); color: var(--kmd-text); }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: start; }
-  .content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 22px 40px; align-items: start; align-content: start; }
-  .content > p, .content > .pair { grid-column: 1 / -1; }
-  .content .card { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-  .content .heading .badge { display: none; }
-  aside { position: sticky; top: 0; display: grid; justify-items: start; gap: 8px; padding: 4px 0 4px 28px; border-left: 1px solid var(--kmd-stroke); }
-  aside img { width: 72px; height: 72px; object-fit: contain; }
-  aside h2 { margin: 6px 0 0; font-size: 22px; }
-  .link { padding: 3px 0; border: 0; background: none; box-shadow: none; color: var(--kmd-muted); text-decoration: underline; }
+  .layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
+  nav { position: sticky; top: 0; display: grid; gap: 3px; }
+  nav > button { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--kmd-muted); font-weight: 700; text-align: left; }
+  nav > button:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-ink) 6%, transparent); color: var(--kmd-text); }
+  nav > button[aria-current] { background: color-mix(in srgb, var(--kmd-glow) 18%, transparent); color: var(--kmd-text); box-shadow: inset 3px 0 0 var(--kmd-accent); }
+  .about { display: grid; justify-items: start; gap: 2px; margin-top: 16px; padding: 12px 14px 0; border-top: 1px solid var(--kmd-stroke); }
+  .about small { margin-bottom: 4px; color: var(--kmd-muted); font-size: 11.5px; }
+  .content { display: grid; gap: 14px; align-content: start; max-width: 1100px; min-width: 0; }
+  .content .card { display: grid; gap: 4px; margin: 0; padding: 18px 20px; border: 1px solid var(--kmd-stroke); border-radius: 14px; background: color-mix(in srgb, var(--kmd-ink) 3%, transparent); box-shadow: none; }
+  .link { padding: 3px 0; border: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-size: 12.5px; text-decoration: underline; }
   .link:hover:not(:disabled) { background: none; color: var(--kmd-accent); }
-  aside .primary { margin-top: 8px; }
+  .choice { flex-wrap: wrap; cursor: default; }
+  .segments { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 6%, transparent); }
+  .segments button { padding: 6px 14px; border: 0; background: none; box-shadow: none; color: var(--kmd-muted); font-size: 12.5px; }
+  .segments button[aria-pressed="true"] { background: color-mix(in srgb, var(--kmd-glow) 28%, transparent); color: var(--kmd-text); box-shadow: inset 0 0 0 1px var(--kmd-accent); }
+  .volume { display: flex; align-items: center; gap: 10px; }
+  .volume input[type="range"] { width: 200px; }
+  .volume output { width: 42px; color: var(--kmd-accent); font-family: var(--font-numeric); text-align: right; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } nav { position: static; display: flex; flex-wrap: wrap; } .about { display: none; } }
   .row-setting { display: flex; align-items: center; gap: 14px; margin: 0 -10px; padding: 12px 10px; background: linear-gradient(var(--kmd-stroke), var(--kmd-stroke)) 10px 0 / calc(100% - 20px) 1px no-repeat; border-radius: 10px; cursor: pointer; transition: background-color 0.15s ease; }
   .row-setting:hover { background-color: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
   .row-setting.off { opacity: 0.55; cursor: default; }
@@ -322,5 +379,4 @@
   .path { overflow-wrap: anywhere; }
   .error { color: var(--kmd-warning); }
   .success { color: var(--kmd-live); }
-  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { position: static; padding: 0; border: 0; } }
 </style>

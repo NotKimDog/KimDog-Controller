@@ -7,6 +7,7 @@
 use crate::{state::AppState, telemetry::FeedState, telemetry::TelemetryStatus};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc},
     time::{Duration, Instant},
@@ -66,7 +67,13 @@ pub struct History {
     /// Oldest first.
     past: Vec<Drive>,
     live: Option<Live>,
+    /// Deleted drives, remembered so the account's copy cannot bring them back.
+    removed: BTreeSet<i64>,
     unsaved: bool,
+}
+
+fn removed_file(path: &Path) -> PathBuf {
+    path.with_file_name("drive-history-removed.json")
 }
 
 impl History {
@@ -81,10 +88,15 @@ impl History {
             }),
             Err(_) => Vec::new(),
         };
+        let removed = std::fs::read(removed_file(&path))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
         Self {
             path,
             past,
             live: None,
+            removed,
             unsaved: false,
         }
     }
@@ -103,15 +115,52 @@ impl History {
     pub fn remove(&mut self, started: Option<i64>) {
         match started {
             Some(started) => {
+                self.removed.insert(started);
                 self.past.retain(|drive| drive.started != started);
                 self.live.take_if(|live| live.drive.started == started);
             }
             None => {
+                let all = self.past.iter().map(|drive| drive.started);
+                self.removed.extend(all);
+                self.removed
+                    .extend(self.live.iter().map(|live| live.drive.started));
                 self.past.clear();
                 self.live = None;
             }
         }
         self.unsaved = true;
+    }
+
+    /// Takes in what the account holds and returns what it is missing:
+    /// finished drives, and deletions.
+    fn merge(&mut self, theirs: Vec<Drive>, gone: &[i64]) -> (Vec<Drive>, Vec<i64>) {
+        let known: BTreeSet<i64> = theirs.iter().map(|drive| drive.started).collect();
+        let before = self.past.len();
+        self.past.retain(|drive| !gone.contains(&drive.started));
+        self.unsaved |= before != self.past.len();
+        let missing = self
+            .past
+            .iter()
+            .filter(|drive| !known.contains(&drive.started))
+            .cloned()
+            .collect();
+        let mine: BTreeSet<i64> = self.past.iter().map(|drive| drive.started).collect();
+        for drive in theirs {
+            if !mine.contains(&drive.started) && !self.removed.contains(&drive.started) {
+                self.past.push(drive);
+                self.unsaved = true;
+            }
+        }
+        self.past.sort_by_key(|drive| drive.started);
+        let extra = self.past.len().saturating_sub(MOST_KEPT);
+        self.past.drain(..extra);
+        let deleted = self
+            .removed
+            .iter()
+            .copied()
+            .filter(|started| !gone.contains(started))
+            .collect();
+        (missing, deleted)
     }
 
     fn finish(&mut self) {
@@ -219,6 +268,11 @@ impl History {
         if !self.unsaved {
             return;
         }
+        if let Ok(bytes) = serde_json::to_vec(&self.removed) {
+            if let Err(error) = crate::presets::atomic_save(&removed_file(&self.path), &bytes) {
+                tracing::warn!("Could not save deleted drives: {error}");
+            }
+        }
         let drives: Vec<&Drive> = self
             .past
             .iter()
@@ -307,6 +361,39 @@ pub fn start(state: &Arc<AppState>) {
     });
 }
 
+/// Brings this PC and the account to the same drive history. Does nothing when
+/// signed out.
+pub async fn sync(state: &AppState, account: &crate::account::Account) -> Result<(), String> {
+    let Some(reply) = account.cloud_drives().await? else {
+        return Ok(());
+    };
+    let theirs: Vec<Drive> = serde_json::from_value(reply["drives"].clone())
+        .map_err(|_| "The website returned an invalid drive history.")?;
+    let gone: Vec<i64> = serde_json::from_value(reply["removed"].clone())
+        .map_err(|_| "The website returned an invalid drive history.")?;
+    let (missing, deleted) = {
+        let mut history = state.drive_history.lock();
+        let found = history.merge(theirs, &gone);
+        history.save();
+        found
+    };
+    if missing.is_empty() && deleted.is_empty() {
+        return Ok(());
+    }
+    // The website takes a hundred drives at a time.
+    let mut batches: Vec<&[Drive]> = missing.chunks(100).collect();
+    if batches.is_empty() {
+        batches.push(&[]);
+    }
+    for (index, drives) in batches.into_iter().enumerate() {
+        let removed: &[i64] = if index == 0 { &deleted } else { &[] };
+        account
+            .save_cloud_drives(serde_json::json!({"drives": drives, "removed": removed}))
+            .await?;
+    }
+    Ok(())
+}
+
 /// Saves a removal straight away.
 pub fn remove(state: &AppState, started: Option<i64>) {
     let mut history = state.drive_history.lock();
@@ -323,6 +410,7 @@ mod tests {
             path: PathBuf::new(),
             past: Vec::new(),
             live: None,
+            removed: BTreeSet::new(),
             unsaved: false,
         }
     }
@@ -379,6 +467,23 @@ mod tests {
         history.look(5000, Some(&at(100.0, 6, 60.0)));
         let drive = &history.drives()[0];
         assert_eq!((drive.laps, drive.best_lap_seconds), (3, Some(91.0)));
+    }
+
+    #[test]
+    fn two_pcs_end_up_with_the_same_drives() {
+        let drive = |started| Drive {
+            started,
+            ..Drive::default()
+        };
+        let mut history = history();
+        history.past = vec![drive(1), drive(2), drive(3)];
+        history.remove(Some(3));
+        // The account has 2 and 4, and another PC deleted 1.
+        let (missing, deleted) = history.merge(vec![drive(2), drive(4), drive(3)], &[1]);
+        assert!(missing.is_empty());
+        assert_eq!(deleted, [3]);
+        let held: Vec<_> = history.past.iter().map(|drive| drive.started).collect();
+        assert_eq!(held, [2, 4]);
     }
 
     #[test]

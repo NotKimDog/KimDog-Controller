@@ -24,7 +24,7 @@
     function announce(name: string, connected: boolean) {
       const key = ++next;
       connectionTone(connected);
-      notify({ id: `device:${name}`, icon: "plug", title: name, text: connected ? "Connected" : "Disconnected", page: "devices" });
+      notify({ id: `device:${name}`, icon: "plug", title: name, text: connected ? "Connected" : "Disconnected", page: "devices" }, "none");
       toasts = [...toasts.filter((toast) => toast.name !== name), { key, name, connected }].slice(-4);
       const timer = window.setTimeout(() => {
         timers.delete(timer);

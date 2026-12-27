@@ -1,3 +1,5 @@
+import { converted, units as chosen } from "./units.svelte";
+
 export type TelemetryUnits = "auto" | "metric" | "imperial";
 
 const preferenceKey = "kimdog.telemetry.units";
@@ -23,7 +25,7 @@ export function saveTelemetryUnits(value: TelemetryUnits) {
 }
 
 export function usesMiles(units: TelemetryUnits, game?: string | null) {
-  return units === "imperial" || (units === "auto" && game === "American Truck Simulator");
+  return units === "imperial" || (units === "auto" && (chosen.distance === "mi" || game === "American Truck Simulator"));
 }
 
 export function convertTelemetryReading(label: string, value: number | null, unit: string | undefined, imperial: boolean) {
@@ -36,5 +38,7 @@ export function convertTelemetryReading(label: string, value: number | null, uni
       unit: imperial ? "mi" : "km",
     };
   }
-  return { value, unit };
+  // Some games name the unit in the label only.
+  const known = unit || (/\(kg\)$/i.test(label) ? "kg" : undefined);
+  return (known && converted(value, known)) || { value, unit };
 }

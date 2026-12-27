@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BANDS, bandOf, type Reading } from "../temperatures";
+  import { degreesOf, temperature, temperatureUnit } from "../units.svelte";
 
   let { readings, status }: { readings: Reading[]; status: string | null } = $props();
   let open = $state("");
@@ -17,7 +18,7 @@
             onclick={() => (open = open === reading.label ? "" : reading.label)}
             onmouseenter={() => (open = reading.label)} onmouseleave={() => (open = "")} onblur={() => (open = "")}>i</button>
         </dt>
-        <dd style:color={band.colour}><small>{band.name}</small> {reading.celsius} °C</dd>
+        <dd style:color={band.colour}><small>{band.name}</small> {temperature(reading.celsius)}</dd>
         {#if open === reading.label}<p class="tip" role="tooltip">{reading.info}</p>{/if}
       </div>
     {/each}
@@ -26,7 +27,7 @@
   <ul aria-label="Colour Key">
     {#each BANDS as band, index (band.name)}
       <li><i style:background={band.colour}></i>{band.name}
-        {index === 0 ? `under ${band.below}` : Number.isFinite(band.below) ? `${BANDS[index - 1].below}–${band.below - 1}` : `${BANDS[index - 1].below}+`} °C</li>
+        {index === 0 ? `under ${degreesOf(band.below)}` : Number.isFinite(band.below) ? `${degreesOf(BANDS[index - 1].below)}–${degreesOf(band.below) - 1}` : `${degreesOf(BANDS[index - 1].below)}+`} {temperatureUnit()}</li>
     {/each}
   </ul>
 </section>

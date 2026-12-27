@@ -618,21 +618,11 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
         let games = state.presets.read().running_games.clone();
         running_notified.retain(|name| games.contains(name));
         let source = games.iter().find(|name| supports_game(name));
+        // With no game open there is nothing to show, so the last readings are let go.
+        if games.is_empty() {
+            retained_status = None;
+        }
         if source != previous.as_ref() {
-            if source.is_none() && games.is_empty() {
-                let mut retained = state.telemetry.read().clone();
-                if retained.active_game.is_some()
-                    && (retained.connected
-                        || retained.source_sequence.is_some()
-                        || !retained.native_channels.is_empty()
-                        || !retained.extra.is_empty())
-                {
-                    retained.connected = false;
-                    retained.feed_state = FeedState::Lost;
-                    retained.note = "Game closed · showing the last telemetry received".into();
-                    retained_status = Some(retained);
-                }
-            }
             dirt_configured = source.is_some_and(|name| {
                 games::dirt_rally_2::supports(name)
                     && install::dirt_udp_configured(&state.documents, name)
@@ -861,25 +851,22 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                 *state.telemetry.write() = status;
             }
             _ => {
-                *state.telemetry.write() =
-                    retained_status.clone().map_or_else(
-                        || TelemetryStatus::without_feed(games.first()),
-                        |mut retained| {
-                            retained.connected = false;
-                            retained.feed_state = FeedState::Lost;
-                            retained.note =
-                                if games.is_empty() {
-                                    "Game closed · showing the last telemetry received".into()
-                                } else {
-                                    format!(
-                                "{} has no telemetry feed · showing the last sample from {}",
-                                games.first().map(String::as_str).unwrap_or("Current game"),
-                                retained.active_game.as_deref().unwrap_or("the previous game")
-                            )
-                                };
+                *state.telemetry.write() = retained_status.clone().map_or_else(
+                    || TelemetryStatus::without_feed(games.first()),
+                    |mut retained| {
+                        retained.connected = false;
+                        retained.feed_state = FeedState::Lost;
+                        retained.note = format!(
+                            "{} has no telemetry feed · showing the last sample from {}",
+                            games.first().map(String::as_str).unwrap_or("Current game"),
                             retained
-                        },
-                    );
+                                .active_game
+                                .as_deref()
+                                .unwrap_or("the previous game")
+                        );
+                        retained
+                    },
+                );
             }
         }
         let current = state.telemetry.read();

@@ -4,6 +4,7 @@
   import { every } from "../ui.svelte";
   import { bandOf } from "../temperatures";
   import { loadTelemetryUnits, usesMiles } from "../telemetry-units";
+  import { clock, temperature } from "../units.svelte";
   import Spinner from "../components/Spinner.svelte";
   import Icon from "../components/Icon.svelte";
 
@@ -24,12 +25,15 @@
     try { drives = await invoke<Drive[]>("get_drive_history"); error = ""; }
     catch (reason) { error = String(reason); }
   }
-  onMount(() => { void load(); return every(3000, load); });
+  // Opening the page also fetches drives from your other PCs.
+  const sync = () => invoke("sync_drive_history").then(() => { synced = ""; }, (reason) => { synced = String(reason); });
+  let synced = $state("");
+  onMount(() => { void load(); void sync().then(load); return every(3000, load); });
 
   async function remove(started: number | null) {
     const question = started === null ? "Delete your whole drive history? This cannot be undone." : "Delete this drive? This cannot be undone.";
     if (!window.confirm(question)) return;
-    try { await invoke("remove_drive_history", { started }); await load(); }
+    try { await invoke("remove_drive_history", { started }); await load(); void sync(); }
     catch (reason) { error = String(reason); }
   }
 
@@ -53,7 +57,19 @@
     return [...found.values()].sort((a, b) => b.started - a.started);
   });
 
-  const named = (text: string) => text.replaceAll("_", " ");
+  // Some games send file names, such as "ks_porsche_911_gt3". Names already written properly are left alone.
+  const SHOUTED = new Set(["acs", "amg", "bmw", "gmc", "gt", "gtr", "jdm", "ktm", "mg", "rs", "rsr", "tvr", "vw"]);
+  const named = (text: string) => {
+    if (/[A-Z]/.test(text) && !text.includes("_")) return text;
+    return text.split(/[_\-\s]+/).filter((word) => word && word !== "ks").map((word) => {
+      const lower = word.toLowerCase();
+      if (lower === "kimdog") return "KimDog";
+      if (/^v\d/.test(lower)) return lower;
+      // Model codes such as E36M3 or GT3, and a few makers.
+      if (SHOUTED.has(lower) || /[a-z]\d/.test(lower)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(" ");
+  };
   const what = (drive: Drive) => [named(drive.car), named(drive.track)].filter(Boolean).join(" · ");
   const miles = (name: string) => usesMiles(units, name);
   // Totals across games follow the chosen units, or the game being looked at.
@@ -70,13 +86,14 @@
     const thousandths = Math.round(seconds * 1000);
     return `${Math.floor(thousandths / 60000)}:${((thousandths % 60000) / 1000).toFixed(3).padStart(6, "0")}`;
   }
-  const when = (time: number) => new Date(time).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = (time: number) => clock(time, { weekday: "short", day: "numeric", month: "short" });
 </script>
 
 <div class="page history">
   <header>
     <h1>Drive History</h1>
-    <p>Recorded while a game is sending telemetry, and kept on this PC.</p>
+    <p>Recorded while a game is sending telemetry. Kept on this PC, and on your KimDog account when you are signed in.</p>
+    {#if synced}<p class="error">{synced}</p>{/if}
   </header>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -103,7 +120,7 @@
       <div class="card"><span>Distance</span><strong>{distance(total((drive) => drive.distanceKm), picked)}</strong></div>
       <div class="card"><span>Laps</span><strong>{total((drive) => drive.laps)}</strong></div>
       <div class="card"><span>Hottest motor</span>
-        <strong style:color={hottest === null ? undefined : bandOf(hottest).colour}>{hottest === null ? "—" : `${Math.round(hottest)} °C`}</strong></div>
+        <strong style:color={hottest === null ? undefined : bandOf(hottest).colour}>{hottest === null ? "—" : temperature(hottest)}</strong></div>
     </div>
 
     {#if bests.length}
@@ -130,7 +147,7 @@
               <div><dt>Top speed</dt><dd>{speed(drive.topKmh, drive.game)}</dd></div>
               <div><dt>Laps</dt><dd>{drive.laps || "—"}</dd></div>
               <div><dt>Best lap</dt><dd>{drive.bestLapSeconds === null ? "—" : lap(drive.bestLapSeconds)}</dd></div>
-              <div><dt>Motor peak</dt><dd style:color={drive.peakMotor === null ? undefined : bandOf(drive.peakMotor).colour}>{drive.peakMotor === null ? "—" : `${Math.round(drive.peakMotor)} °C`}</dd></div>
+              <div><dt>Motor peak</dt><dd style:color={drive.peakMotor === null ? undefined : bandOf(drive.peakMotor).colour}>{drive.peakMotor === null ? "—" : temperature(drive.peakMotor)}</dd></div>
             </dl>
             <button type="button" class="bin" aria-label="Delete this drive" title="Delete this drive" onclick={() => remove(drive.started)}><Icon name="trash" size={15} /></button>
           </li>

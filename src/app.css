@@ -343,7 +343,7 @@ button[aria-busy="true"]::before { content: ""; display: inline-block; width: 12
   70%, 100% { transform: scale(2.8); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .state-dot::after, .pill.live::after { animation: none !important; } }
-/* A game has the focus or the window is in the tray: nothing needs to move. */
+/* The window is in the tray or minimised: nothing needs to move. */
 html.resting *, html.resting *::before, html.resting *::after { animation-play-state: paused !important; }
 
 /* Virtual output tabs: titled columns like the device tab, with Save always in reach. */

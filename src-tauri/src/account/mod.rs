@@ -19,6 +19,7 @@ const MAX_SETUP: usize = 300 * 1024;
 const BACKUP: &str = "https://kimdog-logistics.com/api/controller/v1/backup";
 const MAX_BACKUP: usize = 3 * 1024 * 1024;
 const SETTINGS: &str = "https://kimdog-logistics.com/api/controller/v1/settings";
+const DRIVES: &str = "https://kimdog-logistics.com/api/controller/v1/drives";
 const LINK: &str = "https://kimdog-logistics.com/controller/link";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -384,6 +385,22 @@ impl Account {
         reply["revision"]
             .as_u64()
             .ok_or_else(|| "The website returned an invalid reply.".into())
+    }
+
+    /// The drive history kept with the account. `None` when signed out.
+    pub async fn cloud_drives(&self) -> Result<Option<serde_json::Value>, String> {
+        let Some(token) = self.token().await else {
+            return Ok(None);
+        };
+        let request = self.client.get(DRIVES).bearer_auth(token);
+        backup_reply(self.request(request).await?).await.map(Some)
+    }
+
+    /// Adds drives to the account and marks the deleted ones.
+    pub async fn save_cloud_drives(&self, body: serde_json::Value) -> Result<(), String> {
+        let token = self.token().await.ok_or("Sign in first.")?;
+        let request = self.client.put(DRIVES).bearer_auth(token).json(&body);
+        backup_reply(self.request(request).await?).await.map(|_| ())
     }
 
     pub async fn cancel_sign_in(&self, channel: &str) -> Result<(), String> {

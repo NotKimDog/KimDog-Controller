@@ -273,6 +273,7 @@ pub fn run() {
             commands::get_navigation,
             commands::get_drive_history,
             commands::remove_drive_history,
+            commands::sync_drive_history,
             commands::list_devices,
             commands::get_device_details,
             commands::get_device_inputs,

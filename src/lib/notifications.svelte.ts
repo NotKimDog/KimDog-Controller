@@ -1,3 +1,5 @@
+import { alertTone, notificationTone } from "./sounds.svelte";
+
 // What the bell in the title bar lists. Only things that really happened are added.
 export type Notice = {
   id: string;
@@ -26,7 +28,9 @@ export const notices = $state({ list: load() });
 const save = () => localStorage.setItem(KEY, JSON.stringify(notices.list));
 
 /** The same id replaces its earlier entry, so one thing is never listed twice. */
-export function notify(notice: Omit<Notice, "at" | "read">) {
+export function notify(notice: Omit<Notice, "at" | "read">, sound: "notification" | "alert" | "none" = "notification") {
+  if (sound === "alert") alertTone();
+  else if (sound === "notification") notificationTone();
   notices.list = [{ ...notice, at: Date.now(), read: false }, ...notices.list.filter((item) => item.id !== notice.id)].slice(0, KEPT);
   save();
 }

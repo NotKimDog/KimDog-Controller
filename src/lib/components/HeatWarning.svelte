@@ -6,6 +6,7 @@
   import { selected } from "../selected-device.svelte";
   import { every } from "../ui.svelte";
   import { notify } from "../notifications.svelte";
+  import { temperature } from "../units.svelte";
 
   let { onNavigate }: { onNavigate: (page: string) => void } = $props();
 
@@ -27,7 +28,7 @@
         const next = readings.filter((item) => item.celsius >= HOT);
         // Listed once as each part reaches the band, not on every reading.
         for (const item of next.filter((part) => !hot.some((was) => was.label === part.label))) {
-          notify({ id: `heat:${item.label}`, icon: "info", title: "Wheel Base Running Hot", text: `${item.label} reached ${item.celsius} °C`, page: "devices" });
+          notify({ id: `heat:${item.label}`, icon: "info", title: "Wheel Base Running Hot", text: `${item.label} reached ${temperature(item.celsius)}`, page: "devices" }, "alert");
         }
         hot = next;
         const cooled = readings.filter((item) => item.celsius < REARM).map((item) => item.label);
@@ -57,7 +58,7 @@
   <aside role="alert" style:--hot={bandOf(HOT).colour}>
     <strong>Your Wheel Base Is Running Hot</strong>
     <ul>
-      {#each shown as reading (reading.label)}<li>{reading.label}<b>{reading.celsius} °C</b></li>{/each}
+      {#each shown as reading (reading.label)}<li>{reading.label}<b>{temperature(reading.celsius)}</b></li>{/each}
     </ul>
     <p>Ease off the forces or take a break, and check the base has room to breathe.</p>
     <div>

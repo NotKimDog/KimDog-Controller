@@ -11,6 +11,7 @@
   import PresetMenu, { type Preset } from "../components/PresetMenu.svelte";
   import Vibration from "../components/Vibration.svelte";
   import { baseTemperatures, bandOf, type BaseHealth } from "../temperatures";
+  import { degreesOf, speedOf, temperature, temperatureUnit, units as shownUnits } from "../units.svelte";
   import { every, ui } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { keep, recall } from "../page-cache";
@@ -455,7 +456,7 @@
   {@const index = GAME_EFFECTS.indexOf(control.key)}
   {#if moza && index >= 0}
     {@const on = !!health?.effects?.[index]}
-    <span class="used" class:on role="img" aria-label={on ? "The game is using this" : "Not used by a game right now"}
+    <span class="state-dot used" class:connected={on} role="img" aria-label={on ? "The game is using this" : "Not used by a game right now"}
       title={on ? "The game is using this effect" : "Lights up when a game uses this effect"}></span>
   {/if}
 {/snippet}
@@ -481,7 +482,7 @@
             {:else if control.max === 1}
               <label class="setting"><span>{control.label}<InfoTip setting={control.key} label={control.label} />{@render dot(control)}</span><input type="checkbox" checked={values[control.key] === 1} onchange={(event) => set(control.key, Number(event.currentTarget.checked))} /></label>
             {:else}
-              <label class="setting" for={control.key}><span>{@render used(control)}{control.label}<InfoTip setting={control.key} label={control.label} />{#if peak && IN_TORQUE.includes(control.key)}<em class="torque">{(peak * values[control.key] / 100).toFixed(1)} N·m</em>{/if}{@render dot(control)}</span><output for={control.key} use:typed>{values[control.key]} {control.unit}</output></label>
+              <label class="setting" for={control.key}><span>{@render used(control)}{control.label}<InfoTip setting={control.key} label={control.label} />{#if peak && IN_TORQUE.includes(control.key)}<em class="torque">{(peak * values[control.key] / 100).toFixed(1)} N·m</em>{/if}{#if control.unit === "km/h" && shownUnits.distance === "mi"}<em class="torque">{Math.round(speedOf(values[control.key]))} mph</em>{/if}{@render dot(control)}</span><output for={control.key} use:typed>{values[control.key]} {control.unit}</output></label>
               <input id={control.key} type="range" min={bounds(control)[0]} max={bounds(control)[1]} value={values[control.key]}
                 oninput={(event) => set(control.key, Number(event.currentTarget.value))} style="--fill:{fill(control)}" />
               {#if control.key === "maximumSteeringAngle"}
@@ -511,7 +512,7 @@
 
   <DeviceHeader title="Base" kind="wheelbase" device={base ? { ...base, connected: true } : undefined}>
     {#snippet info()}
-      {#each temperatures as reading (reading.label)}<span title="{bandOf(reading.celsius).name}. {reading.info}">{reading.short} <b style:color={bandOf(reading.celsius).colour}>{reading.celsius}°C</b></span>{/each}
+      {#each temperatures as reading (reading.label)}<span title="{bandOf(reading.celsius).name}. {reading.info}">{reading.short} <b style:color={bandOf(reading.celsius).colour}>{degreesOf(reading.celsius)}{temperatureUnit()}</b></span>{/each}
     {/snippet}
     {#snippet actions()}
       {#if bases.length > 1}
@@ -588,8 +589,7 @@
   p { color: var(--kmd-muted); }
   .about { margin: -4px 0 10px; font-size: 12.5px; }
   .dot { display: inline-block; width: 9px; height: 9px; margin-inline-start: 8px; border-radius: 50%; background: var(--kmd-accent); box-shadow: 0 0 8px var(--kmd-glow); cursor: pointer; }
-  .used { display: inline-block; width: 8px; height: 8px; margin-inline-end: 8px; border-radius: 50%; background: color-mix(in srgb, var(--kmd-ink) 22%, transparent); }
-  .used.on { background: var(--kmd-live); box-shadow: 0 0 8px var(--kmd-live); }
+  .used { margin-inline-end: 8px; }
   .field.off > * { opacity: 0.5; }
   .field.off:hover > *, .field.off:focus-within > * { opacity: 1; }
   .main.gone { opacity: 0.35; filter: grayscale(1); }

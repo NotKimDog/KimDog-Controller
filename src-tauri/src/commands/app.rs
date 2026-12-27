@@ -480,3 +480,12 @@ pub fn get_drive_history(state: State<'_, Arc<AppState>>) -> Vec<crate::app::his
 pub fn remove_drive_history(state: State<'_, Arc<AppState>>, started: Option<i64>) {
     crate::app::history::remove(&state, started);
 }
+
+/// Keeps the drive history in step with the signed-in account.
+#[tauri::command]
+pub async fn sync_drive_history(
+    state: State<'_, Arc<AppState>>,
+    account: State<'_, crate::account::Account>,
+) -> Result<(), String> {
+    crate::app::history::sync(&state, &account).await
+}

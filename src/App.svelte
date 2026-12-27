@@ -128,9 +128,13 @@
     }).catch(() => {});
   }
   $effect(() => {
+    // Drives go to the account too, less often. Offline, they wait for next time.
+    const syncDrives = () => void invoke("sync_drive_history").catch(() => {});
     syncFiles();
+    syncDrives();
     const timer = setInterval(syncFiles, 60_000);
-    return () => clearInterval(timer);
+    const drives = setInterval(syncDrives, 5 * 60_000);
+    return () => { clearInterval(timer); clearInterval(drives); };
   });
 
   function applyPreferences(prefs: Preferences) {

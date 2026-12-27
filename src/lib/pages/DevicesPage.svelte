@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clock } from "../units.svelte";
   import Star from "../components/Star.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -72,7 +73,7 @@
 
   function seen(at: number) {
     const when = new Date(at);
-    const time = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const time = clock(when);
     return when.toDateString() === new Date().toDateString() ? `today at ${time}` : `${when.toLocaleDateString()} at ${time}`;
   }
 

@@ -10,6 +10,7 @@
   import WheelControls from "./WheelControls.svelte";
   import { baseTemperatures, type BaseHealth } from "../temperatures";
   import Temperatures from "./Temperatures.svelte";
+  import { temperature } from "../units.svelte";
   import { pictures, oemPicture, setPicture, clearPicture, makerMark } from "../pictures.svelte";
   import { privacy } from "../privacy.svelte";
   import { every } from "../ui.svelte";
@@ -81,7 +82,7 @@
   async function copy() {
     const text = [
       ...groups.flatMap(([, rows]) => rows.map(([label, value]) => `${label}: ${value}`)),
-      ...temperatures.map((reading) => `${reading.label}: ${reading.celsius} °C`),
+      ...temperatures.map((reading) => `${reading.label}: ${temperature(reading.celsius)}`),
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);

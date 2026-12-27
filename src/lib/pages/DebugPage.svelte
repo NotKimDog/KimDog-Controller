@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clock } from "../units.svelte";
   import { every } from "../ui.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
@@ -123,7 +124,7 @@
     try {
       const current = await invoke<Snapshot>("get_diagnostics");
       if (paused) return;
-      updated = new Date().toLocaleTimeString();
+      updated = clock(Date.now(), { second: "2-digit" });
       record(current, updated);
       snapshot = current;
       updatePedalPreview(current);
