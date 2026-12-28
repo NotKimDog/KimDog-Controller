@@ -339,9 +339,6 @@ pub async fn sync_settings(
             }
         }
     };
-    if status == "synced" {
-        crate::app::sync_times::mark(&root, "settings");
-    }
     // Noted once this PC has been through the first run, after the account's copy
     // has been taken, so noting it never replaces that copy.
     let mut preferences = crate::account::settings_sync::preferences(&root);

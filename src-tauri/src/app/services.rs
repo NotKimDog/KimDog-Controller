@@ -123,8 +123,6 @@ pub struct Service {
     ping_ms: Option<u64>,
     detail: String,
     means: &'static str,
-    /// When syncing this last got through, in seconds since 1970.
-    synced: Option<u64>,
 }
 
 /// Turning away a caller who is not signed in, or a GET it does not take, still
@@ -166,7 +164,6 @@ async fn check(client: reqwest::Client, (group, name, purpose, url, means): Entr
         ping_ms,
         detail,
         means,
-        synced: None,
     }
 }
 
@@ -194,7 +191,6 @@ async fn check_bridge(config: bridge::Config) -> Service {
         ping_ms,
         detail,
         means: "Room lights run there will not respond. Check that computer is on.",
-        synced: None,
     }
 }
 
@@ -214,21 +210,13 @@ pub async fn check_services(app: tauri::State<'_, Arc<AppState>>) -> Result<Vec<
         .map(|&service| tokio::spawn(check(client.clone(), service)))
         .collect();
     let lighting = lighting.map(|config| tokio::spawn(check_bridge(config)));
-    let times = crate::app::sync_times::read(&app.documents.join("KimDog Controller"));
     let mut results = Vec::new();
     for task in checks.into_iter().chain(lighting) {
-        let mut service = task.await.map_err(|error| error.to_string())?;
+        let service = task.await.map_err(|error| error.to_string())?;
         // A website not yet updated has no health check, which says nothing.
         if matches!(service.name, "API" | "Database") && service.detail.contains("404") {
             continue;
         }
-        let kind = match service.name {
-            "Settings sync" => "settings",
-            "Cloud sync" => "files",
-            "Drive history" => "drives",
-            _ => "",
-        };
-        service.synced = times.get(kind).copied();
         results.push(service);
     }
     Ok(results)

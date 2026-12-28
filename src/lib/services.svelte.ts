@@ -5,7 +5,7 @@ import { ui } from "./ui.svelte";
 
 export type Service = {
   group: string; name: string; purpose: string; state: "online" | "problem" | "offline";
-  ping_ms: number | null; detail: string; means: string; synced: number | null;
+  ping_ms: number | null; detail: string; means: string;
 };
 
 export const health = $state({ down: 0 });

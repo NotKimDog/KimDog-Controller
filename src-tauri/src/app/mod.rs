@@ -11,7 +11,6 @@ pub mod onboarding;
 pub mod requirements;
 pub mod services;
 pub mod support;
-pub mod sync_times;
 pub mod themes;
 pub mod units;
 pub mod updates;
