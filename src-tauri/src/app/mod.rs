@@ -8,6 +8,7 @@ pub mod discord_presence;
 pub mod history;
 pub mod migration;
 pub mod onboarding;
+pub mod presence;
 pub mod requirements;
 pub mod services;
 pub mod support;

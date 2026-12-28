@@ -7,6 +7,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played and your account if you are signed in.
 - Bug Fix: A wheel that goes quiet is now asked a second way before the app shows it as disconnected.
 - Bug Fix: A MOZA CS V2 wheel is now named and pictured as one, and no longer offers button light or clutch paddle settings it does not have.
 - Improved: Your account sits in line with the rest of the sidebar, and no longer runs past its edge.

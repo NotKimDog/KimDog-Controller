@@ -20,6 +20,7 @@ const BACKUP: &str = "https://kimdog-logistics.com/api/controller/v1/backup";
 const MAX_BACKUP: usize = 3 * 1024 * 1024;
 const SETTINGS: &str = "https://kimdog-logistics.com/api/controller/v1/settings";
 const DRIVES: &str = "https://kimdog-logistics.com/api/controller/v1/drives";
+const PRESENCE: &str = "https://kimdog-logistics.com/api/controller/v1/presence";
 const LINK: &str = "https://kimdog-logistics.com/controller/link";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -340,6 +341,15 @@ impl Account {
 
     async fn token(&self) -> Option<String> {
         self.state.lock().await.token.clone()
+    }
+
+    /// Says this copy is open. Nothing waits on it, so a failure is let go.
+    pub async fn check_in(&self, body: serde_json::Value) {
+        let mut request = self.client.post(PRESENCE).json(&body);
+        if let Some(token) = self.token().await {
+            request = request.bearer_auth(token);
+        }
+        let _ = request.send().await;
     }
 
     /// The preferences kept with the account, and when they were saved.

@@ -473,6 +473,11 @@ pub fn run() {
             let account =
                 account::Account::new(app.path().app_local_data_dir()?.join("account.dpapi"))?;
             app.manage(account.clone());
+            app::presence::start(
+                app.path().app_local_data_dir()?.join("install-id"),
+                app.state::<Arc<AppState>>().inner().clone(),
+                account.clone(),
+            );
             let control = web_server::control::Control::new(
                 app.path().app_local_data_dir()?.join("device-control.json"),
             );
