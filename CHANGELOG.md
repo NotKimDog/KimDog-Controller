@@ -7,6 +7,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Bug Fix: Installing vJoy could get stuck, or freeze, until KimDog Controller was closed.
 - New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played, your account if you are signed in, the racing gear connected (never serial numbers) and whether the wheel lights are working.
 - Bug Fix: A wheel that goes quiet is now asked a second way before the app shows it as disconnected.
 - Bug Fix: A MOZA CS V2 wheel is now named and pictured as one, and no longer offers button light or clutch paddle settings it does not have.

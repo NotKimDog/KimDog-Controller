@@ -10,9 +10,14 @@ use std::{
 };
 use windows::{
     core::{PCSTR, PCWSTR},
-    Win32::System::LibraryLoader::{
-        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
-        LOAD_LIBRARY_SEARCH_SYSTEM32,
+    Win32::{
+        System::LibraryLoader::{
+            GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        },
+        UI::WindowsAndMessaging::{
+            DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+        },
     },
 };
 
@@ -162,6 +167,20 @@ impl Pending {
     }
 }
 
+/// The vJoy library puts a hidden window on the thread that loads it. Unless its
+/// messages are answered, anything that tells every window about a device change,
+/// vJoy's own installer included, waits on it.
+fn answer_windows() {
+    let mut message = MSG::default();
+    // SAFETY: `message` is valid for each call, and only this thread's queue is read.
+    unsafe {
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
 pub(super) struct Worker {
     mailbox: Arc<(Mutex<Pending>, Condvar)>,
     thread: Option<JoinHandle<()>>,
@@ -177,10 +196,16 @@ impl Worker {
             let mut previous_status = "vJoy output is off";
             let mut previous_capacity = None;
             loop {
+                answer_windows();
                 let sample = {
                     let mut pending = queue.lock();
                     while pending.latest.is_none() && !pending.stopping {
-                        wake.wait(&mut pending);
+                        if wake
+                            .wait_for(&mut pending, Duration::from_millis(50))
+                            .timed_out()
+                        {
+                            parking_lot::MutexGuard::unlocked(&mut pending, answer_windows);
+                        }
                     }
                     if pending.stopping {
                         break;

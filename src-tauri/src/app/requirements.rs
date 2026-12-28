@@ -9,6 +9,25 @@ use std::{
 /// Set while Device 1 is being made again, so nothing holds it.
 pub(crate) static SETTING_UP: AtomicBool = AtomicBool::new(false);
 
+/// Keeps vJoy output let go of the device, and the library unloaded if it has not
+/// been loaded yet, for as long as this lives.
+struct HandsOff;
+
+impl HandsOff {
+    fn new() -> Self {
+        SETTING_UP.store(true, Ordering::Release);
+        // Long enough for the output to let go of the device.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        Self
+    }
+}
+
+impl Drop for HandsOff {
+    fn drop(&mut self) {
+        SETTING_UP.store(false, Ordering::Release);
+    }
+}
+
 /// Device 1 with every axis and as many buttons as KimDog can map.
 const DEVICE_SETUP: &str = "1 -f -b 128";
 const QUIETLY: &str = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
@@ -345,10 +364,8 @@ fn set_up(report: &str) -> bool {
 fn make_device() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let tool = config_tool().ok_or("vJoy's configuration tool was not found.")?;
-    SETTING_UP.store(true, Ordering::Release);
-    // Long enough for the output to let go of the device.
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    let result = elevated(&tool, DEVICE_SETUP).and_then(|()| {
+    let _hands_off = HandsOff::new();
+    elevated(&tool, DEVICE_SETUP).and_then(|()| {
         let report = std::process::Command::new(&tool)
             .args(["-t", "1"])
             .creation_flags(0x0800_0000) // No console window.
@@ -357,9 +374,7 @@ fn make_device() -> Result<(), String> {
         set_up(&String::from_utf8_lossy(&report.stdout))
             .then_some(())
             .ok_or_else(|| "vJoy did not take the new setup. Restart Windows and try again.".into())
-    });
-    SETTING_UP.store(false, Ordering::Release);
-    result
+    })
 }
 
 /// Gives Device 1 every axis and 128 buttons. Windows asks permission.
@@ -473,6 +488,8 @@ pub async fn install_vjoy() -> Result<(), String> {
             return Err("The vJoy download did not pass its check, so it was not run.".into());
         }
         tauri::async_runtime::spawn_blocking(move || {
+            // The installer and the device setup after it need vJoy to themselves.
+            let _hands_off = HandsOff::new();
             run_installer(&bytes)?;
             let _ = std::fs::remove_file(pending_restart());
             restore_devices()
@@ -494,9 +511,12 @@ pub async fn remove_old_vjoy() -> Result<(), String> {
         if !registered().is_some_and(|entry| outdated(&entry.version)) {
             return Ok(());
         }
-        tauri::async_runtime::spawn_blocking(remove_old)
-            .await
-            .map_err(|error| error.to_string())?
+        tauri::async_runtime::spawn_blocking(|| {
+            let _hands_off = HandsOff::new();
+            remove_old()
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
     #[cfg(not(windows))]
     Err("vJoy is only for Windows.".into())
