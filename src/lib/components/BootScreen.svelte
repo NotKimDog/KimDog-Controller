@@ -1,7 +1,7 @@
 <script lang="ts">
   // The startup screen. Every line is a real check, and the gear shown is what answered.
   // Only transforms and opacity are animated, so the GPU does the work.
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import DeviceArt from "./DeviceArt.svelte";
@@ -220,14 +220,15 @@
   async function run() {
     set(steps.app, "running", "Loading…");
     try {
-      const report = invoke<Crash | null>("crash_report").catch(() => null);
+      // Shown as soon as it is known, so it is seen even if the app is opened early.
+      const report = invoke<Crash | null>("crash_report").catch(() => null).then((found) => {
+        crash = found;
+        if (found && !gone) void tick().then(() => crashBox?.showModal());
+      });
       // vJoy is left until the gear has been read, so the two are never at it together.
       await Promise.all([hardware().then(drivers), database(), updates(), account()]);
-      crash = await report;
-      if (crash) {
-        set(steps.app, "attention", `Last time: ${crash.cause}`);
-        crashBox?.showModal();
-      }
+      await report;
+      if (crash) set(steps.app, "attention", `Last time: ${(crash as Crash).cause}`);
     } catch (reason) {
       if (!gone) onFail(String(reason));
       return;
