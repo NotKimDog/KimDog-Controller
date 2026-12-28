@@ -7,16 +7,17 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
-- Improved: Installing vJoy says each thing it is doing and how long it has been, and gives an error instead of waiting for ever.
+## 0.2.4 - 2026-12-28
 - New: If the app stops responding, it says next time what it was doing.
+- New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played, your account if you are signed in, the racing gear connected (never serial numbers) and whether the wheel lights are working.
+- Improved: Installing vJoy says each thing it is doing and how long it has been, and gives an error instead of waiting for ever.
+- Improved: Your account sits in line with the rest of the sidebar, and no longer runs past its edge.
 - Bug Fix: With more than one screen, opening the app now brings its window to the screen the mouse is on, and fits it to that screen.
 - Bug Fix: A Thrustmaster T248 that calls itself Advanced Mode Racer now has its own name and picture.
 - Bug Fix: A second base from another maker no longer shows the MOZA base's temperatures, steering angle or settings button.
 - Bug Fix: Installing vJoy could get stuck, or freeze, until KimDog Controller was closed.
-- New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played, your account if you are signed in, the racing gear connected (never serial numbers) and whether the wheel lights are working.
 - Bug Fix: A wheel that goes quiet is now asked a second way before the app shows it as disconnected.
 - Bug Fix: A MOZA CS V2 wheel is now named and pictured as one, and no longer offers button light or clutch paddle settings it does not have.
-- Improved: Your account sits in line with the rest of the sidebar, and no longer runs past its edge.
 
 ## 0.2.3 - 2026-12-28
 - Bug Fix: The app and every changelog entry now use the proper names, KimDog Controller and KimDog Studios.
