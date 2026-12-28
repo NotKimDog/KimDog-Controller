@@ -7,10 +7,11 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+## 0.2.5 - 2026-12-28
+- New: If the app crashed or froze, it shows what caused it the next time it opens, with a button to copy the report.
 - Bug Fix: Gear that was renamed no longer leaves a disconnected card behind under its old name, and only the last wheel used is kept.
 - Bug Fix: Another maker's base on the bottom bar opens its own details, not the MOZA base settings.
 - Bug Fix: A wheel that stops giving its name, but still answers for its lights, is no longer shown as disconnected.
-- New: If the app crashed or froze, it shows what caused it the next time it opens, with a button to copy the report.
 
 ## 0.2.4 - 2026-12-28
 - New: If the app stops responding, it says next time what it was doing.
