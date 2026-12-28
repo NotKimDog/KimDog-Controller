@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.3",
+    "date": "2026-12-28",
+    "notes": [
+      "Bug Fix: The app and every changelog entry now use the proper names, KimDog Controller and KimDog Studios."
+    ]
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-28",
     "notes": [
