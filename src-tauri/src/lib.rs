@@ -163,6 +163,7 @@ fn show_main(app: &tauri::AppHandle) {
         // straight back to the tray.
         let _ = window.unminimize();
         let _ = window.show();
+        app::window::bring_into_view(&window);
         let _ = window.set_focus();
     }
 }
@@ -509,6 +510,8 @@ pub fn run() {
                 }
                 if start_minimized && can_minimize && !safe_mode {
                     let _ = window.minimize();
+                } else {
+                    app::window::bring_into_view(&window);
                 }
             }
             tracing::info!("KimDog Controller starting (Rust Early Access)");

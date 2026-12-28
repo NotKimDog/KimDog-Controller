@@ -16,3 +16,4 @@ pub mod support;
 pub mod themes;
 pub mod units;
 pub mod updates;
+pub mod window;
