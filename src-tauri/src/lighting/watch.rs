@@ -47,6 +47,8 @@ pub struct BaseHealth {
 
 /// The base's ids for those four, in that order.
 const EFFECTS: [u8; 4] = [8, 9, 10, 11];
+/// The wheel's light mode: a setting it answers for whether or not it gives its name.
+const LIGHT_MODE: [u8; 2] = [0x1c, 0];
 
 impl BaseHealth {
     /// One reply about a game effect: its strength, then whether it is in use.
@@ -111,6 +113,15 @@ impl Watch {
         let name = name.trim_matches(['\0', ' ']);
         if !name.is_empty() {
             self.seen[slot] = Some((name.to_owned(), now));
+        }
+    }
+
+    /// The wheel answered for one of its settings, so it is still on the base.
+    fn still_there(&mut self, device: u8, payload: &[u8], now: Instant) {
+        if device == response_device(ADDRESSES[0]) && payload.starts_with(&LIGHT_MODE) {
+            if let Some((_, at)) = &mut self.seen[0] {
+                *at = now;
+            }
         }
     }
 
@@ -214,6 +225,8 @@ impl Watch {
         for reply in port.pending()? {
             if reply.group == 7 | 0x80 {
                 self.note(reply.device, &reply.payload, now);
+            } else if reply.group == 0x40 | 0x80 {
+                self.still_there(reply.device, &reply.payload, now);
             } else if reply.group == 15 | 0x80 || reply.group == 8 | 0x80 {
                 let from = ADDRESSES
                     .into_iter()
@@ -255,6 +268,10 @@ impl Watch {
                 // question. Never sent to the shifter, which it restarts.
                 if slot == 0 && self.wheel_quiet(now) {
                     port.send(7, address, &[1], &[0])?;
+                    // One that stops giving its name may still be there.
+                    if self.seen[0].is_some() {
+                        port.send(0x40, address, &LIGHT_MODE, &[1])?;
+                    }
                 }
             }
             self.ask_firmware(port, app)?;
@@ -310,6 +327,20 @@ mod tests {
         assert!(!watch.wheel_quiet(now + ASK_EVERY));
         assert!(watch.wheel_quiet(now + ASK_EVERY * 2));
         assert!(watch.current(0, now + ASK_EVERY * 2).is_some());
+    }
+
+    #[test]
+    fn a_wheel_that_only_answers_for_its_settings_is_kept() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        let wheel = response_device(0x17);
+        // Nothing to keep until it has said who it is.
+        watch.still_there(wheel, &[0x1c, 0, 1], now);
+        assert_eq!(watch.current(0, now), None);
+        watch.note(wheel, b"\x01CS", now);
+        let later = now + ASK_EVERY * 3;
+        watch.still_there(wheel, &[0x1c, 0, 1], later);
+        assert_eq!(watch.current(0, later + ASK_EVERY), Some("CS"));
     }
 
     #[test]

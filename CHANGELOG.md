@@ -7,6 +7,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Bug Fix: A wheel that stops giving its name, but still answers for its lights, is no longer shown as disconnected.
 - New: If the app crashed or froze, it shows what caused it the next time it opens, with a button to copy the report.
 
 ## 0.2.4 - 2026-12-28
