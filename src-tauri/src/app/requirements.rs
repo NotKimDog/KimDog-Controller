@@ -1,6 +1,7 @@
 //! What the app needs on this PC beyond itself, and putting it there.
 //! Today that is vJoy, the virtual controller games read pedals and shifters from.
 
+use crate::app::steps::doing;
 use std::{
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
@@ -220,12 +221,22 @@ async fn download() -> Result<Vec<u8>, String> {
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(failed)?;
+    let size = response.content_length();
+    let megabytes = |count: u64| count as f64 / 1_048_576.0;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
         if bytes.len() + chunk.len() > LARGEST {
             return Err("The vJoy download is larger than it should be.".into());
         }
         bytes.extend_from_slice(&chunk);
+        doing(match size {
+            Some(size) => format!(
+                "Downloading vJoy · {:.1} of {:.1} MB",
+                megabytes(bytes.len() as u64),
+                megabytes(size)
+            ),
+            None => format!("Downloading vJoy · {:.1} MB", megabytes(bytes.len() as u64)),
+        });
     }
     Ok(bytes)
 }
@@ -240,15 +251,33 @@ fn verified(bytes: &[u8]) -> bool {
     found == VJOY_SHA256
 }
 
-/// Runs a program as administrator, which Windows asks the user about.
+/// Longer than this and something is wrong, so it is said rather than waited for.
 #[cfg(windows)]
-fn elevated(program: &std::path::Path, arguments: &str) -> Result<(), String> {
+const TOO_LONG: u64 = 300;
+
+/// Says how long a step has been going, and what to look for once it drags.
+fn timed(step: &str, seconds: u64) -> String {
+    if seconds < 60 {
+        format!("{step} · {seconds} s")
+    } else {
+        format!("{step} · {seconds} s · taking longer than usual, check the taskbar for a Windows window")
+    }
+}
+
+/// Runs a program as administrator, which Windows asks the user about. `step`
+/// names what it is doing at that moment.
+#[cfg(windows)]
+fn elevated(
+    program: &std::path::Path,
+    arguments: &str,
+    step: &dyn Fn() -> &'static str,
+) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{
         core::{w, HSTRING, PCWSTR},
         Win32::{
-            Foundation::CloseHandle,
-            System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE},
+            Foundation::{CloseHandle, WAIT_TIMEOUT},
+            System::Threading::{GetExitCodeProcess, WaitForSingleObject},
             UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
         },
     };
@@ -262,12 +291,24 @@ fn elevated(program: &std::path::Path, arguments: &str) -> Result<(), String> {
         lpParameters: PCWSTR(arguments.as_ptr()),
         ..Default::default()
     };
+    doing("Windows is asking for permission · choose Yes (it may be flashing on the taskbar)");
     // SAFETY: every pointer in `run` outlives the call, and the process handle
     // it returns is closed once here.
     unsafe {
         ShellExecuteExW(&mut run)
             .map_err(|_| "Windows was not given permission to change vJoy.".to_string())?;
-        WaitForSingleObject(run.hProcess, INFINITE);
+        let began = std::time::Instant::now();
+        while WaitForSingleObject(run.hProcess, 500) == WAIT_TIMEOUT {
+            let seconds = began.elapsed().as_secs();
+            if seconds >= TOO_LONG {
+                let _ = CloseHandle(run.hProcess);
+                return Err(format!(
+                    "{} had not finished after 5 minutes. Restart Windows, then open KimDog Controller again.",
+                    step()
+                ));
+            }
+            doing(timed(step(), seconds));
+        }
         let mut code = 0;
         let read = GetExitCodeProcess(run.hProcess, &mut code);
         let _ = CloseHandle(run.hProcess);
@@ -293,6 +334,7 @@ fn remove_old() -> Result<(), String> {
         return Err("The old vJoy's uninstaller was not found.".into());
     }
     // Reading the settings needs no administrator rights. Failing means there are none.
+    doing("Keeping a copy of your vJoy device settings");
     let _ = std::process::Command::new(system_tool("reg.exe"))
         .args(["export", &DEVICES.replace("HKEY_LOCAL_MACHINE", "HKLM")])
         .arg(backup())
@@ -301,7 +343,9 @@ fn remove_old() -> Result<(), String> {
     elevated(
         &entry.uninstaller,
         "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART",
+        &|| "Removing the old vJoy",
     )?;
+    doing("Waiting for Windows to finish removing the old vJoy");
     // The uninstaller finishes in a copy of itself, so wait for the record to go.
     for _ in 0..180 {
         if registered().is_none() {
@@ -365,7 +409,8 @@ fn make_device() -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let tool = config_tool().ok_or("vJoy's configuration tool was not found.")?;
     let _hands_off = HandsOff::new();
-    elevated(&tool, DEVICE_SETUP).and_then(|()| {
+    elevated(&tool, DEVICE_SETUP, &|| "Setting up vJoy Device 1").and_then(|()| {
+        doing("Checking vJoy Device 1 took the setup");
         let report = std::process::Command::new(&tool)
             .args(["-t", "1"])
             .creation_flags(0x0800_0000) // No console window.
@@ -382,9 +427,13 @@ fn make_device() -> Result<(), String> {
 pub async fn set_up_vjoy_device() -> Result<(), String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(make_device)
-            .await
-            .map_err(|error| error.to_string())?
+        tauri::async_runtime::spawn_blocking(|| {
+            let result = make_device();
+            doing("");
+            result
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
     #[cfg(not(windows))]
     Err("vJoy is only for Windows.".into())
@@ -423,9 +472,11 @@ fn restore_devices() -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     // With no device of the user's own there is nothing to ask permission for.
     if has_own_device(&bytes) {
+        doing("Putting your own vJoy devices back");
         elevated(
             &system_tool("reg.exe"),
             &format!("import \"{}\"", file.display()),
+            &|| "Putting your own vJoy devices back",
         )?;
     }
     drop(held);
@@ -459,11 +510,24 @@ fn run_installer(bytes: &[u8]) -> Result<(), String> {
             .or_else(|| std::env::var_os("ProgramFiles"))
             .filter(|_| !own_devices_saved())
             .map(|root| PathBuf::from(root).join("vJoy/x64/vJoyConfig.exe"));
+        // One permission covers both, so which it is up to is read from vJoy itself.
+        let step = || {
+            if vjoy_installed() {
+                "Setting up vJoy Device 1"
+            } else {
+                "Installing the vJoy driver"
+            }
+        };
         let ran = match tool {
-            Some(tool) => elevated(&system_tool("cmd.exe"), &install_and_set_up(&file, &tool)),
-            None => elevated(&file, QUIETLY),
+            Some(tool) => elevated(
+                &system_tool("cmd.exe"),
+                &install_and_set_up(&file, &tool),
+                &step,
+            ),
+            None => elevated(&file, QUIETLY, &step),
         };
         drop(held);
+        doing("Checking vJoy is there");
         if !vjoy_installed() {
             ran?;
             return Err(
@@ -483,16 +547,22 @@ pub async fn install_vjoy() -> Result<(), String> {
         if vjoy_installed() {
             return Ok(());
         }
-        let bytes = download().await?;
+        doing("Downloading vJoy");
+        let bytes = download().await.inspect_err(|_| doing(""))?;
+        doing("Checking the download is the genuine vJoy");
         if !verified(&bytes) {
             return Err("The vJoy download did not pass its check, so it was not run.".into());
         }
         tauri::async_runtime::spawn_blocking(move || {
             // The installer and the device setup after it need vJoy to themselves.
             let _hands_off = HandsOff::new();
-            run_installer(&bytes)?;
-            let _ = std::fs::remove_file(pending_restart());
-            restore_devices()
+            let ran = run_installer(&bytes);
+            let result = ran.and_then(|()| {
+                let _ = std::fs::remove_file(pending_restart());
+                restore_devices()
+            });
+            doing("");
+            result
         })
         .await
         .map_err(|error| error.to_string())?
@@ -513,7 +583,9 @@ pub async fn remove_old_vjoy() -> Result<(), String> {
         }
         tauri::async_runtime::spawn_blocking(|| {
             let _hands_off = HandsOff::new();
-            remove_old()
+            let result = remove_old();
+            doing("");
+            result
         })
         .await
         .map_err(|error| error.to_string())?

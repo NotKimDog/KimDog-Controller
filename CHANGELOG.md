@@ -7,6 +7,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Improved: Installing vJoy says each thing it is doing and how long it has been, and gives an error instead of waiting for ever.
+- New: If the app stops responding, it says next time what it was doing.
 - Bug Fix: Installing vJoy could get stuck, or freeze, until KimDog Controller was closed.
 - New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played, your account if you are signed in, the racing gear connected (never serial numbers) and whether the wheel lights are working.
 - Bug Fix: A wheel that goes quiet is now asked a second way before the app shows it as disconnected.

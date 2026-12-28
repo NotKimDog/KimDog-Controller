@@ -11,6 +11,7 @@ pub mod onboarding;
 pub mod presence;
 pub mod requirements;
 pub mod services;
+pub mod steps;
 pub mod support;
 pub mod themes;
 pub mod units;

@@ -91,6 +91,7 @@ pub fn export_diagnostics(state: State<'_, Arc<AppState>>) -> Result<String, Str
         "last_slow_vjoy_ms": vjoy_ms,
         "telemetry_state": state.telemetry.read().feed_state,
         "recent_issues": state.support_history.lock().recent,
+        "freezes": crate::app::steps::recent(),
     });
     let folder = state
         .documents

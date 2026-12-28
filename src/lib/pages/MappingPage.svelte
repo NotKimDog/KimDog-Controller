@@ -10,6 +10,7 @@
   import ProfilePicker from "../components/ProfilePicker.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { listen as heard } from "@tauri-apps/api/event";
 
   type Binding = { id: string; device: string; label: string; button: number; key: string; mode: string; milliseconds: number; virtual_button: number | null; name: string; game: string; action: string };
   type Settings = { enabled: boolean; game_only: boolean; games: string; bindings: Binding[]; virtual_buttons_enabled: boolean };
@@ -226,11 +227,12 @@
   let makingDevice = $state(false);
   async function setUpDevice() {
     makingDevice = true; error = "";
+    const stop = await heard<string>("app-step", (event) => (status = event.payload));
     try {
       await invoke("set_up_vjoy_device");
       status = "vJoy Device 1 is set up. Restart any game that is already running.";
     } catch (reason) { error = String(reason); }
-    finally { makingDevice = false; }
+    finally { stop(); makingDevice = false; }
   }
 
   const controllerOff = $derived(!!settings && !settings.virtual_buttons_enabled && settings.bindings.some((item) => item.virtual_button));

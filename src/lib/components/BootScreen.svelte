@@ -3,6 +3,7 @@
   // Only transforms and opacity are animated, so the GPU does the work.
   import { onDestroy, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import DeviceArt from "./DeviceArt.svelte";
   import { cdnReachable } from "../pictures.svelte";
   import { findUpdate } from "../updates";
@@ -116,6 +117,8 @@
   /** Removes an old vJoy, installs the current one or sets it up. Windows asks permission itself. */
   async function fixVjoy() {
     working = true;
+    // Each part of the work is said as it happens.
+    const stop = await listen<string>("app-step", (event) => set(steps.drivers, "running", event.payload));
     try {
       if (vjoy === "old") {
         set(steps.drivers, "running", "Removing the old vJoy · say Yes when Windows asks…");
@@ -141,6 +144,7 @@
       localStorage.setItem(DECLINED, "1");
       set(steps.drivers, "attention", String(reason));
     } finally {
+      stop();
       working = false;
     }
   }
@@ -205,7 +209,10 @@
   async function run() {
     set(steps.app, "running", "Loading…");
     try {
-      await Promise.all([hardware(), database(), updates(), account(), drivers()]);
+      const froze = await invoke<string | null>("last_freeze").catch(() => null);
+      // vJoy is left until the gear has been read, so the two are never at it together.
+      await Promise.all([hardware().then(drivers), database(), updates(), account()]);
+      if (froze) set(steps.app, "attention", `Last time the app stopped responding while: ${froze}`);
     } catch (reason) {
       if (!gone) onFail(String(reason));
       return;

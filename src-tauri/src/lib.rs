@@ -395,6 +395,7 @@ pub fn run() {
             wheelbase::apply::read_wheelbase_live,
             commands::get_base_health,
             commands::pit_house_open,
+            app::steps::last_freeze,
             app::requirements::check_requirements,
             app::requirements::install_vjoy,
             app::requirements::remove_old_vjoy,
@@ -473,6 +474,10 @@ pub fn run() {
             let account =
                 account::Account::new(app.path().app_local_data_dir()?.join("account.dpapi"))?;
             app.manage(account.clone());
+            app::steps::start(
+                app.handle().clone(),
+                app.path().app_local_data_dir()?.join("freezes.log"),
+            );
             app::presence::start(
                 app.path().app_local_data_dir()?.join("install-id"),
                 app.state::<Arc<AppState>>().inner().clone(),
