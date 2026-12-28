@@ -10,10 +10,10 @@ use crate::devices::DeviceKind;
 
 pub const VENDOR: u16 = 0x346e;
 
-/// The CS and CS V2 both call themselves "CS". They answer for button light and
-/// clutch paddle settings, having neither.
+/// The CS and CS V2 call themselves "CS" or "CS V2.1". Their firmware answers for
+/// button light and clutch paddle settings, having neither.
 pub fn plain_rim(rim: &str) -> bool {
-    rim == "CS"
+    rim == "CS" || rim == "CS V2.1"
 }
 
 /// The name to show for a rim. Pit House tells the CS V2 from the CS by its
@@ -21,7 +21,7 @@ pub fn plain_rim(rim: &str) -> bool {
 pub fn rim_name<'a>(rim: &'a str, hardware: Option<&str>) -> &'a str {
     let v2 =
         hardware.is_some_and(|code| code.starts_with("RS21-W00") || code.starts_with("RS21-W01"));
-    if rim == "CS" && v2 {
+    if plain_rim(rim) && v2 {
         "CS V2"
     } else {
         rim
@@ -133,6 +133,7 @@ mod rim_tests {
         assert_eq!(rim_name("CS", None), "CS");
         assert_eq!(rim_name("TSW", Some("RS21-W01-HW SM-C")), "TSW");
         assert!(plain_rim("CS"));
-        assert!(!plain_rim("CS V2.1"));
+        assert!(plain_rim("CS V2.1"));
+        assert!(!plain_rim("CS Pro"));
     }
 }

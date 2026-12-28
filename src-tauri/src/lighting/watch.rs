@@ -182,6 +182,13 @@ impl Watch {
             .map(|(name, _)| name.as_str())
     }
 
+    /// No name from the wheel socket for two questions running.
+    fn wheel_quiet(&self, now: Instant) -> bool {
+        self.seen[0]
+            .as_ref()
+            .is_none_or(|(_, at)| now.duration_since(*at) >= ASK_EVERY * 2)
+    }
+
     /// Time spent not listening does not count as silence.
     fn resume(&mut self, now: Instant) {
         if self
@@ -244,6 +251,11 @@ impl Watch {
                     self.shifter_tries += 1;
                 }
                 port.ask_identity(address)?;
+                // Some rims, the CS V2 among them, may only answer the longer
+                // question. Never sent to the shifter, which it restarts.
+                if slot == 0 && self.wheel_quiet(now) {
+                    port.send(7, address, &[1], &[0])?;
+                }
             }
             self.ask_firmware(port, app)?;
             for id in [2, 4, 5, 6] {
@@ -287,6 +299,17 @@ mod tests {
         assert_eq!(watch.current(1, now), None);
         assert_eq!(watch.current(2, now), Some("HB"));
         assert_eq!(watch.current(0, now + GONE_AFTER), None);
+    }
+
+    #[test]
+    fn asks_the_longer_way_before_giving_a_wheel_up() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        assert!(watch.wheel_quiet(now));
+        watch.note(response_device(0x17), b"\x01CS", now);
+        assert!(!watch.wheel_quiet(now + ASK_EVERY));
+        assert!(watch.wheel_quiet(now + ASK_EVERY * 2));
+        assert!(watch.current(0, now + ASK_EVERY * 2).is_some());
     }
 
     #[test]
