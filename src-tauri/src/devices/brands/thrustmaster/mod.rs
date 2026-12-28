@@ -30,6 +30,19 @@ pub const MODELS: &[Model] = &[
     wheel(0xb689, 1080),
 ];
 
+/// The model behind a product number. Some report only the name of the mode
+/// they are in, such as "Thrustmaster Advanced Mode Racer".
+pub fn model_name(product: u16) -> Option<&'static str> {
+    match product {
+        0xb66d..=0xb66f => Some("T300"),
+        0xb696 => Some("T248"),
+        0xb669 => Some("TX"),
+        0xb692 => Some("TS-XW"),
+        0xb689 => Some("TS-PC"),
+        _ => None,
+    }
+}
+
 pub fn reports(control: Control, value: u16) -> Vec<Report> {
     let percent = (u32::from(value.min(100)) * 0xffff / 100) as u16;
     match control {
@@ -75,5 +88,6 @@ mod tests {
         assert_eq!(kind("t-lcm", false), Some(DeviceKind::Pedals));
         assert_eq!(kind("th8a", false), Some(DeviceKind::Shifter));
         assert_eq!(kind("tfrp rudder pedals", false), None);
+        assert_eq!(model_name(0xb696), Some("T248"));
     }
 }

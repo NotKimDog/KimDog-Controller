@@ -31,6 +31,8 @@
   // Where the steering is, -1 to 1, and the range that turns it into degrees.
   let position = $state<number | null>(null);
   let range = $state<number | null>(null);
+  // The steering is read from one base only, so only its card shows an angle.
+  const steeringId = $derived(devices.find((item) => item.connected && item.kind === "wheelbase")?.id);
   const degrees = $derived(position === null || range === null ? null : Math.round(position * range / 2));
 
   const slots = $derived.by(() => {
@@ -141,7 +143,7 @@
               <DeviceGlyph kind={slot.kind} size={52} />
             {/if}
           </span>
-          {#if slot.kind === "wheelbase" && live && position !== null}
+          {#if slot.kind === "wheelbase" && live && position !== null && device?.id === steeringId}
             <output class="angle">{degrees === null ? `${Math.round(position * 100)}%` : `${degrees}°`}</output>
           {/if}
           <span class="name" class:bad={!!device && (!!why || !device.connected)}>{!device ? via ?? "Not connected" : why || (device.connected ? device.name : "Disconnected")}</span>

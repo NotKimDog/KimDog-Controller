@@ -95,7 +95,8 @@
     const read = async () => {
       try {
         details = await invoke<Details | null>("get_device_details", { id: device.id });
-        health = device.kind === "wheelbase" ? await invoke<BaseHealth | null>("get_base_health") : null;
+        // These readings are the MOZA base's, and no other maker's.
+        health = device.kind === "wheelbase" && device.manufacturer === "MOZA" ? await invoke<BaseHealth | null>("get_base_health") : null;
       }
       catch (reason) { error = String(reason); }
     };
@@ -129,7 +130,8 @@
       {#if pictures[device.name]}<button onclick={() => clearPicture(device.name)}>Remove Picture</button>{/if}
     {/if}
     <button onclick={copy}>{copied ? "Copied" : "Copy Details"}</button>
-    {#if type[1]}<button class="primary" onclick={() => onNavigate(type[1]!)}>Open {type[0]} Settings</button>{/if}
+    <!-- Another maker's base is adjusted on this page, not on the MOZA one. -->
+    {#if type[1] && (device.kind !== "wheelbase" || device.manufacturer === "MOZA")}<button class="primary" onclick={() => onNavigate(type[1]!)}>Open {type[0]} Settings</button>{/if}
   {/snippet}
 </DeviceHeader>
 

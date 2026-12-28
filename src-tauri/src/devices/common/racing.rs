@@ -29,7 +29,14 @@ pub fn describe(
     let Some(kind) = kind else {
         return Vec::new();
     };
-    let model = if lower.starts_with(&maker.to_ascii_lowercase()) {
+    // A base is named after its model, which is also how its picture is found.
+    let known = (vendor == thrustmaster::VENDOR && kind == DeviceKind::Wheelbase)
+        .then(|| thrustmaster::model_name(product))
+        .flatten()
+        .filter(|known| !lower.contains(&known.to_ascii_lowercase()));
+    let model = if let Some(known) = known {
+        format!("{maker} {known}")
+    } else if lower.starts_with(&maker.to_ascii_lowercase()) {
         name.to_owned()
     } else {
         format!("{maker} {name}")
