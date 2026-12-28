@@ -127,7 +127,7 @@
     <div class="layout">
       <div class="settings">
         <div class="tabs" role="tablist" aria-label="Wheel Settings">
-          {#each TABS as [id, label] (id)}
+          {#each TABS.filter(([id]) => id !== "buttons" || wheel?.settings.some((setting) => setting.tab === id)) as [id, label] (id)}
             <button role="tab" aria-selected={tab === id} class:active={tab === id} onclick={() => tab = id}>{label}</button>
           {/each}
         </div>
@@ -192,7 +192,7 @@
 
       <aside class="card hero">
         <h2>Buttons and Lights</h2>
-        <DeviceStage kind="wheel" name={`MOZA ${wheel.model} Wheel`} />
+        <DeviceStage kind="wheel" name={devices()?.find((device) => device.kind === "wheel")?.name ?? `MOZA ${wheel.model} Wheel`} />
       </aside>
     </div>
   {:else if otherBase}

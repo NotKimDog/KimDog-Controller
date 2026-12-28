@@ -140,6 +140,12 @@ fn find<'a>(entries: &'a [Entry], name: &str) -> Option<&'a Entry> {
         .strip_prefix("MOZA ")
         .and_then(|rest| rest.strip_suffix(" Wheel"))
     {
+        // The catalogue knows a CS V2 by its hardware code, or as "CS V2.1".
+        let identity = if identity == "CS V2" {
+            "CS V2.1"
+        } else {
+            identity
+        };
         return entries.iter().find(|entry| {
             entry.category == "Steering Wheel"
                 && entry.identity != ".*"

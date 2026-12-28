@@ -3,7 +3,7 @@
 //! Register addresses come from the MOZA command table the previous KimDog app
 //! used. Every write is confirmed by reading the register back.
 
-use crate::{state::AppState, wheelbase::apply};
+use crate::{devices::moza, state::AppState, wheelbase::apply};
 use serde::Serialize;
 use std::{
     io::{self, Read, Write},
@@ -187,6 +187,13 @@ fn stream_commands(frame: &[[u8; 3]]) -> Vec<Vec<u8>> {
 /// for its button registers has them.
 pub fn load(state: &AppState) -> Result<Option<Buttons>, String> {
     let found = with_wheel(state, |port, rim| {
+        if moza::plain_rim(&rim) {
+            return Ok(Buttons {
+                model: rim,
+                colours: Vec::new(),
+                brightness: None,
+            });
+        }
         fetch(port, rim).map_err(|error| error.to_string())
     })?;
     *state.wheel_buttons.write() = Some(pixels(&found.colours));
@@ -206,7 +213,7 @@ pub fn save(state: &AppState, colours: &[String], brightness: u8) -> Result<Butt
         return Err("Those button settings are outside the supported range.".into());
     }
     let saved = with_wheel(state, |port, rim| {
-        if read(port, &colour_register(0), 3).is_err() {
+        if moza::plain_rim(&rim) || read(port, &colour_register(0), 3).is_err() {
             return Err(format!(
                 "{rim} has no button colours KimDog Controller can set."
             ));

@@ -262,8 +262,10 @@ fn held(state: &AppState, model: &str, key: &str) -> Option<u32> {
 
 pub fn load(state: &AppState) -> Result<Wheel, String> {
     buttons::with_wheel(state, |port, model| {
+        let plain = crate::devices::moza::plain_rim(&model);
         let settings = DEFINITIONS
             .iter()
+            .filter(|item| !(plain && (item.tab == "buttons" || item.section == "Paddles")))
             .filter_map(|item| {
                 let live = shown(item, &buttons::read(port, item.register, item.width).ok()?)?;
                 let held = held(state, &model, item.key);

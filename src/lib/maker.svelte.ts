@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { keep, recall } from "./page-cache";
 import { every } from "./ui.svelte";
 
-export type Plugged = { id: string; kind: string; manufacturer: string; connected: boolean };
+export type Plugged = { id: string; kind: string; name: string; manufacturer: string; connected: boolean };
 
 /** What is plugged in, for a page that changes with the make. Empty until read. */
 export function plugged() {

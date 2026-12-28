@@ -519,6 +519,15 @@ fn read_settings(state: &AppState, id: &str) -> Result<Found, String> {
         if settings.is_empty() {
             return Err("The device did not answer any settings questions.".into());
         }
+        if target.kind == DeviceKind::Wheel
+            && state
+                .wheel_rim
+                .read()
+                .as_deref()
+                .is_some_and(crate::devices::moza::plain_rim)
+        {
+            settings.retain(|setting| setting.group != "Paddles");
+        }
         // A rim without clutch paddles has no paddle mode to report.
         let paddles = target.kind != DeviceKind::Wheel
             || settings.iter().any(|setting| setting.key == "paddles");

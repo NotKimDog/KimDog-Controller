@@ -7,6 +7,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Bug Fix: A MOZA CS V2 wheel is now named and pictured as one, and no longer offers button light or clutch paddle settings it does not have.
 - Improved: Your account sits in line with the rest of the sidebar, and no longer runs past its edge.
 
 ## 0.2.3 - 2026-12-28

@@ -549,6 +549,7 @@ fn wheel(state: Weak<AppState>) {
                     // A wheel that is busy can miss a read, so ask a few times
                     // before taking it to have no button colours.
                     if wanted
+                        && !crate::devices::moza::plain_rim(name)
                         && stored.is_none()
                         && button_misses < 3
                         && Instant::now() >= button_retry

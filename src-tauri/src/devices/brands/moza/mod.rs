@@ -10,6 +10,24 @@ use crate::devices::DeviceKind;
 
 pub const VENDOR: u16 = 0x346e;
 
+/// The CS and CS V2 both call themselves "CS". They answer for button light and
+/// clutch paddle settings, having neither.
+pub fn plain_rim(rim: &str) -> bool {
+    rim == "CS"
+}
+
+/// The name to show for a rim. Pit House tells the CS V2 from the CS by its
+/// hardware code.
+pub fn rim_name<'a>(rim: &'a str, hardware: Option<&str>) -> &'a str {
+    let v2 =
+        hardware.is_some_and(|code| code.starts_with("RS21-W00") || code.starts_with("RS21-W01"));
+    if rim == "CS" && v2 {
+        "CS V2"
+    } else {
+        rim
+    }
+}
+
 /// Model and kind from the USB product number, or failing that the name.
 pub fn identity(pid: u16, product: &str) -> (&str, DeviceKind) {
     match pid {
@@ -101,5 +119,20 @@ pub fn classify(manufacturer: &str, product: &str) -> DeviceKind {
         DeviceKind::Wheel
     } else {
         DeviceKind::Other
+    }
+}
+
+#[cfg(test)]
+mod rim_tests {
+    use super::*;
+
+    #[test]
+    fn a_cs_v2_is_told_apart_by_its_hardware() {
+        assert_eq!(rim_name("CS", Some("RS21-W01-HW SM-C")), "CS V2");
+        assert_eq!(rim_name("CS", Some("RS21-D01-HW SM-C")), "CS");
+        assert_eq!(rim_name("CS", None), "CS");
+        assert_eq!(rim_name("TSW", Some("RS21-W01-HW SM-C")), "TSW");
+        assert!(plain_rim("CS"));
+        assert!(!plain_rim("CS V2.1"));
     }
 }
