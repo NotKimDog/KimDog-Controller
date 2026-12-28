@@ -396,7 +396,7 @@ pub fn run() {
             wheelbase::apply::read_wheelbase_live,
             commands::get_base_health,
             commands::pit_house_open,
-            app::steps::last_freeze,
+            app::crashes::crash_report,
             app::requirements::check_requirements,
             app::requirements::install_vjoy,
             app::requirements::remove_old_vjoy,

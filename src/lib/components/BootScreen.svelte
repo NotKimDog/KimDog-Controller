@@ -42,6 +42,10 @@
   let vjoy = $state<"" | "missing" | "old" | "setup" | "restart">("");
   let working = $state(false);
   let restartBox = $state<HTMLDialogElement>();
+  type Crash = { when: string; version: string; cause: string; detail: string };
+  let crash = $state<Crash | null>(null);
+  let crashBox = $state<HTMLDialogElement>();
+  let copied = $state(false);
   /** Set when the user declines or it fails, so it is not forced on them every start. */
   const DECLINED = "vjoyDeclined";
   let started = false;
@@ -149,6 +153,13 @@
     }
   }
 
+  async function copyCrash() {
+    if (!crash) return;
+    const text = `KimDog Controller ${crash.version} · ${crash.when} UTC\n${crash.cause}\n${crash.detail}`;
+    try { await navigator.clipboard.writeText(text); copied = true; }
+    catch { copied = false; }
+  }
+
   function askRestart() {
     set(steps.drivers, "attention", "Restart Windows to finish · KimDog Controller opens again and carries on");
     restartBox?.showModal();
@@ -209,10 +220,14 @@
   async function run() {
     set(steps.app, "running", "Loading…");
     try {
-      const froze = await invoke<string | null>("last_freeze").catch(() => null);
+      const report = invoke<Crash | null>("crash_report").catch(() => null);
       // vJoy is left until the gear has been read, so the two are never at it together.
       await Promise.all([hardware().then(drivers), database(), updates(), account()]);
-      if (froze) set(steps.app, "attention", `Last time the app stopped responding while: ${froze}`);
+      crash = await report;
+      if (crash) {
+        set(steps.app, "attention", `Last time: ${crash.cause}`);
+        crashBox?.showModal();
+      }
     } catch (reason) {
       if (!gone) onFail(String(reason));
       return;
@@ -291,6 +306,19 @@
   </div>
 </div>
 
+<dialog bind:this={crashBox} aria-labelledby="crash-title">
+  {#if crash}
+    <h2 id="crash-title">Something Went Wrong Last Time</h2>
+    <p><strong>{crash.cause}</strong></p>
+    <p class="technical">{privacy.text(crash.detail)}</p>
+    <p>Version {crash.version} · {new Date(`${crash.when.replace(" ", "T")}Z`).toLocaleString("en-GB")}</p>
+  {/if}
+  <div class="choices">
+    <button class="quiet" onclick={copyCrash}>{copied ? "Copied" : "Copy Report"}</button>
+    <button onclick={() => crashBox?.close()}>OK</button>
+  </div>
+</dialog>
+
 <dialog bind:this={restartBox} aria-labelledby="restart-title">
   <h2 id="restart-title">Restart Windows to Finish</h2>
   <p>The old vJoy has been removed. After the restart KimDog Controller opens again and installs the new one.</p>
@@ -328,6 +356,8 @@
   dialog::backdrop { background: rgba(4, 5, 8, 0.75); }
   dialog h2 { margin: 0 0 10px; font-size: 18px; }
   dialog p { margin: 0 0 8px; font-size: 13px; color: var(--kmd-muted); }
+  dialog p strong { color: var(--kmd-text); }
+  dialog .technical { font-family: var(--font-numeric); font-size: 12px; overflow-wrap: anywhere; }
   .choices { display: flex; justify-content: flex-end; align-items: end; gap: 10px; }
   .choices button { margin-top: 10px; }
   button.hidden { visibility: hidden; }

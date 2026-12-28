@@ -200,7 +200,7 @@ fn only_vjoy_keys(reg: &str) -> bool {
         })
 }
 
-fn system_tool(name: &str) -> PathBuf {
+pub(super) fn system_tool(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
         .join("System32")
         .join(name)

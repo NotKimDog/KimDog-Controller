@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod artwork;
+pub mod crashes;
 pub mod dashboards;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod discord_presence;

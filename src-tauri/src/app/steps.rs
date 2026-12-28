@@ -1,5 +1,5 @@
 //! What the app is busy with, said on screen as it goes, and a record of any time
-//! the window stops answering: what it was busy with then, to say next time.
+//! the window stops answering or the app crashes, to say next time.
 
 use parking_lot::Mutex;
 use std::{
@@ -16,7 +16,7 @@ const FROZEN: Duration = Duration::from_secs(5);
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static RECORD: OnceLock<PathBuf> = OnceLock::new();
 static STEP: Mutex<String> = Mutex::new(String::new());
-/// A freeze from an earlier run that was never recovered from, until it is told.
+/// A freeze never recovered from, or a crash, from an earlier run, until told.
 static LAST_TIME: Mutex<Option<String>> = Mutex::new(None);
 
 /// Says what is happening now. An empty string means nothing in particular.
@@ -65,11 +65,33 @@ pub fn recent() -> Vec<String> {
     lines[lines.len().saturating_sub(20)..].to_vec()
 }
 
-/// What the app was doing if the last thing on record is a freeze it never came out of.
+/// The last thing on record, if it is a crash, or a freeze never come out of.
 fn unrecovered(text: &str) -> Option<String> {
     let last = text.lines().last()?;
-    let (_, step) = last.split_once(" froze while: ")?;
-    Some(step.to_string())
+    (last.contains(" crashed at ") || last.contains(" froze while: ")).then(|| last.to_string())
+}
+
+/// A release build stops dead on a fault of its own, so it is written down first.
+fn record_crashes() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |fault| {
+        let place = fault
+            .location()
+            .map(|at| format!("{}:{}", at.file(), at.line()))
+            .unwrap_or_else(|| "an unknown place".into());
+        let message = fault
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|text| text.to_string())
+            .or_else(|| fault.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        // One line, so the last line of the record is the whole of it.
+        record(&format!(
+            "crashed at {place} {}",
+            message.replace('\n', " ")
+        ));
+        before(fault);
+    }));
 }
 
 /// Watches the window from a thread of its own.
@@ -79,6 +101,7 @@ pub fn start(app: AppHandle, path: PathBuf) {
         .and_then(|text| unrecovered(&text));
     let _ = APP.set(app.clone());
     let _ = RECORD.set(path);
+    record_crashes();
     crate::spawn_named("freeze-watch", move || loop {
         std::thread::sleep(Duration::from_secs(2));
         let (answered, answer) = mpsc::channel();
@@ -111,12 +134,16 @@ pub fn start(app: AppHandle, path: PathBuf) {
     });
 }
 
-/// What the app was doing when it froze last time, told once.
-#[tauri::command]
-pub fn last_freeze() -> Option<String> {
-    let step = LAST_TIME.lock().take()?;
-    record("told about the last freeze");
-    Some(step)
+/// The record's line about last time, handed over once.
+pub(super) fn take_last_time() -> Option<String> {
+    let line = LAST_TIME.lock().take()?;
+    record("told about last time");
+    Some(line)
+}
+
+/// Where the record is kept.
+pub(super) fn folder() -> Option<PathBuf> {
+    RECORD.get()?.parent().map(PathBuf::from)
 }
 
 #[cfg(test)]
@@ -124,12 +151,9 @@ mod tests {
     use super::unrecovered;
 
     #[test]
-    fn only_a_freeze_never_come_out_of_is_told() {
+    fn only_a_crash_or_a_freeze_never_come_out_of_is_told() {
         let froze = "2026-01-01 10:00:00 v1 froze while: Installing the vJoy driver";
-        assert_eq!(
-            unrecovered(froze).as_deref(),
-            Some("Installing the vJoy driver")
-        );
+        assert_eq!(unrecovered(froze).as_deref(), Some(froze));
         let back = format!("{froze}\n2026-01-01 10:00:09 v1 answered again after 9 seconds");
         assert_eq!(unrecovered(&back), None);
         assert_eq!(unrecovered(""), None);

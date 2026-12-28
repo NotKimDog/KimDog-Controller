@@ -7,6 +7,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- New: If the app crashed or froze, it shows what caused it the next time it opens, with a button to copy the report.
+
 ## 0.2.4 - 2026-12-28
 - New: If the app stops responding, it says next time what it was doing.
 - New: KimDog Controller tells KimDog Studios while it is open: its version, the game being played, your account if you are signed in, the racing gear connected (never serial numbers) and whether the wheel lights are working.
