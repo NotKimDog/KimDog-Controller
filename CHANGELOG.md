@@ -6,6 +6,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- New: Settings > Status also shows your lighting server, if you have one set up.
 - Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.
 - New: A new PC signed in to your account can restore your settings and presets instead of running setup again.
 - Improved: Logitech and Thrustmaster wheel settings are saved to your account too.

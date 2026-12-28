@@ -2,8 +2,12 @@
 //!
 //! Each check is a plain GET with no sign-in and nothing about this PC.
 
+use crate::{lighting::bridge, state::AppState};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Group, name, what it is for, address.
 type Entry = (&'static str, &'static str, &'static str, &'static str);
@@ -130,8 +134,35 @@ async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> S
     }
 }
 
+/// The lighting server on the home network, for those who have one set up. Its
+/// address and token stay here.
+async fn check_bridge(config: bridge::Config) -> Service {
+    let started = Instant::now();
+    let (state, ping_ms, detail) = match bridge::status(&bridge::client(), &config).await {
+        Ok(_) => (
+            "online",
+            Some(started.elapsed().as_millis() as u64),
+            String::new(),
+        ),
+        Err(_) => (
+            "offline",
+            None,
+            "Could not reach it. Check that the computer it runs on is on.".into(),
+        ),
+    };
+    Service {
+        group: "Your Network",
+        name: "Lighting server",
+        purpose: "Room lights run through another computer at home",
+        state,
+        ping_ms,
+        detail,
+    }
+}
+
 #[tauri::command]
-pub async fn check_services() -> Result<Vec<Service>, String> {
+pub async fn check_services(app: tauri::State<'_, Arc<AppState>>) -> Result<Vec<Service>, String> {
+    let lighting = app.rgb_bridge.read().config.clone();
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
@@ -144,8 +175,9 @@ pub async fn check_services() -> Result<Vec<Service>, String> {
         .iter()
         .map(|&service| tokio::spawn(check(client.clone(), service)))
         .collect();
+    let lighting = lighting.map(|config| tokio::spawn(check_bridge(config)));
     let mut results = Vec::new();
-    for task in checks {
+    for task in checks.into_iter().chain(lighting) {
         results.push(task.await.map_err(|error| error.to_string())?);
     }
     Ok(results)
