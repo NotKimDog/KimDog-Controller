@@ -47,11 +47,16 @@
     const of = (kind: string) => {
       const list = rig.filter((device) => device.kind === kind);
       // Rims get swapped, so an old one only shows while no rim is on.
-      return kind === "wheel" && list.some((device) => device.connected) ? list.filter((device) => device.connected) : list;
+      // With none on, only the last one used keeps its place.
+      if (kind !== "wheel") return list;
+      const on = list.filter((device) => device.connected);
+      return on.length ? on : list.slice(0, 1);
     };
     const main = SLOTS.flatMap((slot) => {
       const list = of(slot.kind);
-      return list.length ? list.map((device) => ({ ...slot, device })) : [{ ...slot, device: undefined }];
+      if (!list.length) return [{ ...slot, device: undefined }];
+      // Another maker's base opens its own details, not the MOZA settings.
+      return list.map((device) => ({ ...slot, device, page: slot.kind === "wheelbase" && device.manufacturer !== "MOZA" ? "devices" : slot.page }));
     });
     // Other known gear, such as stalks or a hub, follows, and keeps its card once unplugged.
     const others = rig.filter((device) => !SLOTS.some((slot) => slot.kind === device.kind))

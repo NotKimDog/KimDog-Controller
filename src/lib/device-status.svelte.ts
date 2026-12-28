@@ -16,7 +16,18 @@ function read(): Record<string, Known> {
   catch { return {}; }
 }
 
-export const known = $state<Record<string, Known>>(read());
+// Gear the app has since learnt to name properly: the old name is not other gear.
+const WAS: Record<string, string> = {
+  "wheel:MOZA CS V2 Wheel": "wheel:MOZA CS Wheel",
+  "wheelbase:Thrustmaster T248": "wheelbase:Thrustmaster Advanced Mode Racer",
+};
+
+function withoutOldNames(all: Record<string, Known>) {
+  for (const [now, before] of Object.entries(WAS)) if (all[now]) delete all[before];
+  return all;
+}
+
+export const known = $state<Record<string, Known>>(withoutOldNames(read()));
 const save = () => localStorage.setItem(KEY, JSON.stringify(known));
 
 export function remember(devices: Seen[]) {
@@ -28,6 +39,7 @@ export function remember(devices: Seen[]) {
     // The time is only rewritten now and then, not on every look.
     if (known[key] && now - known[key].lastSeen < 30_000) continue;
     known[key] = { key, name, kind, manufacturer, lastSeen: now };
+    withoutOldNames(known);
     changed = true;
   }
   if (changed) save();
