@@ -1,6 +1,6 @@
 [package]
 name = "kimdog-controller"
-version = "0.2.1"
+version = "0.2.2"
 description = "KimDog Controller – Rust rewrite (Early Access)"
 authors = ["KimDog Studios"]
 edition = "2021"

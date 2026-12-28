@@ -6,36 +6,37 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+
+## 0.2.2 - 2026-12-28
 - New: Status says what being down means for you, checks the API's database, and marks Settings when something is down.
-- Improved: Service status is laid out in tiles, so it all fits on one screen.
 - New: Settings > Status also shows your lighting server, if you have one set up.
-- Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.
 - New: A new PC signed in to your account can restore your settings and presets instead of running setup again.
-- Improved: Logitech and Thrustmaster wheel settings are saved to your account too.
-- Improved: The first run now asks whether you want to sign in, and lets you choose your theme, colour and units.
 - New: With two wheel bases connected, one can be used just for its pedals.
 - New: A guided pedal setup for other makes, including pedals plugged into the wheel base.
-- Bug Fix: Other makes of wheel base no longer show MOZA's presets and sliders, only what KimDog can set on them.
-- Improved: With another make of pedals, shifter, handbrake or wheel, its page shows only what that device can use.
 - New: Calibrate Thrustmaster, Logitech and other pedals on the Pedals vJoy output tab.
+- New: Pedals and the handbrake have their own Deadzone slider, separate from Range Start.
+- New: KimDog installs and sets up vJoy by itself, with every axis and 128 buttons. You only say Yes when Windows asks.
+- New: Click a drive in Drive History to see graphs of its speed, engine speed, pedals, motor temperature and every lap. Truck drives record your truck, load, route and pay.
+- Improved: Service status is laid out in tiles, so it all fits on one screen.
+- Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.
+- Improved: Logitech and Thrustmaster wheel settings are saved to your account too.
+- Improved: The first run now asks whether you want to sign in, and lets you choose your theme, colour and units.
+- Improved: With another make of pedals, shifter, handbrake or wheel, its page shows only what that device can use.
 - Improved: Forza Horizon Compatibility, named as MOZA names it, is in Base Settings and in the pedals' Settings tab.
 - Improved: "Saved" messages clear themselves after three seconds.
-- Bug Fix: Slider numbers now change while you drag, and the setting saves when you let go.
-- New: Pedals and the handbrake have their own Deadzone slider, separate from Range Start.
-- Improved: vJoy output now uses exactly the curve and range set on your MOZA pedals, with no second curve on top.
+- Improved: VJoy output now uses exactly the curve and range set on your MOZA pedals, with no second curve on top.
 - Improved: Pedals have their own Settings tab for Game Compatibility Mode, and the brake's sensor mix is easier to read.
 - Improved: Pedals, handbrake, shifter, stalks, button maps, lighting and telemetry ports now save as you change them, with no Save button to forget.
 - Improved: Pedals no longer have a rate limit, and hardware pedal curves can no longer be drawn with a peak or dip in them.
-- Bug Fix: One missed pedal reading no longer drops the throttle for a moment, and unused vJoy axes rest at zero instead of halfway.
-- New: KimDog installs and sets up vJoy by itself, with every axis and 128 buttons. You only say Yes when Windows asks.
-- Bug Fix: vJoy output now recovers by itself if the device is dropped or vJoy is repaired while KimDog is open, and says why when it cannot be used.
 - Improved: A drive's graphs, lap times and truck job are now saved to your account, so your other PCs and the website show them too.
-
 - Improved: Settings is one tidy column of plain rows with a shorter menu. Tablet dashboards are under Devices, and status and troubleshooting under About.
-- New: Click a drive in Drive History to see graphs of its speed, engine speed, pedals, motor temperature and every lap. Truck drives record your truck, load, route and pay.
 - Improved: Drive History now shows this week against last, the last 14 days, what you drive most and your drives day by day.
 - Improved: Home puts the game you played last up front, with one line about your last drive and, in ATS and ETS2, your company and truck.
 - Improved: The games row on Home has no scroll bar, and the mouse wheel moves it left and right.
+- Bug Fix: Other makes of wheel base no longer show MOZA's presets and sliders, only what KimDog can set on them.
+- Bug Fix: Slider numbers now change while you drag, and the setting saves when you let go.
+- Bug Fix: One missed pedal reading no longer drops the throttle for a moment, and unused vJoy axes rest at zero instead of halfway.
+- Bug Fix: VJoy output now recovers by itself if the device is dropped or vJoy is repaired while KimDog is open, and says why when it cannot be used.
 
 ## 0.2.1 - 2026-12-27
 - New: Buttons can follow your ATS and ETS2 keys. Change a key in the game and the button changes with it. KimDog finds your game folders by itself and asks which profile you play.
