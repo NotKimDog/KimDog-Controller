@@ -1,4 +1,4 @@
-// Builds the signed Android app and puts it where `npm run publish` picks it up.
+// Builds the signed Android app, to hand to someone. Nothing is published.
 //   npm run android
 // Changes under "## Unreleased" in android_app/CHANGELOG.md give it the next version number.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const app = join(root, "android_app");
 const gradleFile = join(app, "app", "build.gradle.kts");
 const changelog = join(app, "CHANGELOG.md");
-export const apkFolder = join(root, "builds", "android", "upload");
+const apkFolder = join(root, "builds", "android", "upload");
 
 // Android only updates an app signed with the same key, so this is made once and kept for good,
 // outside the project where it can never be committed.
@@ -22,10 +22,6 @@ const keystore = join(signing, "release.jks");
 const passwordFile = join(signing, "password.txt");
 
 const read = (path) => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
-
-/** The newest section's lines. */
-export const latestNotes = () =>
-  releaseLines(read(changelog).match(/^## (?!Unreleased).*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1] ?? "");
 
 /** A Java that Gradle can run on: 17 to 25. */
 function findJava() {

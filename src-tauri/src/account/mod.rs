@@ -409,6 +409,35 @@ impl Account {
         backup_reply(self.request(request).await?).await.map(|_| ())
     }
 
+    /// One drive's graphs, lap times and job. `None` when signed out.
+    pub async fn cloud_drive_details(
+        &self,
+        started: i64,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let Some(token) = self.token().await else {
+            return Ok(None);
+        };
+        let request = self
+            .client
+            .get(format!("{DRIVES}/{started}"))
+            .bearer_auth(token);
+        backup_reply(self.request(request).await?).await.map(Some)
+    }
+
+    pub async fn save_cloud_drive_details(
+        &self,
+        started: i64,
+        body: serde_json::Value,
+    ) -> Result<(), String> {
+        let token = self.token().await.ok_or("Sign in first.")?;
+        let request = self
+            .client
+            .put(format!("{DRIVES}/{started}"))
+            .bearer_auth(token)
+            .json(&body);
+        backup_reply(self.request(request).await?).await.map(|_| ())
+    }
+
     pub async fn cancel_sign_in(&self, channel: &str) -> Result<(), String> {
         let mut state = self.state.lock().await;
         let Some(code) = state.challenges.remove(channel) else {

@@ -1,4 +1,4 @@
-//! Which of the services KimDog calls are answering, for Settings > Status.
+//! Which of the services KimDog calls are answering, for Settings > About.
 //!
 //! Each check is a plain GET with no sign-in and nothing about this PC.
 

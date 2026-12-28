@@ -509,7 +509,7 @@ final class BoardView extends View {
 
     private void drawDesigned(Canvas canvas, float width, float height, float gap, boolean flash) {
         if (designed.length() == 0) {
-            write(canvas, "Add tiles to this dashboard on your PC, under Settings, Dashboards.", width / 2, height / 2,
+            write(canvas, "Add tiles to this dashboard on your PC, under Settings, Devices.", width / 2, height / 2,
                     look.dp(18), width - look.dp(30), look.muted, look.semi);
             return;
         }

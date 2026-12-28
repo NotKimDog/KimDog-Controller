@@ -1,6 +1,6 @@
 # KimDog Controller for Android
 
-Write changes under Unreleased, then run build-and-publish.bat: it gives them the next version number.
+Write changes under Unreleased, then run `npm run android`: it gives them the next version number.
 
 ## Unreleased
 

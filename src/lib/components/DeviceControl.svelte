@@ -2,7 +2,6 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { clock } from "../units.svelte";
-  import Icon from "./Icon.svelte";
 
   type Device = { id: string; name: string; pairedAt: number; lastUsed: number; via: string; online: boolean };
   type Access = { enabled: boolean; code: string; paired: number; devices: Device[] };
@@ -47,13 +46,11 @@
 
 <section class="card">
   <div class="head">
-    <span class="badge big"><Icon name="plug" size={20} /></span>
     <div class="words"><h2>Phone and Tablet Control</h2><small>Change presets and wheel settings from the KimDog app on your devices.</small></div>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if access}
     <label class="switch-row">
-      <span class="badge" class:on={access.enabled}><Icon name="bolt" /></span>
       <span class="words"><b>Allow Paired Devices to Control the Rig</b><small>Off, they can only show telemetry.</small></span>
       <input type="checkbox" checked={access.enabled} onchange={(event) => void ask("set_device_control", { enabled: event.currentTarget.checked })} />
     </label>
@@ -77,13 +74,11 @@
 {#if access}
   <section class="card">
     <div class="head">
-      <span class="badge big"><Icon name="info" size={20} /></span>
       <div class="words"><h2>Your Devices</h2><small>Phones and tablets paired with this PC.</small></div>
       {#if access.paired > 1}<button class="btn" onclick={() => void ask("forget_control_devices")}>Remove All</button>{/if}
     </div>
     {#each access.devices as device (device.id)}
       <div class="device">
-        <span class="badge" class:on={device.online}><Icon name="plug" /></span>
         <span class="words"><b>{device.name}</b><small>{about(device)}</small></span>
         <button class="btn" onclick={() => void ask("remove_control_device", { id: device.id })}>Remove</button>
       </div>
@@ -99,9 +94,6 @@
   .head h2 { margin: 0; }
   .words { display: grid; gap: 3px; flex: 1; min-width: 0; }
   small { color: var(--kmd-muted); font-size: 12.5px; }
-  .badge { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: color-mix(in srgb, var(--kmd-ink) 5%, transparent); color: var(--kmd-muted); }
-  .badge.big, .badge.on { background: var(--kmd-accent-subtle); color: var(--kmd-accent); }
-  .badge.big { width: 44px; height: 44px; border-radius: 13px; }
   .switch-row, .device { padding: 12px 0; border-top: 1px solid var(--kmd-stroke); }
   .switch-row { cursor: pointer; }
   .pairing { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--kmd-stroke); }

@@ -6,12 +6,18 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: A drive's graphs, lap times and truck job are now saved to your account, so your other PCs and the website show them too.
+
+- Improved: Settings is one tidy column of plain rows with a shorter menu. Tablet dashboards are under Devices, and status and troubleshooting under About.
+- New: Click a drive in Drive History to see graphs of its speed, engine speed, pedals, motor temperature and every lap. Truck drives record your truck, load, route and pay.
+- Improved: Drive History now shows this week against last, the last 14 days, what you drive most and your drives day by day.
+- Improved: Home puts the game you played last up front, with one line about your last drive and, in ATS and ETS2, your company and truck.
+- Improved: The games row on Home has no scroll bar, and the mouse wheel moves it left and right.
 
 ## 0.2.1 - 2026-12-27
 - New: Buttons can follow your ATS and ETS2 keys. Change a key in the game and the button changes with it. KimDog finds your game folders by itself and asks which profile you play.
 - New: Each game can have its own button map. A game uses its own buttons, and the every-game ones on any it does not use.
 - New: Set Up a Game asks for each control in turn, so you only press the button you want.
-- New: A much bigger Android app (version 1.2) for phones and tablets, with driving layouts, rig controls, a button box, game warnings and a look that matches your PC.
 - New: Phone and Tablet Control under Settings, off until you switch it on. Pair by scanning a QR code or with a code that stays hidden until you ask for it.
 - New: Phones and tablets have their own Devices section under Settings, listing each one and when it was last used.
 - New: Design your own tablet dashboards under Settings, Dashboards, and share them with a friend.

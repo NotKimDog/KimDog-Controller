@@ -282,6 +282,7 @@ pub fn run() {
             app::support::export_diagnostics,
             commands::get_navigation,
             commands::get_drive_history,
+            commands::get_drive_trace,
             commands::remove_drive_history,
             commands::sync_drive_history,
             commands::list_devices,

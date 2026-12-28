@@ -515,6 +515,14 @@ pub fn get_drive_history(state: State<'_, Arc<AppState>>) -> Vec<crate::app::his
 
 /// Removes one drive, or all of them.
 #[tauri::command]
+pub fn get_drive_trace(
+    state: State<'_, Arc<AppState>>,
+    started: i64,
+) -> Option<crate::app::history::Trace> {
+    state.drive_history.lock().trace(started)
+}
+
+#[tauri::command]
 pub fn remove_drive_history(state: State<'_, Arc<AppState>>, started: Option<i64>) {
     crate::app::history::remove(&state, started);
 }

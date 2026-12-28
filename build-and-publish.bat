@@ -1,6 +1,6 @@
 @echo off
-rem Does the whole release: closes KimDog, builds the Android app and the PC installer,
-rem publishes both to the CDN, and saves the release to GitHub.
+rem Does the whole release: closes KimDog, builds the installer, publishes it to the CDN,
+rem and saves the release to GitHub.
 cd /d "%~dp0"
 
 tasklist /fi "imagename eq kimdog-controller.exe" | find /i "kimdog-controller.exe" >nul
@@ -18,15 +18,6 @@ echo KimDog Controller did not close. Right-click its tray icon, choose Exit, th
 goto failed
 
 :build
-echo.
-echo Building the Android app...
-call npm run android
-if errorlevel 1 (
-  echo.
-  echo The Android build failed, so nothing was published. Screenshot this window.
-  goto failed
-)
-
 echo.
 echo Building the PC app...
 call npm run tauri build
@@ -46,7 +37,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Done. Both apps are published. Check above for any "Not saved to GitHub" warning.
+echo Done. The new version is published. Check above for any "Not saved to GitHub" warning.
 pause
 exit /b 0
 

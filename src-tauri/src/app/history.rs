@@ -38,6 +38,61 @@ pub struct Drive {
     pub peak_motor: Option<f32>,
     pub peak_mosfet: Option<f32>,
     pub peak_mcu: Option<f32>,
+    // What follows goes to the account separately, with the drive's graphs: see `Details`.
+    pub lap_times: Vec<f32>,
+    /// A truck job: what is carried, from where to where, and what it paid.
+    pub cargo: String,
+    pub from: String,
+    pub to: String,
+    pub earned: i64,
+}
+
+/// How a drive went, moment by moment, for drawing. Kept in its own file.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Trace {
+    /// Seconds of driving between one point and the next.
+    pub every: f64,
+    /// Speed (km/h), engine speed, throttle, brake, gear and motor temperature.
+    pub points: Vec<[Option<f32>; 6]>,
+}
+
+/// What the account keeps about a drive beyond its summary.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Details {
+    pub lap_times: Vec<f32>,
+    pub cargo: String,
+    pub from: String,
+    pub to: String,
+    pub earned: i64,
+    pub trace: Trace,
+}
+
+/// Drives whose details are sent, and fetched, in one sync. The rest follow next time.
+const DETAILS_AT_ONCE: usize = 25;
+
+/// Enough to draw any screen; a long haul is thinned to stay within it.
+const MOST_POINTS: usize = 1200;
+const MOST_LAPS: usize = 500;
+
+impl Trace {
+    fn add(&mut self, driven: f64, point: [Option<f32>; 6]) {
+        if self.every <= 0.0 {
+            self.every = 1.0;
+        }
+        if driven < self.points.len() as f64 * self.every {
+            return;
+        }
+        self.points.push(point);
+        if self.points.len() > MOST_POINTS {
+            let mut keep = false;
+            self.points.retain(|_| {
+                keep = !keep;
+                keep
+            });
+            self.every *= 2.0;
+        }
+    }
 }
 
 /// One look at the game and the base.
@@ -52,6 +107,12 @@ struct Frame {
     lap_invalid: bool,
     /// Controller, power stage, motor.
     temperatures: [Option<f32>; 3],
+    /// Engine speed, throttle, brake and gear.
+    controls: [Option<f32>; 4],
+    cargo: String,
+    from: String,
+    to: String,
+    earned: Option<i64>,
 }
 
 struct Live {
@@ -60,6 +121,7 @@ struct Live {
     sequence: Option<u64>,
     last_lap: f32,
     lap_spoilt: bool,
+    trace: Trace,
 }
 
 pub struct History {
@@ -69,7 +131,14 @@ pub struct History {
     live: Option<Live>,
     /// Deleted drives, remembered so the account's copy cannot bring them back.
     removed: BTreeSet<i64>,
+    /// Finished drives' traces still to be written.
+    traces: Vec<(i64, Trace)>,
     unsaved: bool,
+}
+
+fn trace_file(path: &Path, started: i64) -> PathBuf {
+    path.with_file_name("drive-traces")
+        .join(format!("{started}.json"))
 }
 
 fn removed_file(path: &Path) -> PathBuf {
@@ -97,6 +166,7 @@ impl History {
             past,
             live: None,
             removed,
+            traces: Vec::new(),
             unsaved: false,
         }
     }
@@ -112,7 +182,43 @@ impl History {
             .collect()
     }
 
+    /// How one drive went. Nothing for drives from before this was recorded, or from
+    /// another PC.
+    pub fn trace(&self, started: i64) -> Option<Trace> {
+        if let Some(live) = self.live.iter().find(|live| live.drive.started == started) {
+            return Some(live.trace.clone());
+        }
+        if let Some((_, trace)) = self.traces.iter().find(|(id, _)| *id == started) {
+            return Some(trace.clone());
+        }
+        let bytes = std::fs::read(trace_file(&self.path, started)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    fn has_trace(&self, started: i64) -> bool {
+        self.traces.iter().any(|(id, _)| *id == started)
+            || trace_file(&self.path, started).is_file()
+    }
+
+    fn forget_traces(&mut self, started: &[i64]) {
+        self.traces.retain(|(id, _)| !started.contains(id));
+        // A history with no file, as in tests, has no traces to delete either.
+        if self.path.as_os_str().is_empty() {
+            return;
+        }
+        for started in started {
+            let _ = std::fs::remove_file(trace_file(&self.path, *started));
+        }
+    }
+
     pub fn remove(&mut self, started: Option<i64>) {
+        match started {
+            Some(started) => self.forget_traces(&[started]),
+            None => {
+                let all: Vec<i64> = self.past.iter().map(|drive| drive.started).collect();
+                self.forget_traces(&all);
+            }
+        }
         match started {
             Some(started) => {
                 self.removed.insert(started);
@@ -163,12 +269,60 @@ impl History {
         (missing, deleted)
     }
 
+    /// Finished drives with graphs here that the account has no details for, newest first.
+    fn to_send(&self, detailed: &BTreeSet<i64>) -> Vec<(i64, Details)> {
+        self.past
+            .iter()
+            .rev()
+            .filter(|drive| !detailed.contains(&drive.started))
+            .filter_map(|drive| {
+                let details = Details {
+                    lap_times: drive.lap_times.clone(),
+                    cargo: drive.cargo.clone(),
+                    from: drive.from.clone(),
+                    to: drive.to.clone(),
+                    earned: drive.earned,
+                    trace: self.trace(drive.started)?,
+                };
+                Some((drive.started, details))
+            })
+            .take(DETAILS_AT_ONCE)
+            .collect()
+    }
+
+    /// Drives the account has details for and this PC does not, newest first.
+    fn to_fetch(&self, detailed: &BTreeSet<i64>) -> Vec<i64> {
+        self.past
+            .iter()
+            .rev()
+            .map(|drive| drive.started)
+            .filter(|started| detailed.contains(started) && !self.has_trace(*started))
+            .take(DETAILS_AT_ONCE)
+            .collect()
+    }
+
+    /// Keeps another PC's details of a drive.
+    fn take_details(&mut self, started: i64, details: Details) {
+        let Some(drive) = self.past.iter_mut().find(|drive| drive.started == started) else {
+            return;
+        };
+        drive.lap_times = details.lap_times;
+        drive.cargo = details.cargo;
+        drive.from = details.from;
+        drive.to = details.to;
+        drive.earned = details.earned;
+        self.traces.push((started, details.trace));
+        self.unsaved = true;
+    }
+
     fn finish(&mut self) {
         let Some(live) = self.live.take() else { return };
         if worth_keeping(&live.drive) {
+            self.traces.push((live.drive.started, live.trace));
             self.past.push(live.drive);
             let extra = self.past.len().saturating_sub(MOST_KEPT);
-            self.past.drain(..extra);
+            let dropped: Vec<i64> = self.past.drain(..extra).map(|d| d.started).collect();
+            self.forget_traces(&dropped);
             self.unsaved = true;
         }
     }
@@ -192,6 +346,9 @@ impl History {
             live.drive.game != frame.game
                 || differs(&live.drive.car, &frame.car)
                 || differs(&live.drive.track, &frame.track)
+                // The next truck job is the next drive.
+                || differs(&live.drive.cargo, &frame.cargo)
+                || differs(&live.drive.to, &frame.to)
                 || now - live.looked > IDLE_ENDS
         }) {
             self.finish();
@@ -208,6 +365,7 @@ impl History {
             // Whatever is showing at the start was driven before.
             last_lap: frame.last_lap.unwrap_or(0.0),
             lap_spoilt: false,
+            trace: Trace::default(),
         });
         let seconds = ((now - live.looked).max(0) as f64 / 1000.0).min(2.0);
         // The same numbered packet again means the game is paused.
@@ -221,6 +379,19 @@ impl History {
         if drive.track.is_empty() {
             drive.track.clone_from(&frame.track);
         }
+        for (kept, sent) in [
+            (&mut drive.cargo, &frame.cargo),
+            (&mut drive.from, &frame.from),
+            (&mut drive.to, &frame.to),
+        ] {
+            if kept.is_empty() {
+                kept.clone_from(sent);
+            }
+        }
+        // The game can still be announcing the last delivery as the next drive starts.
+        if let Some(earned) = frame.earned.filter(|_| !drive.cargo.is_empty()) {
+            drive.earned = earned;
+        }
         if let Some(speed) = frame
             .speed_kmh
             .filter(|speed| (1.0..1500.0).contains(speed))
@@ -230,6 +401,18 @@ impl History {
                 drive.moving_seconds += seconds;
                 drive.distance_km += f64::from(speed) * seconds / 3600.0;
                 drive.top_kmh = drive.top_kmh.max(speed);
+                let [rpm, throttle, brake, gear] = frame.controls;
+                live.trace.add(
+                    drive.moving_seconds,
+                    [
+                        Some(speed),
+                        rpm,
+                        throttle,
+                        brake,
+                        gear,
+                        frame.temperatures[2],
+                    ],
+                );
                 self.unsaved = true;
             }
         }
@@ -251,6 +434,9 @@ impl History {
                 // Games use zero, minus one or a huge number for "no time yet".
                 if (10.0..3600.0).contains(&lap) {
                     drive.laps += 1;
+                    if drive.lap_times.len() < MOST_LAPS {
+                        drive.lap_times.push(lap);
+                    }
                     if !live.lap_spoilt {
                         drive.best_lap_seconds =
                             Some(drive.best_lap_seconds.map_or(lap, |best| best.min(lap)));
@@ -268,6 +454,23 @@ impl History {
         if !self.unsaved {
             return;
         }
+        let running = self
+            .live
+            .iter()
+            .filter(|live| worth_keeping(&live.drive))
+            .map(|live| (live.drive.started, &live.trace));
+        for (started, trace) in self.traces.iter().map(|(id, t)| (*id, t)).chain(running) {
+            let file = trace_file(&self.path, started);
+            let written = file
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| serde_json::to_vec(trace).map_err(std::io::Error::other))
+                .and_then(|bytes| crate::presets::atomic_save(&file, &bytes));
+            if let Err(error) = written {
+                tracing::warn!("Could not save a drive's details: {error}");
+            }
+        }
+        self.traces.clear();
         if let Ok(bytes) = serde_json::to_vec(&self.removed) {
             if let Err(error) = crate::presets::atomic_save(&removed_file(&self.path), &bytes) {
                 tracing::warn!("Could not save deleted drives: {error}");
@@ -313,10 +516,26 @@ fn frame(status: &TelemetryStatus, temperatures: [Option<f32>; 3]) -> Option<Fra
     if !track.is_empty() && !layout.is_empty() {
         track = format!("{track} ({layout})");
     }
+    let mut car = named(&["Car model", "Car name", "Vehicle", "Car"]);
+    if car.is_empty() {
+        car = format!("{} {}", named(&["Truck make"]), named(&["Truck model"]))
+            .trim()
+            .to_string();
+    }
     Some(Frame {
         game: status.active_game.clone()?,
-        car: named(&["Car model", "Car name"]),
+        car,
         track,
+        controls: [
+            status.rpm.map(|rpm| rpm as f32),
+            status.inputs.throttle,
+            status.inputs.brake,
+            status.gear.map(f32::from),
+        ],
+        cargo: named(&["Cargo"]),
+        from: named(&["Origin city"]),
+        to: named(&["Destination city"]),
+        earned: named(&["Job delivery revenue"]).parse().ok(),
         sequence: status.source_sequence,
         speed_kmh: status.speed_kmh,
         last_lap: value(&["Last lap time (s)", "Last lap time", "Last stage time (s)"]).or_else(
@@ -377,21 +596,66 @@ pub async fn sync(state: &AppState, account: &crate::account::Account) -> Result
         history.save();
         found
     };
-    if missing.is_empty() && deleted.is_empty() {
-        return Ok(());
+    if !missing.is_empty() || !deleted.is_empty() {
+        send(account, &missing, &deleted).await?;
     }
+    // A website that cannot keep details yet does not list any.
+    match serde_json::from_value::<Option<BTreeSet<i64>>>(reply["detailed"].clone()) {
+        Ok(Some(detailed)) => sync_details(state, account, &detailed).await,
+        _ => Ok(()),
+    }
+}
+
+async fn send(
+    account: &crate::account::Account,
+    missing: &[Drive],
+    deleted: &[i64],
+) -> Result<(), String> {
     // The website takes a hundred drives at a time.
     let mut batches: Vec<&[Drive]> = missing.chunks(100).collect();
     if batches.is_empty() {
         batches.push(&[]);
     }
     for (index, drives) in batches.into_iter().enumerate() {
-        let removed: &[i64] = if index == 0 { &deleted } else { &[] };
+        let removed: &[i64] = if index == 0 { deleted } else { &[] };
         account
             .save_cloud_drives(serde_json::json!({"drives": drives, "removed": removed}))
             .await?;
     }
     Ok(())
+}
+
+/// Sends this PC's graphs, lap times and jobs, and brings in other PCs'. One drive
+/// going wrong does not hold up the rest.
+async fn sync_details(
+    state: &AppState,
+    account: &crate::account::Account,
+    detailed: &BTreeSet<i64>,
+) -> Result<(), String> {
+    let (send, fetch) = {
+        let history = state.drive_history.lock();
+        (history.to_send(detailed), history.to_fetch(detailed))
+    };
+    let mut failed = Ok(());
+    for (started, details) in send {
+        let body = serde_json::to_value(&details).map_err(|error| error.to_string())?;
+        if let Err(error) = account.save_cloud_drive_details(started, body).await {
+            failed = Err(error);
+        }
+    }
+    for started in fetch {
+        match account.cloud_drive_details(started).await {
+            Ok(Some(reply)) => {
+                if let Ok(details) = serde_json::from_value(reply["details"].clone()) {
+                    state.drive_history.lock().take_details(started, details);
+                }
+            }
+            Ok(None) => break,
+            Err(error) => failed = Err(error),
+        }
+    }
+    state.drive_history.lock().save();
+    failed
 }
 
 /// Saves a removal straight away.
@@ -411,6 +675,7 @@ mod tests {
             past: Vec::new(),
             live: None,
             removed: BTreeSet::new(),
+            traces: Vec::new(),
             unsaved: false,
         }
     }
@@ -439,6 +704,18 @@ mod tests {
         assert!((drive.distance_km - 2.0).abs() < 1e-9);
         assert_eq!(drive.top_kmh, 120.0);
         assert_eq!((drive.peak_motor, drive.peak_mosfet), (Some(40.0), None));
+    }
+
+    #[test]
+    fn keeps_how_a_drive_went_and_thins_a_long_one() {
+        let mut history = history();
+        for second in 0..=3000 {
+            history.look(second * 1000, Some(&at(120.0, second as u64, 0.0)));
+        }
+        let trace = history.trace(0).unwrap();
+        assert!(trace.points.len() <= MOST_POINTS);
+        assert_eq!(trace.every, 4.0);
+        assert_eq!(trace.points[0][0], Some(120.0));
     }
 
     #[test]
@@ -484,6 +761,31 @@ mod tests {
         assert_eq!(deleted, [3]);
         let held: Vec<_> = history.past.iter().map(|drive| drive.started).collect();
         assert_eq!(held, [2, 4]);
+    }
+
+    #[test]
+    fn graphs_go_to_the_account_and_come_back_on_another_pc() {
+        let mut here = history();
+        for second in 0..=60 {
+            here.look(second * 1000, Some(&at(120.0, second as u64, 0.0)));
+        }
+        here.finish();
+        let none = BTreeSet::new();
+        let (started, details) = here.to_send(&none).remove(0);
+        assert!(here.to_send(&BTreeSet::from([started])).is_empty());
+
+        let mut there = history();
+        there.past = vec![Drive {
+            started,
+            ..Drive::default()
+        }];
+        assert!(there.to_send(&none).is_empty());
+        let detailed = BTreeSet::from([started]);
+        assert_eq!(there.to_fetch(&detailed), [started]);
+        let sent = serde_json::to_value(&details).unwrap();
+        there.take_details(started, serde_json::from_value(sent).unwrap());
+        assert_eq!(there.trace(started), Some(details.trace));
+        assert!(there.to_fetch(&detailed).is_empty());
     }
 
     #[test]
