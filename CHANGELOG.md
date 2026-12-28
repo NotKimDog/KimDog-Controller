@@ -6,6 +6,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- New: Status says what being down means for you, shows when things last synced, checks the API's database, and marks Settings when something is down.
 - Improved: Service status is laid out in tiles, so it all fits on one screen.
 - New: Settings > Status also shows your lighting server, if you have one set up.
 - Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.

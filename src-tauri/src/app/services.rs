@@ -9,8 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Group, name, what it is for, address.
-type Entry = (&'static str, &'static str, &'static str, &'static str);
+/// Group, name, what it is for, address, and what it means for you when down.
+type Entry = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
 
 const SERVICES: &[Entry] = &[
     (
@@ -18,66 +24,91 @@ const SERVICES: &[Entry] = &[
         "Website",
         "Support, shared setups and your account pages",
         "https://kimdog-logistics.com/controller",
+        "The website's pages will not open. The app carries on as usual.",
+    ),
+    (
+        "KimDog Studios",
+        "API",
+        "What the app talks to for your account",
+        "https://kimdog-logistics.com/api/controller/v1/status",
+        "Anything to do with your account waits. Everything stays on this PC.",
+    ),
+    (
+        "KimDog Studios",
+        "Database",
+        "Where setups, settings and drives are stored",
+        "https://kimdog-logistics.com/api/controller/v1/status?database=1",
+        "Your account cannot be read or saved right now. Nothing on this PC is lost.",
     ),
     (
         "KimDog Studios",
         "Account",
         "Signing in and your profile",
         "https://kimdog-logistics.com/api/controller/v1/account/me",
+        "Signing in will not work for now. Your rig and presets work as usual.",
     ),
     (
         "KimDog Studios",
         "Settings sync",
         "Keeping your app preferences with your account",
         "https://kimdog-logistics.com/api/controller/v1/settings",
+        "Changes are saved on this PC and go to your account later.",
     ),
     (
         "KimDog Studios",
         "Cloud sync",
         "Presets and lighting saved to your account",
         "https://kimdog-logistics.com/api/controller/v1/backup",
+        "Your presets are safe on this PC and upload later.",
     ),
     (
         "KimDog Studios",
         "Shared setups",
         "My setups and share links",
         "https://kimdog-logistics.com/api/controller/v1/setups",
+        "Share links and My Setups will not load for now.",
     ),
     (
         "KimDog Studios",
         "Drive history",
         "Your drives, kept with your account",
         "https://kimdog-logistics.com/api/controller/v1/drives",
+        "Drives are still recorded here and upload later.",
     ),
     (
         "KimDog Studios",
         "Downloads",
         "Updates, game pictures and device artwork",
         "https://cdn.kimdog-logistics.com/KimDog_Controller/releases/latest.json",
+        "Updates and some pictures cannot be fetched for now.",
     ),
     (
         "Other",
         "GitHub",
         "vJoy and game add-on downloads",
         "https://github.com",
+        "vJoy cannot be downloaded for now. If it is installed, nothing changes.",
     ),
     (
         "Other",
         "Game add-ons",
         "Telemetry add-ons fetched while setting up a game",
         "https://raw.githubusercontent.com/ErinSteph/ErinsMod/4655213954666a5e9e809c4cb016b860b8eb1b1c/ErinsMod.ksm",
+        "Setting up some games may fail until it is back.",
     ),
     (
         "Other",
         "Steam",
         "Game cover pictures",
         "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1307710/header.jpg",
+        "Some game covers may not load.",
     ),
     (
         "Your Network",
         "Web dashboard",
         "Live telemetry for phones and tablets on your network",
         "http://127.0.0.1:8765/",
+        "Phones and tablets cannot connect. Restart KimDog.",
     ),
 ];
 
@@ -91,6 +122,9 @@ pub struct Service {
     /// How long the answer took, when there was one.
     ping_ms: Option<u64>,
     detail: String,
+    means: &'static str,
+    /// When syncing this last got through, in seconds since 1970.
+    synced: Option<u64>,
 }
 
 /// Turning away a caller who is not signed in, or a GET it does not take, still
@@ -102,7 +136,7 @@ fn verdict(status: u16) -> &'static str {
     }
 }
 
-async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> Service {
+async fn check(client: reqwest::Client, (group, name, purpose, url, means): Entry) -> Service {
     let started = Instant::now();
     let (state, ping_ms, detail) = match client.get(url).send().await {
         Ok(response) => {
@@ -131,6 +165,8 @@ async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> S
         state,
         ping_ms,
         detail,
+        means,
+        synced: None,
     }
 }
 
@@ -157,6 +193,8 @@ async fn check_bridge(config: bridge::Config) -> Service {
         state,
         ping_ms,
         detail,
+        means: "Room lights run there will not respond. Check that computer is on.",
+        synced: None,
     }
 }
 
@@ -176,9 +214,22 @@ pub async fn check_services(app: tauri::State<'_, Arc<AppState>>) -> Result<Vec<
         .map(|&service| tokio::spawn(check(client.clone(), service)))
         .collect();
     let lighting = lighting.map(|config| tokio::spawn(check_bridge(config)));
+    let times = crate::app::sync_times::read(&app.documents.join("KimDog Controller"));
     let mut results = Vec::new();
     for task in checks.into_iter().chain(lighting) {
-        results.push(task.await.map_err(|error| error.to_string())?);
+        let mut service = task.await.map_err(|error| error.to_string())?;
+        // A website not yet updated has no health check, which says nothing.
+        if matches!(service.name, "API" | "Database") && service.detail.contains("404") {
+            continue;
+        }
+        let kind = match service.name {
+            "Settings sync" => "settings",
+            "Cloud sync" => "files",
+            "Drive history" => "drives",
+            _ => "",
+        };
+        service.synced = times.get(kind).copied();
+        results.push(service);
     }
     Ok(results)
 }

@@ -603,7 +603,9 @@ pub async fn sync(state: &AppState, account: &crate::account::Account) -> Result
     match serde_json::from_value::<Option<BTreeSet<i64>>>(reply["detailed"].clone()) {
         Ok(Some(detailed)) => sync_details(state, account, &detailed).await,
         _ => Ok(()),
-    }
+    }?;
+    crate::app::sync_times::mark(&state.documents.join("KimDog Controller"), "drives");
+    Ok(())
 }
 
 async fn send(

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { health, watchServices } from "../services.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { emit } from "@tauri-apps/api/event";
   import NavIcon from "./NavIcon.svelte";
@@ -59,15 +61,17 @@
       await emit("settings-changed");
     } catch { /* It stays as chosen until KimDog closes. */ }
   }
+  onMount(watchServices);
 </script>
 
 {#snippet entry(section: Section)}
   {@const playing = section.id === "games" && ui.gaming}
+  {@const troubled = section.id === "settings" && health.down > 0}
   {@const here = active === section.id && !(section.id === "devices" && managing)}
   <button class="item" class:active={here} aria-current={here ? "page" : undefined}
-    title={playing ? `${section.label}, a game is running` : narrow ? section.label : undefined} aria-label={section.label}
+    title={playing ? `${section.label}, a game is running` : troubled ? "Something is down. See Settings, Status." : narrow ? section.label : undefined} aria-label={section.label}
     onclick={() => onNavigate(section.id === "devices" ? "wheelbase" : last[section.id] ?? section.pages[0])}>
-    <span class="glyph"><NavIcon name={section.id} size={19} />{#if playing}<i></i>{/if}</span>
+    <span class="glyph"><NavIcon name={section.id} size={19} />{#if playing}<i></i>{:else if troubled}<i class="trouble"></i>{/if}</span>
     <span class="label">{section.label}</span>
     {#if playing}<span class="playing">Live</span>{/if}
   </button>
@@ -103,6 +107,7 @@
 </aside>
 
 <style>
+  .glyph i.trouble { background: var(--kmd-warning); box-shadow: 0 0 6px var(--kmd-warning); }
   aside { position: relative; z-index: 25; width: 196px; flex: 0 0 196px; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 10px; background: var(--kmd-navigation); border-right: 1px solid var(--kmd-stroke); user-select: none; transition: width 0.18s ease, flex-basis 0.18s ease; }
   aside.narrow { width: 64px; flex-basis: 64px; padding: 10px 8px; }
   .account-slot { display: grid; }

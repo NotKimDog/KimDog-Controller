@@ -187,6 +187,7 @@ pub async fn cloud_sync(
             after.extend(incoming);
             let revision = full["revision"].as_u64().unwrap_or(revision);
             remember(&root, owner, revision, fingerprint(&after))?;
+            crate::app::sync_times::mark(&root, "files");
             return Ok(status("restart", RESTART));
         }
         Step::Conflict => {
@@ -196,6 +197,7 @@ pub async fn cloud_sync(
             ));
         }
     }
+    crate::app::sync_times::mark(&root, "files");
     Ok(status("synced", "Your settings are saved to your account."))
 }
 
