@@ -16,6 +16,7 @@ const ROOT_FILES: &[&str] = &[
     "themes.json",
     "units.json",
     "tablet-dashboards.json",
+    "wheel-controls.json",
 ];
 const MAX_BUNDLE: u64 = 32 * 1024 * 1024;
 
@@ -40,6 +41,9 @@ pub struct Preferences {
     pub text_weight: String,
     /// "geist", "mono" or "system".
     pub font: String,
+    /// The first run has been done somewhere on this account, so another PC can
+    /// take what was chosen instead of asking again.
+    pub setup_complete: bool,
 }
 
 impl Default for Preferences {
@@ -59,6 +63,7 @@ impl Default for Preferences {
             accent: "#9d6bff".into(),
             text_weight: "normal".into(),
             font: "geist".into(),
+            setup_complete: false,
         }
     }
 }

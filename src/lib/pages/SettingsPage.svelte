@@ -20,10 +20,10 @@
   type Preferences = {compact_sidebar:boolean;start_minimized:boolean;privacy_mode:boolean;developer_mode:boolean;discord_rich_presence:boolean;automatic_telemetry_setup:boolean;compact_density:boolean;close_to_tray:boolean;minimize_to_tray:boolean;performance_mode:boolean;theme:string;accent:string;text_weight:string;font:string};
   type Inventory = {root:string;snapshots:string[];restore_pending:boolean};
   let { onPreferences, onRunSetup }: { onPreferences: (settings: Preferences) => void; onRunSetup: () => void } = $props();
-  type Section = "General" | "Appearance" | "Units" | "Audio" | "Devices" | "Backups" | "Updates" | "About";
+  type Section = "General" | "Appearance" | "Units" | "Audio" | "Devices" | "Backups" | "Updates" | "Status" | "About";
   const sections: [Section, string][] = [
     ["General", "power"], ["Appearance", "sidebar"], ["Units", "thermometer"], ["Audio", "bell"],
-    ["Devices", "plug"], ["Backups", "cloud"], ["Updates", "refresh"], ["About", "info"],
+    ["Devices", "plug"], ["Backups", "cloud"], ["Updates", "refresh"], ["Status", "cloud"], ["About", "info"],
   ];
   const SOUND_ROWS: { kind: Kind; title: string }[] = [
     { kind: "notifications", title: "Notification Sounds" },
@@ -282,7 +282,6 @@
         </section>
       {:else if section === "About" && info}
         <AboutPanel version={info.version} platform={info.platform} onUpdates={() => section = "Updates"} />
-        <ServiceStatus />
         {#if preferences}
           <section class="card">
             {@render heading("Troubleshooting")}
@@ -291,6 +290,8 @@
           </section>
         {/if}
         <p class="hint">Ctrl+1 to Ctrl+9 switch pages. Ctrl+, opens Settings.</p>
+      {:else if section === "Status"}
+        <ServiceStatus />
       {:else if section === "Updates"}
         <UpdatesPanel />
   {:else if section === "Backups" && backups}

@@ -1,4 +1,4 @@
-//! Which of the services KimDog calls are answering, for Settings > About.
+//! Which of the services KimDog calls are answering, for Settings > Status.
 //!
 //! Each check is a plain GET with no sign-in and nothing about this PC.
 
@@ -41,6 +41,12 @@ const SERVICES: &[Entry] = &[
     ),
     (
         "KimDog",
+        "Drive history",
+        "Your drives, kept with your account",
+        "https://kimdog-logistics.com/api/controller/v1/drives",
+    ),
+    (
+        "KimDog",
         "Downloads",
         "Updates, game pictures and device artwork",
         "https://cdn.kimdog-logistics.com/KimDog_Controller/releases/latest.json",
@@ -50,6 +56,18 @@ const SERVICES: &[Entry] = &[
         "GitHub",
         "vJoy and game add-on downloads",
         "https://github.com",
+    ),
+    (
+        "Other",
+        "Game add-ons",
+        "Telemetry add-ons fetched while setting up a game",
+        "https://raw.githubusercontent.com/ErinSteph/ErinsMod/4655213954666a5e9e809c4cb016b860b8eb1b1c/ErinsMod.ksm",
+    ),
+    (
+        "Other",
+        "Steam",
+        "Game cover pictures",
+        "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1307710/header.jpg",
     ),
     (
         "This PC",
@@ -64,7 +82,6 @@ pub struct Service {
     group: &'static str,
     name: &'static str,
     purpose: &'static str,
-    host: String,
     /// "online", "problem" or "offline".
     state: &'static str,
     /// How long the answer took, when there was one.
@@ -82,7 +99,6 @@ fn verdict(status: u16) -> &'static str {
 }
 
 async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> Service {
-    let host = url.split('/').nth(2).unwrap_or_default().to_string();
     let started = Instant::now();
     let (state, ping_ms, detail) = match client.get(url).send().await {
         Ok(response) => {
@@ -108,7 +124,6 @@ async fn check(client: reqwest::Client, (group, name, purpose, url): Entry) -> S
         group,
         name,
         purpose,
-        host,
         state,
         ping_ms,
         detail,

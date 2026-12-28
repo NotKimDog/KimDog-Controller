@@ -339,8 +339,21 @@ pub async fn sync_settings(
             }
         }
     };
+    // Noted once this PC has been through the first run, after the account's copy
+    // has been taken, so noting it never replaces that copy.
+    let mut preferences = crate::account::settings_sync::preferences(&root);
+    if status == "synced" && !preferences.setup_complete && state.onboarding.read().view().complete
+    {
+        preferences.setup_complete = true;
+        let saved = crate::account::settings_sync::saved_at(&root) + 1;
+        crate::account::settings_sync::save_preferences_at(&root, preferences.clone(), saved)?;
+        if let Ok(settings) = serde_json::to_value(&preferences) {
+            // Offline now means it goes with the next sync.
+            let _ = account.save_cloud_settings(settings, saved).await;
+        }
+    }
     Ok(SettingsSync {
-        preferences: crate::account::settings_sync::preferences(&root),
+        preferences,
         status,
     })
 }

@@ -6,6 +6,9 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.
+- New: A new PC signed in to your account can restore your settings and presets instead of running setup again.
+- Improved: Logitech and Thrustmaster wheel settings are saved to your account too.
 - Improved: The first run now asks whether you want to sign in, and lets you choose your theme, colour and units.
 - New: With two wheel bases connected, one can be used just for its pedals.
 - New: A guided pedal setup for other makes, including pedals plugged into the wheel base.

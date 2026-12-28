@@ -3,7 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
 
-  type Service = { group: string; name: string; purpose: string; host: string; state: "online" | "problem" | "offline"; ping_ms: number | null; detail: string };
+  type Service = { group: string; name: string; purpose: string; state: "online" | "problem" | "offline"; ping_ms: number | null; detail: string };
 
   let services = $state<Service[]>([]);
   let checking = $state(false);
@@ -57,7 +57,7 @@
           <i class="state-dot {dot[service.state]}"></i>
           <div>
             <strong>{service.name}</strong>
-            <span>{service.purpose} · {service.host}</span>
+            <span>{service.purpose}</span>
             {#if service.detail}<span class="failed">{service.detail}</span>{/if}
           </div>
           <b class={service.state}>{words[service.state]}</b>

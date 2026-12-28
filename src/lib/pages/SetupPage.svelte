@@ -6,7 +6,7 @@
   import { ACCENTS, DEFAULT_ACCENT, THEMES, applyAppearance } from "../appearance";
   import { setUnit, units, UNIT_ROWS } from "../units.svelte";
 
-  type Preferences = { theme: string; accent: string; text_weight: string; font: string; discord_rich_presence: boolean };
+  type Preferences = { theme: string; accent: string; text_weight: string; font: string; discord_rich_presence: boolean; setup_complete: boolean };
 
   type Channel = "early_access" | "stable";
   type Setup = { accepted: boolean; complete: boolean; update_channel: Channel; error: string | null };
@@ -85,9 +85,25 @@
     finally { busy = false; }
   }
 
+  // The account has been through this on another PC.
+  let returning = $state(false);
+
+  async function restore() {
+    busy = true;
+    error = "";
+    try {
+      const { status } = await invoke<{ status: string }>("cloud_sync", { keep: "cloud" });
+      if (status === "offline") throw "Your settings could not be downloaded. Check your connection and try again.";
+      await invoke("finish_setup", { updateChannel: channel });
+      // Downloaded files are put in place as the app starts.
+      if (status === "restart") await invoke("restart_app");
+      else await onFinish();
+    } catch (reason) { error = String(reason); busy = false; }
+  }
+
   async function next() {
     // Signing in brings the account's look with it, so that is what is shown next.
-    if (step === 0) {
+    if (step === 0 && !returning) {
       busy = true;
       try {
         await invoke("sync_settings");
@@ -95,7 +111,9 @@
         if (preferences) applyAppearance(preferences.theme, preferences.accent, preferences.text_weight, preferences.font);
       } catch { /* Signed out or offline: this PC's settings stand. */ }
       busy = false;
+      if (!reviewing && !returning && preferences?.setup_complete) { returning = true; return; }
     }
+    returning = false;
     step += 1;
     if (step === DEVICES && !devices) await scan();
   }
@@ -112,6 +130,13 @@
       <footer>
         <button disabled={busy} onclick={() => invoke("decline_warning")}>Decline and Exit</button>
         <button class="primary" disabled={!confirmed || busy || !!setup.error} onclick={accept}>{busy ? "Saving…" : "Accept and Continue"}</button>
+      </footer>
+    {:else if returning}
+      <h1>Welcome Back</h1>
+      <p>Your account is already set up. KimDog can bring your settings and presets to this PC, restarting once to load them.</p>
+      <footer>
+        <button disabled={busy} onclick={next}>Set Up Again Instead</button>
+        <button class="primary" disabled={busy} onclick={restore}>{busy ? "Restoring…" : "Restore My Settings"}</button>
       </footer>
     {:else}
       <p class="step">Setup · {step + 1} of {titles.length}</p>
