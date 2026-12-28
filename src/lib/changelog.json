@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.2.6",
+    "date": "2026-12-28",
+    "notes": [
+      "Bug Fix: A wheel that is slow to take a setting is asked again, and if it still refuses, the message says what it kept.",
+      "Bug Fix: After a crash, or with wheel lights turned off, the wheel gets its own standby effect back instead of staying on a constant colour."
+    ]
+  },
+  {
     "version": "0.2.5",
     "date": "2026-12-28",
     "notes": [

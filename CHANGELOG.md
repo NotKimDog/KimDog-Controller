@@ -6,6 +6,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+
+## 0.2.6 - 2026-12-28
 - Bug Fix: A wheel that is slow to take a setting is asked again, and if it still refuses, the message says what it kept.
 - Bug Fix: After a crash, or with wheel lights turned off, the wheel gets its own standby effect back instead of staying on a constant colour.
 
