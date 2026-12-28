@@ -55,7 +55,7 @@
   const mine = (preset: Preset) => !BUILT_IN.includes(preset.id) && (!preset.automatic_import
     || (!!me && (preset.author === me || (preset.own && !preset.author && preset.name.toLowerCase().includes(me.toLowerCase())))));
   const author = (preset: Preset) => {
-    if (BUILT_IN.includes(preset.id)) return "KimDog";
+    if (BUILT_IN.includes(preset.id)) return "KimDog Studios";
     const named = preset.author ?? (mine(preset) ? me || "You" : preset.own ? "Community" : MOZA);
     return named.toUpperCase() === "MOZA" ? MOZA : named;
   };
@@ -63,7 +63,7 @@
   const verified = (preset: Preset) => {
     const who = author(preset);
     if (who === MOZA) return !preset.own && preset.automatic_import;
-    return who === "KimDog" && (BUILT_IN.includes(preset.id) || (account === "KimDog" && mine(preset)));
+    return BUILT_IN.includes(preset.id) || (who === "KimDog" && account === "KimDog" && mine(preset));
   };
 
   const shown = $derived(ordered("presets", presets.filter((preset) =>

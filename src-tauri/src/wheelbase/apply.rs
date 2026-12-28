@@ -897,7 +897,7 @@ fn run(state: Weak<AppState>) {
                 };
                 let pit_house = pit_house_running(&mut processes);
                 let result = if pit_house {
-                    Err("Close MOZA Pit House, including its tray icon, to let KimDog write to the base.".into())
+                    Err("Close MOZA Pit House, including its tray icon, to let KimDog Controller write to the base.".into())
                 } else {
                     let deadline = Instant::now() + Duration::from_millis(650);
                     while app.wheel_serial_open.load(Ordering::Acquire)

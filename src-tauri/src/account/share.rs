@@ -342,7 +342,7 @@ fn summarise(file: &SetupFile, locals: &[Local]) -> Summary {
 }
 
 fn parse(bytes: &[u8]) -> Result<SetupFile, String> {
-    let invalid = || "This is not a KimDog setup file.".to_owned();
+    let invalid = || "This is not a KimDog Controller setup file.".to_owned();
     let file: SetupFile = serde_json::from_slice(bytes).map_err(|_| invalid())?;
     if file.kind != KIND {
         return Err(invalid());
@@ -459,7 +459,7 @@ fn link_code(link: &str) -> Result<&str, String> {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     valid
         .then_some(code)
-        .ok_or_else(|| "That is not a KimDog share link.".into())
+        .ok_or_else(|| "That is not a KimDog Controller share link.".into())
 }
 
 /// Saves to the KimDog account. Returns the share link when one was asked for.
@@ -517,8 +517,8 @@ pub async fn export_setup(
             .dialog()
             .file()
             .set_title("Save your setup")
-            .set_file_name(format!("My KimDog setup.{EXTENSION}"))
-            .add_filter("KimDog setup", &[EXTENSION])
+            .set_file_name(format!("My KimDog Controller setup.{EXTENSION}"))
+            .add_filter("KimDog Controller setup", &[EXTENSION])
             .blocking_save_file()
         else {
             return Ok(None);
@@ -543,7 +543,7 @@ pub async fn open_setup(
         app.dialog()
             .file()
             .set_title("Open a shared setup")
-            .add_filter("KimDog setup", &[EXTENSION])
+            .add_filter("KimDog Controller setup", &[EXTENSION])
             .blocking_pick_file()
     })
     .await

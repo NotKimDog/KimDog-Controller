@@ -59,7 +59,7 @@
       await invoke("save_application_settings", { settings });
       // The Settings page holds its own copy, which would otherwise put the old one back.
       await emit("settings-changed");
-    } catch { /* It stays as chosen until KimDog closes. */ }
+    } catch { /* It stays as chosen until KimDog Controller closes. */ }
   }
   onMount(watchServices);
 </script>

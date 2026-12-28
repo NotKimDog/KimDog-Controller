@@ -526,7 +526,7 @@
         <div class="filters profile-chips" role="group" aria-label="Game Profiles">
           <!-- Someone with one of the games needs no button for the other. -->
           {#each gameKeys.filter((item) => item.profiles.length || gameKeys.every((other) => !other.profiles.length)) as game (game.id)}
-            <button type="button" class:unset={!game.profile} title="The profile KimDog reads your {shortName(game)} keys from" onclick={() => picking = game.id}>
+            <button type="button" class:unset={!game.profile} title="The profile KimDog Controller reads your {shortName(game)} keys from" onclick={() => picking = game.id}>
               <small>{shortName(game)}</small> {game.profile ? privacy.text(profileName(game)) : game.profiles.length ? "Choose Profile" : "Not Found"}
             </button>
           {/each}
@@ -543,7 +543,7 @@
     {/if}
     {#if nameable.length}
       <p class="offer">
-        {nameable.length} {nameable.length === 1 ? "button has" : "buttons have"} no name. KimDog can name {nameable.length === 1 ? "it" : "them"} after what the key does in ATS and ETS2.
+        {nameable.length} {nameable.length === 1 ? "button has" : "buttons have"} no name. KimDog Controller can name {nameable.length === 1 ? "it" : "them"} after what the key does in ATS and ETS2.
         <button type="button" onclick={nameFromTrucks}>Name {nameable.length === 1 ? "It" : "Them"}</button>
       </p>
     {/if}
@@ -722,7 +722,7 @@
   <div class="listen" role="dialog" aria-modal="true" aria-label="{shown.name} Profile">
     <div class="panel profile-panel">
       <h2>{shown.profiles.length ? `Which profile are you playing in ${shown.name}?` : `${shown.name} Was Not Found`}</h2>
-      <p>{shown.profiles.length ? "Each profile has its own keys. KimDog follows the one you pick." : "Choose the game's folder, or its profiles folder."}</p>
+      <p>{shown.profiles.length ? "Each profile has its own keys. KimDog Controller follows the one you pick." : "Choose the game's folder, or its profiles folder."}</p>
       <ProfilePicker game={shown} onChoose={chooseProfile} />
       {#if shown.file}<small>{privacy.text(shown.file)}</small>{/if}
       <div class="do">

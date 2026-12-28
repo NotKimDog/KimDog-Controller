@@ -514,7 +514,7 @@ pub async fn test_rev_lights(state: State<'_, Arc<AppState>>, id: String) -> Res
         let (vendor, product, model) =
             wheel(&state, &id).ok_or("That wheel is no longer connected.")?;
         if !model.rev_lights {
-            return Err("This wheel has no rev lights KimDog can drive.".into());
+            return Err("This wheel has no rev lights KimDog Controller can drive.".into());
         }
         for mask in [0x01, 0x03, 0x07, 0x0f, 0x1f] {
             send(vendor, product, &[logitech::lights(mask)])?;

@@ -47,13 +47,13 @@ fn catalogue() -> Value {
     for game in crate::telemetry::supported_games() {
         let value = match game.id.as_str() {
             "ats" | "ets2" => entry(scs_software::demo(), ""),
-            "ac" => entry(assetto_corsa::demo(), "Values marked CSP need the KimDog app for Custom Shaders Patch."),
+            "ac" => entry(assetto_corsa::demo(), "Values marked CSP need the KimDog Telemetry app for Custom Shaders Patch."),
             "ac-evo" => entry(assetto_corsa_evo::demo(), ""),
             "acc" => entry(assetto_corsa_competizione::demo(), ""),
             "ac-rally" => entry(assetto_corsa_rally::demo(), ""),
             "iracing" => own(
                 &["speed", "rpm", "max_rpm", "gear", "throttle", "brake", "clutch"],
-                "iRacing publishes its own list of values for each car. KimDog shows up to 512 of them while you drive.",
+                "iRacing publishes its own list of values for each car. KimDog Controller shows up to 512 of them while you drive.",
             ),
             "raceroom" => entry(raceroom::demo(), ""),
             "fs19" | "fs22" | "fs25" => entry(
@@ -71,11 +71,11 @@ fn catalogue() -> Value {
             ),
             "beamng-drive" => entry(
                 beamng_drive::demo(),
-                "Wheel and engine values need the KimDog BeamNG add-on; motion values need MotionSim.",
+                "Wheel and engine values need the KimDog Controller BeamNG add-on; motion values need MotionSim.",
             ),
             "ea-sports-wrc" => own(
                 &["speed", "rpm", "max_rpm", "gear", "throttle", "brake", "clutch", "steering"],
-                "EA SPORTS WRC lists its values in its own telemetry files. KimDog shows everything in the packet while you drive.",
+                "EA SPORTS WRC lists its values in its own telemetry files. KimDog Controller shows everything in the packet while you drive.",
             ),
             id if id.starts_with("f1-") => match f1::format(&game.name) {
                 Some(format) => entry(f1::demo(format), ""),

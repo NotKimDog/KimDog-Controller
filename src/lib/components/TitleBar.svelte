@@ -53,7 +53,7 @@
   <div class="tools">
     {#if error}<span class="error" role="alert" title={error}>Window action failed</span>{/if}
     <NotificationBell {onNavigate} />
-    <button class="tool" aria-label="Help on the KimDog Website" title="Help and Support"
+    <button class="tool" aria-label="Help on the KimDog Studios Website" title="Help and Support"
       onclick={() => run(() => open(support))}><Icon name="help" /></button>
     <button class="tool" aria-label="Open the Project on GitHub" title="Open the Project on GitHub"
       onclick={() => run(() => open(repo))}><img src="/github-mark.png" alt="" /></button>

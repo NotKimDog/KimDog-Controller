@@ -320,7 +320,7 @@ fn read_bundle(path: &Path) -> Result<Bundle, String> {
         let mut archive =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|error| error.to_string())?;
         if archive.len() != 1 {
-            return Err("Expected a KimDog backup ZIP with one settings file.".into());
+            return Err("Expected a KimDog Controller backup ZIP with one settings file.".into());
         }
         let file = archive.by_index(0).map_err(|error| error.to_string())?;
         if file.name() != ZIP_ENTRY
@@ -367,7 +367,7 @@ fn read_bundle(path: &Path) -> Result<Bundle, String> {
 
 pub fn queue_restore(root: &Path, name: &str) -> Result<(), String> {
     if !valid_name(name) {
-        return Err("Choose a KimDog settings bundle.".into());
+        return Err("Choose a KimDog Controller settings bundle.".into());
     }
     read_bundle(&backup_folder(root).join(name))?;
     crate::presets::atomic_save(&staged_file(root), name.as_bytes()).map_err(|err| err.to_string())

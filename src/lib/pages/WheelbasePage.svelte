@@ -281,7 +281,7 @@
   }
 
   async function pedalsOnly() {
-    if (!base || !window.confirm(`Use ${base.name} just for its pedals? KimDog will stop treating it as a wheel base. You can change it back on the Pedals page.`)) return;
+    if (!base || !window.confirm(`Use ${base.name} just for its pedals? KimDog Controller will stop treating it as a wheel base. You can change it back on the Pedals page.`)) return;
     try {
       await invoke("set_pedals_only", { id: base.id, pedalsOnly: true });
       // Or it would stay on the bottom bar as an unplugged base.

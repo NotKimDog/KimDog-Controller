@@ -250,7 +250,7 @@ final class GamesPage {
         if (!game.optBoolean("telemetry")) text.append("\n\nKimDog does not read telemetry from this game.");
         else {
             String setup = game.optString("setup");
-            text.append("\n\nTelemetry supported. ").append(setup.equals("automatic") ? "KimDog sets it up for you."
+            text.append("\n\nTelemetry supported. ").append(setup.equals("automatic") ? "KimDog Controller sets it up for you."
                     : setup.equals("built_in") ? "Nothing to set up." : "Needs setting up on your PC.");
             if (!game.isNull("notes")) text.append("\n\n").append(game.optString("notes"));
         }

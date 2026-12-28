@@ -110,7 +110,7 @@
   async function openApproval() {
     if (!challenge) return;
     try { await open(challenge.verificationUrl); }
-    catch { message = "Open the KimDog approval page in your browser and enter the code shown here."; }
+    catch { message = "Open the KimDog Studios approval page in your browser and enter the code shown here."; }
   }
 
   async function begin() {
@@ -148,14 +148,14 @@
 <div class="account-menu" bind:this={dropdown}>
   <button class="account" class:wide-row={wide} class:open={expanded} bind:this={trigger}
     onclick={() => { if (direct && !profile) openAccountDialog(); else expanded = !expanded; retryIfUnchecked(); }}
-    title={profile ? "Your KimDog Account" : "Sign in to KimDog"}
-    aria-label={profile ? "KimDog Account Menu" : "KimDog Account Menu, Signed Out"}
+    title={profile ? "Your KimDog Studios Account" : "Sign in to KimDog Studios"}
+    aria-label={profile ? "KimDog Studios Account Menu" : "KimDog Studios Account Menu, Signed Out"}
     aria-controls="account-actions" aria-expanded={expanded}>
     <span class="face">{#if profile?.picture}<img src={profile.picture} alt="" />{:else}<Icon name="user" size={22} />{/if}</span>
     {#if wide}
       <span class="named">
         <strong>{profile ? privacy.text(profile.name) : "Sign In"}</strong>
-        <small>{profile ? "KimDog Account" : "Save Your Setups"}</small>
+        <small>{profile ? "KimDog Studios Account" : "Save Your Setups"}</small>
       </span>
     {/if}
   </button>
@@ -192,17 +192,17 @@
 </div>
 
 <dialog bind:this={dialog} aria-labelledby="account-title">
-  <h2 id="account-title">KimDog Account</h2>
+  <h2 id="account-title">KimDog Studios Account</h2>
   {#if profile}
     <p>Signed in as {privacy.text(profile.name)}</p>
     <button onclick={clear} disabled={busy}>Sign Out</button>
   {:else if challenge}
-    <p>Compare this code with the one shown on the KimDog website before approving.</p>
+    <p>Compare this code with the one shown on the KimDog Studios website before approving.</p>
     <strong class="code">{challenge.userCode}</strong>
     <button onclick={openApproval}>Open Approval Page</button>
     <button onclick={clear} disabled={busy}>Cancel Sign-in</button>
   {:else}
-    <p>Use your KimDog website account to link this PC.</p>
+    <p>Use your KimDog Studios website account to link this PC.</p>
     <button onclick={begin} disabled={busy}>{busy ? "Connecting…" : "Sign in with Browser"}</button>
     {#if message}<button onclick={clear} disabled={busy}>Clear Saved Sign-in</button>{/if}
   {/if}

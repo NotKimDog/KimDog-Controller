@@ -4,7 +4,7 @@ const messages: Record<string, string> = {
   "dirt-rally": "UDP enabled. Reopen the game and start a stage.",
   "dirt-4": "UDP enabled. Reopen the game and start a stage.",
   automobilista: "rFactor Shared Memory Map installed. Reopen the game and enter a driving session.",
-  "ea-sports-wrc": "KimDog’s UDP target is enabled. Reopen the game and start a stage.",
+  "ea-sports-wrc": "KimDog Controller’s UDP target is enabled. Reopen the game and start a stage.",
   "carx-drift-racing-online": "KiNO, KSL and ErinsMod are installed. Open ErinsMod in CarX and turn on OutGauge API.",
   ac: "KimDog Telemetry installed. Open it from the Assetto Corsa in-game app sidebar if needed.",
   "beamng-drive": "KimDog Telemetry installed. In BeamNG.drive, enable Other UDP protocols to send engine and wheel data.",

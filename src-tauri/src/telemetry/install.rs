@@ -69,7 +69,9 @@ fn install_package(
             );
         }
         if !directory.join("extension/internal/lua-sdk").is_dir() {
-            return Err("Install Custom Shaders Patch before adding the KimDog Lua app.".into());
+            return Err(
+                "Install Custom Shaders Patch before adding the KimDog Controller Lua app.".into(),
+            );
         }
         let target = directory.join("apps/lua/KimDogTelemetry");
         for (file, data) in [

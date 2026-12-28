@@ -13,7 +13,7 @@ pub(in crate::telemetry) fn setup() -> SetupGuide {
             "In BeamNG.drive, open Options > Other > Protocols.".into(),
             "Enable OutGauge UDP protocol. Set IP to 127.0.0.1 and port to 4444.".into(),
             "For motion channels, optionally enable MotionSim UDP on 127.0.0.1:4445.".into(),
-            "For engine and per-wheel channels, install KimDog's BeamNG add-on and enable Other UDP protocols.".into(),
+            "For engine and per-wheel channels, install KimDog Controller's BeamNG add-on and enable Other UDP protocols.".into(),
             "Enter a vehicle in a driving session.".into(),
         ],
     }

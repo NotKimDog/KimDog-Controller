@@ -286,7 +286,8 @@ pub fn test_haptic(state: State<'_, Arc<AppState>>, effect: Effect) -> Result<()
         .load(std::sync::atomic::Ordering::Acquire)
     {
         return Err(
-            "KimDog is not connected to a MOZA base. Plug it in and close Pit House.".into(),
+            "KimDog Controller is not connected to a MOZA base. Plug it in and close Pit House."
+                .into(),
         );
     }
     state.haptics.write().test = Some((effect, Instant::now()));

@@ -11,8 +11,8 @@ pub(in crate::telemetry) fn setup() -> SetupGuide {
         game: NAME.into(),
         steps: vec![
             "Select the moddable branch in Steam > CarX Drift Racing Online > Properties > Betas.".into(),
-            "With CarX closed, KimDog can install KiNO, KSL and ErinsMod from their official releases.".into(),
-            "In ErinsMod, turn on OutGauge API. KimDog reads its local JSON feed on UDP port 9998."
+            "With CarX closed, KimDog Controller can install KiNO, KSL and ErinsMod from their official releases.".into(),
+            "In ErinsMod, turn on OutGauge API. KimDog Controller reads its local JSON feed on UDP port 9998."
                 .into(),
             "Enter a track to start sending telemetry.".into(),
         ],

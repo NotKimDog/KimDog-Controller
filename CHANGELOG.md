@@ -7,6 +7,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Bug Fix: The app and every changelog entry now use the proper names, KimDog Controller and KimDog Studios.
+
 ## 0.2.2 - 2026-12-28
 - New: Status says what being down means for you, checks the API's database, and marks Settings when something is down.
 - New: Settings > Status also shows your lighting server, if you have one set up.
@@ -15,7 +17,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: A guided pedal setup for other makes, including pedals plugged into the wheel base.
 - New: Calibrate Thrustmaster, Logitech and other pedals on the Pedals vJoy output tab.
 - New: Pedals and the handbrake have their own Deadzone slider, separate from Range Start.
-- New: KimDog installs and sets up vJoy by itself, with every axis and 128 buttons. You only say Yes when Windows asks.
+- New: KimDog Controller installs and sets up vJoy by itself, with every axis and 128 buttons. You only say Yes when Windows asks.
 - New: Click a drive in Drive History to see graphs of its speed, engine speed, pedals, motor temperature and every lap. Truck drives record your truck, load, route and pay.
 - Improved: Service status is laid out in tiles, so it all fits on one screen.
 - Improved: Service status has its own Settings tab, covers drive history, game add-ons and Steam too, and no longer shows web addresses.
@@ -25,21 +27,21 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: Forza Horizon Compatibility, named as MOZA names it, is in Base Settings and in the pedals' Settings tab.
 - Improved: "Saved" messages clear themselves after three seconds.
 - Improved: VJoy output now uses exactly the curve and range set on your MOZA pedals, with no second curve on top.
-- Improved: Pedals have their own Settings tab for Game Compatibility Mode, and the brake's sensor mix is easier to read.
+- Improved: Pedals have their own Settings tab, and the brake's sensor mix is easier to read.
 - Improved: Pedals, handbrake, shifter, stalks, button maps, lighting and telemetry ports now save as you change them, with no Save button to forget.
 - Improved: Pedals no longer have a rate limit, and hardware pedal curves can no longer be drawn with a peak or dip in them.
 - Improved: A drive's graphs, lap times and truck job are now saved to your account, so your other PCs and the website show them too.
-- Improved: Settings is one tidy column of plain rows with a shorter menu. Tablet dashboards are under Devices, and status and troubleshooting under About.
+- Improved: Settings is one tidy column of plain rows with a shorter menu. Tablet dashboards are under Devices, and troubleshooting is under About.
 - Improved: Drive History now shows this week against last, the last 14 days, what you drive most and your drives day by day.
 - Improved: Home puts the game you played last up front, with one line about your last drive and, in ATS and ETS2, your company and truck.
 - Improved: The games row on Home has no scroll bar, and the mouse wheel moves it left and right.
-- Bug Fix: Other makes of wheel base no longer show MOZA's presets and sliders, only what KimDog can set on them.
+- Bug Fix: Other makes of wheel base no longer show MOZA's presets and sliders, only what KimDog Controller can set on them.
 - Bug Fix: Slider numbers now change while you drag, and the setting saves when you let go.
 - Bug Fix: One missed pedal reading no longer drops the throttle for a moment, and unused vJoy axes rest at zero instead of halfway.
-- Bug Fix: VJoy output now recovers by itself if the device is dropped or vJoy is repaired while KimDog is open, and says why when it cannot be used.
+- Bug Fix: VJoy output now recovers by itself if the device is dropped or vJoy is repaired while KimDog Controller is open, and says why when it cannot be used.
 
 ## 0.2.1 - 2026-12-27
-- New: Buttons can follow your ATS and ETS2 keys. Change a key in the game and the button changes with it. KimDog finds your game folders by itself and asks which profile you play.
+- New: Buttons can follow your ATS and ETS2 keys. Change a key in the game and the button changes with it. KimDog Controller finds your game folders by itself and asks which profile you play.
 - New: Each game can have its own button map. A game uses its own buttons, and the every-game ones on any it does not use.
 - New: Set Up a Game asks for each control in turn, so you only press the button you want.
 - New: Phone and Tablet Control under Settings, off until you switch it on. Pair by scanning a QR code or with a code that stays hidden until you ask for it.
@@ -51,7 +53,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: Run as Administrator, for games that run as administrator. Off unless you turn it on.
 - New: The games library shows whether each game came from Steam, Epic Games or Xbox, and finds Epic and Xbox installs.
 - New: In ATS and ETS2, Discord shows the company your chosen profile drives for. Privacy mode hides it along with the rest.
-- New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got. It is saved to your KimDog account when signed in.
+- New: Drive History under Games keeps what you played, for how long, how far, your best laps and how hot the base got. It is saved to your KimDog Studios account when signed in.
 - New: A green light beside each Game Effect that the running game is using.
 - New: Gear Shift Jolt strength on the Wheelbase page, on bases that support it.
 - New: Wheelbase Soft Restart under Steer Settings, to restart the base without switching its power off.
@@ -61,20 +63,20 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Improved: A new sidebar with names beside the icons and grouped pages. It can be narrowed to icons only.
 - Improved: A new title bar with the current page and a search box in the middle.
 - Improved: Settings has a new layout with its sections down the side.
-- Improved: The app uses the Geist font from the KimDog website, built in so it looks the same on every PC.
+- Improved: The app uses the Geist font from the KimDog Studios website, built in so it looks the same on every PC.
 - Improved: The Wheelbase page saves changes to your preset by itself, marks each changed setting with a dot you can click to undo, describes each column, and dims effects set to 0%.
 - Improved: Steering Range now sets the in-game range too, so there is one slider instead of two and a switch.
 - Improved: Discord shows the game's cover and a button to get KimDog Controller, without repeating the app's name or listing your hardware.
 - Improved: Every Forza game can be pointed at 127.0.0.1 or your PC's own address.
 - Improved: Forza boost shows its unit, and engine power and torque no longer read below zero.
-- Improved: KimDog keeps updating at full speed while you play, so it stays live on a second screen.
+- Improved: KimDog Controller keeps updating at full speed while you play, so it stays live on a second screen.
 - Improved: Closing a game now clears its telemetry, so the app goes back to showing no game.
 - Improved: Car and track names in Drive History are written properly.
 - Bug Fix: Forza tyre temperatures were shown in Fahrenheit without saying so; they now follow your temperature setting.
 - Bug Fix: Turbo boost in the Assetto Corsa games now shows its unit and follows your psi or bar setting.
 - Bug Fix: Game Effect strengths are now read correctly while a game is using them.
 - Bug Fix: The live steering angle no longer shows wrong degrees on bases that are not MOZA. Without a known range it shows a percentage.
-- Bug Fix: Only this PC can sign the KimDog account in or out; devices on your network can no longer ask it to.
+- Bug Fix: Only this PC can sign the KimDog Studios account in or out; devices on your network can no longer ask it to.
 - Bug Fix: The Light theme now covers the whole app, including the title bar, sidebar and temperatures.
 
 ## 0.2.0 - 2026-12-27
@@ -83,22 +85,22 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: Ambient RGB can drive Bluetooth lights through a KimDog RGB Bridge server, for PCs without Bluetooth.
 - New: Home has a banner for your game, and a Play now row of tall game posters.
 - New: Your devices sit along the bottom of every page, one click from their settings, showing your steering angle as you turn.
-- New: Games added to KimDog's list show up without waiting for an app update.
+- New: Games added to KimDog Controller's list show up without waiting for an app update.
 - New: Optional sounds when a device connects or drops out, in Settings.
 - New: Offline mode. Pictures are saved on your PC, so they still show without the internet, and the bottom bar says when you are offline.
-- New: Telemetry support on the Games page lists every value KimDog reads from that game, with live readings while you drive.
+- New: Telemetry support on the Games page lists every value KimDog Controller reads from that game, with live readings while you drive.
 - New: Choose a wheel base preset for a game from the Games page.
 - New: All devices, in the side menu, opens Device manager from any page.
 - New: Hover the i beside a setting to see what it does.
 - New: The wheel base page follows changes made elsewhere, such as in MOZA’s phone app, and saves them to your preset.
 - New: Game force feedback and Torque limit show the torque in N·m for your base.
 - New: Click the number beside a slider to type your own value, with its limits shown.
-- New: KimDog sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
+- New: KimDog Controller sets Performance output to Full the first time it sees a base, and leaves your choice alone after that.
 - New: Logitech keyboards and mice on a USB receiver, such as the K400 Plus, show in All Devices with their battery level and an estimate of how long is left.
 - New: A phone or tablet on Wi-Fi shows in All Devices while it has the dashboard open. The address to open is at the top of the page.
 - New: Keyboard and mouse batteries are drawn green, amber or red, and fill from left to right while charging.
 - New: Click a phone or tablet in All Devices to see its maker, model, USB details and whether file transfer and USB debugging are on.
-- Improved: Quitting KimDog switches the wheel and room lights off, and they come back when it opens.
+- Improved: Quitting KimDog Controller switches the wheel and room lights off, and they come back when it opens.
 - Improved: Device Manager splits into pages, with arrows, when your gear no longer fits.
 - Improved: Ambient RGB effects run much more smoothly, especially through the bridge server.
 - Improved: Indicator, redline and startup previews, and effect menus, play on your lights.
@@ -141,7 +143,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## 0.1.4 - 2026-12-27
 - New: The H-pattern shifter can blip the throttle on a downshift through vJoy. Off unless you turn it on.
-- New: The wheel base's Bluetooth is switched on the first time KimDog sees it. Turn it off and it stays off.
+- New: The wheel base's Bluetooth is switched on the first time KimDog Controller sees it. Turn it off and it stays off.
 - New: Device manager shows the name your wheel base uses on Bluetooth.
 - New: Redesigned Shifter screen: blip strength and length with Short, Full and Long, calibration, and a live gear gate.
 - New: Play a startup tune to hear it, and two extra paddle modes on rims that report them.
@@ -166,7 +168,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - Bug Fix: The Handbrake and Shifter pages no longer lose their two-column layout after a calibration.
 
 ## 0.1.2 - 2026-12-26
-- New: Cloud sync: your settings, presets and lighting are saved to your KimDog account and follow you to another PC.
+- New: Cloud sync: your settings, presets and lighting are saved to your KimDog Studios account and follow you to another PC.
 - New: Truck lamps and warnings on the wheel in ATS and ETS2, with a set of effects for each game or truck.
 - New: Telemetry effects page: it shows only what your game sends, and each effect has its own window with a live preview.
 - New: Choose where each effect shows, wheel LEDs, buttons or both, and whether the RPM bar stays on. Rev lights are set under RPM & redline.
@@ -174,18 +176,18 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 - New: Button animations in two colours of your choice, plus Alternating fade and Steady.
 - New: Nine more redline flashes, and animation menus play on the wheel itself at full brightness.
 - New: Title bar with notifications, sidebar with your account at the top, and a more useful bottom bar.
-- New: Status lights pulse, and a Status tab in Settings shows whether KimDog's services are online.
+- New: Status lights pulse, and a Status tab in Settings shows whether KimDog Studios services are online.
 - Improved: The startup animation plays on the rim lights and buttons together, saved for each rim, then shows green, amber or red.
 - Improved: Wheel lighting now lives on the Steering Wheel page, and room lights are under Ambient RGB.
 - Bug Fix: Starting the lights again brings the rim buttons back.
 
 ## 0.1.1 - 2026-12-26
 - New: Share your setup with a link: base settings, any presets, button maps, rim lights and stalk keys.
-- New: Save setups to your KimDog account and manage them on the website.
+- New: Save setups to your KimDog Studios account and manage them on the website.
 - New: Minimise to the system tray, on by default.
 - New: Settings page, and your app settings are kept with your account.
 - New: The website's dashboard can show live telemetry from this PC.
 - New: The app installs or updates the vJoy driver it needs by itself.
 - Improved: Button maps made on one MOZA base now load onto another.
-- Improved: Updates now come from KimDog's own server.
+- Improved: Updates now come from the KimDog Studios server.
 

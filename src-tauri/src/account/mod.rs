@@ -139,7 +139,7 @@ impl Account {
         request
             .send()
             .await
-            .map_err(|_| "Could not reach the KimDog website.".into())
+            .map_err(|_| "Could not reach the KimDog Studios website.".into())
     }
 
     fn post(&self, endpoint: &str) -> reqwest::RequestBuilder {
@@ -319,7 +319,7 @@ impl Account {
             .await
             .token
             .clone()
-            .ok_or("Sign in to your KimDog account first.")?;
+            .ok_or("Sign in to your KimDog Studios account first.")?;
         let request = self
             .client
             .post(SETUPS)
@@ -501,7 +501,7 @@ async fn setup_reply(response: reqwest::Response) -> Result<serde_json::Value, S
 async fn decode<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T, String> {
     if !response.status().is_success() {
         return Err(format!(
-            "KimDog account request failed (HTTP {}).",
+            "KimDog Studios account request failed (HTTP {}).",
             response.status().as_u16()
         ));
     }

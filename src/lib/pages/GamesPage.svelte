@@ -368,7 +368,7 @@
             </div>
             {#if !gear.length}<p>Plug in your wheel base and controls to see them here.</p>{/if}
           {:else if !supportedHere || !selectedIntegration}
-            <p>KimDog has no telemetry reader for this game, so there is nothing to set up, no live readings and no game-driven lights.</p>
+            <p>KimDog Controller has no telemetry reader for this game, so there is nothing to set up, no live readings and no game-driven lights.</p>
           {:else if tab === "guide"}
             {#key game.name}
               <TelemetryGuide game={selectedIntegration} folder={selectedInstall?.folder || game.path || ""} others={automatic}

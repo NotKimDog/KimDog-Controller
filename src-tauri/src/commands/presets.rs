@@ -253,7 +253,7 @@ pub fn save_preset(state: State<'_, Arc<AppState>>, draft: PresetDraft) -> Resul
                 .custom_profiles
                 .iter()
                 .find(|profile| profile.id == id)
-                .ok_or("Only saved KimDog presets can be edited.")?
+                .ok_or("Only saved KimDog Controller presets can be edited.")?
                 .clone(),
         ),
         None => None,
@@ -352,7 +352,7 @@ pub fn delete_preset(state: State<'_, Arc<AppState>>, id: String) -> Result<(), 
             .custom_profiles
             .iter()
             .position(|profile| profile.id == id)
-            .ok_or("Only saved KimDog presets can be deleted.")?;
+            .ok_or("Only saved KimDog Controller presets can be deleted.")?;
         if preferences.custom_profiles.remove(index).automatic_import {
             preferences.hidden_imports.insert(id.clone());
         }

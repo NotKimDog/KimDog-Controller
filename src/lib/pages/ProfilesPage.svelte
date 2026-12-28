@@ -311,7 +311,7 @@
         </div>
         <select aria-label="MOZA Preset Base" value={draft.mozaId ?? ""} disabled={saving || choosingBase}
           onchange={(event) => chooseBase(event.currentTarget.value)}>
-          <option value="">KimDog Lighting Only</option>
+          <option value="">KimDog Controller Lighting Only</option>
           {#if draft.mozaId && !catalog.some((base) => base.id === draft?.mozaId)}
             <option value={draft.mozaId}>Saved MOZA Base</option>
           {/if}

@@ -1330,7 +1330,7 @@ public final class MainActivity extends Activity implements TelemetryClient.List
                 connected ? "Connected to KimDog Controller on this PC." : "Looking for this PC…");
         option(card, "Connection", look.text(this, wired() ? "USB Cable" : "Wi-Fi", 13, look.text, look.semi));
         if (!wired()) option(card, "Address", look.text(this, serverUrl.replace("http://", ""), 13, look.text, look.mono));
-        if (!accountName.isEmpty()) option(card, "KimDog Account", look.text(this, accountName, 13, look.text, look.semi));
+        if (!accountName.isEmpty()) option(card, "KimDog Studios Account", look.text(this, accountName, 13, look.text, look.semi));
         if (!pc.optString("version").isEmpty()) option(card, "PC App", look.text(this, pc.optString("version"), 13, look.text, look.mono));
         option(card, "This App", look.text(this, version(), 13, look.text, look.mono));
         option(card, "First-Time Setup", pills(new String[]{"Run Again"}, -1, 36, picked -> showSetup()));

@@ -133,7 +133,7 @@
         set(steps.drivers, "running", "Installing vJoy · say Yes when Windows asks…");
         await invoke("install_vjoy");
         localStorage.removeItem(DECLINED);
-        set(steps.drivers, "ready", "vJoy installed · restarting KimDog…");
+        set(steps.drivers, "ready", "vJoy installed · restarting KimDog Controller…");
         await pause(1200);
         await invoke("restart_app");
       }
@@ -146,7 +146,7 @@
   }
 
   function askRestart() {
-    set(steps.drivers, "attention", "Restart Windows to finish · KimDog opens again and carries on");
+    set(steps.drivers, "attention", "Restart Windows to finish · KimDog Controller opens again and carries on");
     restartBox?.showModal();
   }
 
@@ -188,7 +188,7 @@
         show(await invoke<Device[]>("list_devices"));
       }
     }
-    if (pitHouse) set(steps.gear, "attention", "Pit House is open · close it so KimDog can talk to your gear");
+    if (pitHouse) set(steps.gear, "attention", "Pit House is open · close it so KimDog Controller can talk to your gear");
     else if (!devices.length) set(steps.gear, "idle", "Nothing plugged in yet · it appears as soon as you do");
     else set(steps.gear, "ready", devices.length === 1 ? "1 device connected" : `${devices.length} devices connected`);
 

@@ -197,19 +197,19 @@ pub fn supported_games() -> Vec<SupportedGame> {
         (
             "ats",
             "American Truck Simulator",
-            "Requires the KimDog SCS telemetry plug-in",
+            "Requires the KimDog Controller SCS telemetry plug-in",
             true,
         ),
         (
             "ets2",
             "Euro Truck Simulator 2",
-            "Requires the KimDog SCS telemetry plug-in",
+            "Requires the KimDog Controller SCS telemetry plug-in",
             true,
         ),
         (
             "ac",
             "Assetto Corsa",
-            "Built-in shared memory with an optional KimDog app for additional CSP channels",
+            "Built-in shared memory with an optional KimDog Telemetry app for additional CSP channels",
             true,
         ),
         (
@@ -326,7 +326,7 @@ pub fn supported_games() -> Vec<SupportedGame> {
         id: "beamng-drive".into(),
         name: games::beamng_drive::NAME.into(),
         status: "available".into(),
-        notes: "OutGauge, MotionSim and optional KimDog engine and wheel telemetry".into(),
+        notes: "OutGauge, MotionSim and optional KimDog Controller engine and wheel telemetry".into(),
     }])
     .chain(games::dirt_rally_2::GAMES.iter().map(|&(name, id)| SupportedGame {
         setup_mode: if cfg!(windows) {
@@ -723,7 +723,7 @@ fn monitor(app: Weak<crate::state::AppState>, handle: tauri::AppHandle) {
                         beam_receiver
                             .get_or_insert_with(games::beamng_drive::Receiver::new)
                             .read(now),
-                        "Waiting for BeamNG OutGauge, MotionSim, or the KimDog add-on",
+                        "Waiting for BeamNG OutGauge, MotionSim, or the KimDog Controller add-on",
                         (|_| games::beamng_drive::setup()) as fn(&str) -> SetupGuide,
                     )
                 } else if name == games::live_for_speed::NAME {

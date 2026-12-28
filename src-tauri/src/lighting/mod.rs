@@ -325,7 +325,7 @@ impl Settings {
                 .iter()
                 .any(|(rim, own)| rim.len() > 64 || !STARTUP.contains(&own.startup.as_str()))
         {
-            return Err("That startup animation is not one KimDog knows.".into());
+            return Err("That startup animation is not one KimDog Controller knows.".into());
         }
         if self.startup == "Custom Startup Sequence" {
             effects::sequence(&self.startup_sequence)?;

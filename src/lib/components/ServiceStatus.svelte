@@ -38,7 +38,7 @@
 <section class="card summary">
   <div>
     <h2>{!services.length ? "Checking services…" : down ? `${down} of ${services.length} need a look` : "Everything Is Online"}</h2>
-    <p>{checkedAt ? `Last checked ${checkedAt}. Checked again every 30 seconds.` : "Pinging each service KimDog uses."}</p>
+    <p>{checkedAt ? `Last checked ${checkedAt}. Checked again every 30 seconds.` : "Pinging each service KimDog Controller uses."}</p>
   </div>
   <button class="primary" onclick={check} disabled={checking}>{checking ? "Checking…" : "Check Now"}</button>
   {#if error}<p class="failed" role="alert">{error}</p>{/if}

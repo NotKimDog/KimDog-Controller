@@ -979,7 +979,7 @@ pub fn run(weak: Weak<crate::state::AppState>, window: isize) {
             if sent < events.len() {
                 next_key_attempt = Instant::now() + Duration::from_millis(70);
                 if last_output_error.elapsed() >= Duration::from_secs(2) {
-                    let message = "Windows rejected a mapped key. If the game is elevated, run KimDog at the same privilege level.";
+                    let message = "Windows rejected a mapped key. If the game is elevated, run KimDog Controller at the same privilege level.";
                     tracing::warn!("{message}");
                     state.input.write().view.note = message.into();
                     last_output_error = Instant::now();

@@ -115,7 +115,7 @@
       <button type="button" class="link" onclick={onClose}>Cancel</button>
     {:else if !steps}
       <h2>Which Game?</h2>
-      <p>KimDog asks for each control in turn. Press the button you want for it, and skip any you do not.</p>
+      <p>KimDog Controller asks for each control in turn. Press the button you want for it, and skip any you do not.</p>
       <button type="button" class="primary" onclick={trucks}>American or Euro Truck Simulator</button>
       <button type="button" onclick={() => start(OTHER)}>{other || "Any Other Game"}</button>
       <small>The truck games use the keys your game is set to. Other games ask you for each key.</small>

@@ -133,7 +133,7 @@
       </footer>
     {:else if returning}
       <h1>Welcome Back</h1>
-      <p>Your account is already set up. KimDog can bring your settings and presets to this PC, restarting once to load them.</p>
+      <p>Your account is already set up. KimDog Controller can bring your settings and presets to this PC, restarting once to load them.</p>
       <footer>
         <button disabled={busy} onclick={next}>Set Up Again Instead</button>
         <button class="primary" disabled={busy} onclick={restore}>{busy ? "Restoring…" : "Restore My Settings"}</button>
@@ -142,7 +142,7 @@
       <p class="step">Setup · {step + 1} of {titles.length}</p>
       <h1>{titles[step]}</h1>
       {#if step === 0}
-        <p>A KimDog account keeps your setups and settings, and lets you share presets. Signing in is optional, and you can do it later from the title bar.</p>
+        <p>A KimDog Studios account keeps your setups and settings, and lets you share presets. Signing in is optional, and you can do it later from the title bar.</p>
         <div class="account"><AccountMenu wide direct /></div>
       {:else if step === 1}
         {#if preferences}
@@ -177,7 +177,7 @@
         <button class="scan" disabled={busy} onclick={scan}>Scan Again</button>
       {:else}
         {#if windows}
-          <label class="channel">Start KimDog When You Sign In to Windows
+          <label class="channel">Start KimDog Controller When You Sign In to Windows
             <input type="checkbox" checked={autostart} onchange={(event) => startWithWindows(event.currentTarget.checked)} /></label>
         {/if}
         {#if preferences}

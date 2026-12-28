@@ -155,7 +155,7 @@
       if (shared?.kimdogDashboard !== 1 || !Array.isArray(shared.tiles)) throw new Error("not a dashboard");
       add(shared.tiles, String(shared.name ?? "Shared").slice(0, 20));
       pasted = "";
-    } catch { error = "That is not a shared KimDog dashboard."; }
+    } catch { error = "That is not a shared KimDog Controller dashboard."; }
   }
 </script>
 

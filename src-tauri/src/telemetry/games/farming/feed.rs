@@ -233,7 +233,7 @@ pub(in crate::telemetry) async fn run(app: Weak<crate::state::AppState>) {
             if active(&state).as_deref() == Some(&name) {
                 let mut status = feed_status(
                     &name,
-                    "The local KimDog telemetry pipe is unavailable.",
+                    "The local KimDog Controller telemetry pipe is unavailable.",
                     last.as_ref(),
                     Instant::now(),
                 );

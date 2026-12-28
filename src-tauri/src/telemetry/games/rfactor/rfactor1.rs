@@ -23,7 +23,7 @@ pub(in crate::telemetry) fn setup(name: &str) -> SetupGuide {
             format!("Close {name} and open its installation folder."),
             "Download the rFactor Shared Memory Map plugin (rFactorSharedMemoryMap) from its official GitHub releases.".into(),
             format!("Copy rFactorSharedMemoryMap.dll into the {name} Plugins folder."),
-            r"Reopen the game and enter a driving session. KimDog reads the $rFactorShared$ memory map automatically.".into(),
+            r"Reopen the game and enter a driving session. KimDog Controller reads the $rFactorShared$ memory map automatically.".into(),
         ],
     }
 }

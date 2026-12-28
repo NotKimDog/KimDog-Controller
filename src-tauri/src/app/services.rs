@@ -108,7 +108,7 @@ const SERVICES: &[Entry] = &[
         "Web dashboard",
         "Live telemetry for phones and tablets on your network",
         "http://127.0.0.1:8765/",
-        "Phones and tablets cannot connect. Restart KimDog.",
+        "Phones and tablets cannot connect. Restart KimDog Controller.",
     ),
 ];
 

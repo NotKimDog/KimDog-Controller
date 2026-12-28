@@ -30,7 +30,7 @@
     message = ""; error = "";
     try {
       show(await invoke<string[]>("set_telemetry_forwards", { game, entries: next }));
-      message = entries.length ? "Saved. Copies are sent while KimDog is running." : "Saved. Nothing else gets a copy.";
+      message = entries.length ? "Saved. Copies are sent while KimDog Controller is running." : "Saved. Nothing else gets a copy.";
     } catch (reason) { error = String(reason); }
   }
 

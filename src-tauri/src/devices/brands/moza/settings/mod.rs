@@ -378,7 +378,7 @@ fn target(state: &AppState, id: &str) -> Result<Target, String> {
         .find(|device| device.id == id && device.connected)
         .ok_or("That device is no longer connected.")?;
     if !device.manufacturer.eq_ignore_ascii_case("MOZA") {
-        return Err("KimDog can only change settings stored on MOZA hardware.".into());
+        return Err("KimDog Controller can only change settings stored on MOZA hardware.".into());
     }
     let name = device.name.to_ascii_uppercase();
     let hub = name.contains("HUB");
@@ -399,7 +399,7 @@ fn target(state: &AppState, id: &str) -> Result<Target, String> {
         DeviceKind::Pedals => PEDALS,
         DeviceKind::Shifter => SHIFTER,
         DeviceKind::Handbrake => HANDBRAKE,
-        _ => return Err("This device has no settings KimDog knows.".into()),
+        _ => return Err("This device has no settings KimDog Controller knows.".into()),
     };
     // Gear without its own USB cable is reached through the base.
     let own = device

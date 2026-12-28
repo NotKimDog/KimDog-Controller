@@ -92,7 +92,7 @@ fn parse(entry: &str) -> Result<SocketAddr, String> {
     let this_pc = ip.is_loopback() || UdpSocket::bind((IpAddr::V4(ip), 0)).is_ok();
     if this_pc && OWN_PORTS.contains(&address.port()) {
         return Err(format!(
-            "KimDog listens on port {} itself. Choose the other program's port.",
+            "KimDog Controller listens on port {} itself. Choose the other program's port.",
             address.port()
         ));
     }

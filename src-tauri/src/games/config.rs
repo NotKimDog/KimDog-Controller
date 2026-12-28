@@ -126,7 +126,7 @@ pub fn ensure(documents: &Path) -> Result<PathBuf, String> {
         drop(file);
         let _ = fs::remove_file(&destination);
         return Err(format!(
-            "Could not create the KimDog game configuration: {error}"
+            "Could not create the KimDog Controller game configuration: {error}"
         ));
     }
     Ok(destination)
@@ -185,8 +185,9 @@ pub fn add_games(documents: &Path, newer: &str) -> Result<usize, String> {
 
 pub fn read(documents: &Path) -> Result<GameConfigView, String> {
     let path = ensure(documents)?;
-    let xml = fs::read_to_string(&path)
-        .map_err(|error| format!("Could not open the KimDog game configuration: {error}"))?;
+    let xml = fs::read_to_string(&path).map_err(|error| {
+        format!("Could not open the KimDog Controller game configuration: {error}")
+    })?;
     let mut games = parse(&xml)?.games;
     for game in &mut games {
         if game.program.trim().is_empty() {

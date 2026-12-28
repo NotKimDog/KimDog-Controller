@@ -451,7 +451,9 @@ fn run_installer(bytes: &[u8]) -> Result<(), String> {
         drop(held);
         if !vjoy_installed() {
             ran?;
-            return Err("vJoy is not there yet. Restart Windows, then open KimDog again.".into());
+            return Err(
+                "vJoy is not there yet. Restart Windows, then open KimDog Controller again.".into(),
+            );
         }
         Ok(())
     })();

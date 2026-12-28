@@ -120,7 +120,7 @@ fn status(status: &'static str, message: impl Into<String>) -> CloudStatus {
     }
 }
 
-const RESTART: &str = "Restart KimDog to load the settings from your account.";
+const RESTART: &str = "Restart KimDog Controller to load the settings from your account.";
 const SIGN_IN: &str = "Sign in to keep a cloud copy.";
 
 /// `keep` settles a conflict: "cloud" or "local".

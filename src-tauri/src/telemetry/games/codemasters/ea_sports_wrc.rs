@@ -29,7 +29,7 @@ pub(in crate::telemetry) fn setup() -> SetupGuide {
         game: NAME.into(),
         steps: vec![
             "Launch EA SPORTS WRC once to generate its telemetry configuration, then close the game.".into(),
-            "On Windows, use Configure in KimDog to add its UDP target.".into(),
+            "On Windows, use Configure in KimDog Controller to add its UDP target.".into(),
             "For manual setup, add an enabled wrc / session_update target to udp.packets in Documents/My Games/WRC/telemetry/config.json. Use 127.0.0.1, port 20778, and frequencyHz 60.".into(),
             "Reopen the game and enter a rally stage.".into(),
         ],

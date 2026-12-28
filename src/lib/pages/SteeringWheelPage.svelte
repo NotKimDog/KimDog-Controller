@@ -101,7 +101,7 @@
     busy = true;
     try {
       await invoke("set_wheel_setting", { key: setting.key, value });
-      message = setting.held ? `${setting.label} noted. The wheel takes it when KimDog lets the lights go.` : `${setting.label} saved on the wheel.`;
+      message = setting.held ? `${setting.label} noted. The wheel takes it when KimDog Controller lets the lights go.` : `${setting.label} saved on the wheel.`;
     } catch (reason) {
       setting.value = before;
       failed = true;
@@ -133,7 +133,7 @@
         </div>
 
         {#if shown.some((setting) => setting.held)}
-          <p class="note">KimDog is running the indicator lights right now, so the mode and standby effect below apply when it is closed or its lighting is off.</p>
+          <p class="note">KimDog Controller is running the indicator lights right now, so the mode and standby effect below apply when it is closed or its lighting is off.</p>
         {/if}
 
         <div class="cards">

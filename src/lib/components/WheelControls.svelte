@@ -63,9 +63,9 @@
 
 {#if controls || (live && looked)}
   {#if controls}
-    <p class="note"><b>Untested</b> Nobody has tried these on a real {maker} wheel with KimDog yet. The wheel cannot be read back and forgets them when unplugged, so move a slider to send it again. {maker}'s own software can override them.</p>
+    <p class="note"><b>Untested</b> Nobody has tried these on a real {maker} wheel with KimDog Controller yet. The wheel cannot be read back and forgets them when unplugged, so move a slider to send it again. {maker}'s own software can override them.</p>
   {:else}
-    <p class="note">KimDog cannot change this base's settings, so set them in {maker}'s own software. Games, button maps, pedals and shifters still work here.</p>
+    <p class="note">KimDog Controller cannot change this base's settings, so set them in {maker}'s own software. Games, button maps, pedals and shifters still work here.</p>
   {/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
   {#if sent}<p class="saved" role="status">{sent}</p>{/if}

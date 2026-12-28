@@ -46,7 +46,7 @@
 
 <section class="card">
   <div class="head">
-    <div class="words"><h2>Phone and Tablet Control</h2><small>Change presets and wheel settings from the KimDog app on your devices.</small></div>
+    <div class="words"><h2>Phone and Tablet Control</h2><small>Change presets and wheel settings from the KimDog Controller app on your devices.</small></div>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if access}
@@ -83,7 +83,7 @@
         <button class="btn" onclick={() => void ask("remove_control_device", { id: device.id })}>Remove</button>
       </div>
     {:else}
-      <small>No devices yet. Show the QR code above and scan it from the KimDog app.</small>
+      <small>No devices yet. Show the QR code above and scan it from the KimDog Controller app.</small>
     {/each}
   </section>
 {/if}

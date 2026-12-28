@@ -34,7 +34,7 @@
   let picking = $state<Kind | null>(null);
   let sync = $state<"" | "saving" | "synced" | "signed_out" | "offline">("");
   const syncText = {
-    "": "", saving: "Saving…", synced: "Saved to your KimDog account",
+    "": "", saving: "Saving…", synced: "Saved to your KimDog Studios account",
     signed_out: "Saved on this PC · sign in to keep them with your account",
     offline: "Saved on this PC · the website could not be reached",
   };
@@ -92,7 +92,7 @@
     message = "";
     try {
       autostart = await invoke<boolean>("set_windows_autostart", { enabled });
-      message = autostart ? "KimDog will start when you sign in to Windows." : "Windows startup disabled.";
+      message = autostart ? "KimDog Controller will start when you sign in to Windows." : "Windows startup disabled.";
     } catch (reason) { error = String(reason); }
     finally { autostartPending = false; }
   }
@@ -102,7 +102,7 @@
     try {
       await invoke("set_run_as_admin", { enabled });
       asAdmin = enabled;
-      message = enabled ? "Close KimDog and open it again. Windows will ask you to allow it." : "KimDog opens normally from next time.";
+      message = enabled ? "Close KimDog Controller and open it again. Windows will ask you to allow it." : "KimDog Controller opens normally from next time.";
     } catch (reason) { asAdmin = !enabled; error = String(reason); }
   }
 
@@ -191,9 +191,9 @@
           {@render pref("start_minimized", "Start Minimised", "")}
           {@render pref("minimize_to_tray", "Minimise to the Tray", "Everything keeps running.")}
           {@render pref("close_to_tray", "Close Button Hides to the Tray", "Quit from the tray menu.")}
-          {@render pref("performance_mode", "Performance Mode", "Slower readouts while KimDog is in the background.")}
+          {@render pref("performance_mode", "Performance Mode", "Slower readouts while KimDog Controller is in the background.")}
           {#if info?.platform === "Windows"}
-            {@render row("Run as Administrator", "Only for games that run as administrator. Windows asks each time KimDog opens.", asAdmin, (value) => void toggleAdmin(value))}
+            {@render row("Run as Administrator", "Only for games that run as administrator. Windows asks each time KimDog Controller opens.", asAdmin, (value) => void toggleAdmin(value))}
           {/if}
         </section>
         <section class="card">
@@ -303,7 +303,7 @@
         {#if cloud?.status === "conflict"}
           <button class="primary" disabled={syncing} onclick={() => cloudSync("local")}>Keep This PC's Settings</button>
           <button disabled={syncing} onclick={() => {
-            if (window.confirm("Replace this PC's settings with the cloud copy at the next start? KimDog backs up the current ones first.")) void cloudSync("cloud");
+            if (window.confirm("Replace this PC's settings with the cloud copy at the next start? KimDog Controller backs up the current ones first.")) void cloudSync("cloud");
           }}>Use the Cloud Copy</button>
         {:else}
           <button disabled={syncing} onclick={() => cloudSync()}>Sync Now</button>
@@ -330,7 +330,7 @@
           {#each backups.snapshots as snapshot (snapshot)}<option value={snapshot}>{snapshot}</option>{/each}
         </select></label>
         <button disabled={busy || !selected} onclick={() => {
-          if (window.confirm("Restore the selected settings at next launch? KimDog will back up your current settings first.")) {
+          if (window.confirm("Restore the selected settings at next launch? KimDog Controller will back up your current settings first.")) {
             void run(async () => {
               await invoke("queue_settings_restore",{name:selected});
               return "Restore queued for the next launch.";

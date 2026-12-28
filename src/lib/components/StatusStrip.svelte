@@ -122,7 +122,7 @@
   </button>
 
   {#if !net.online}
-    <span class="offline" role="status" title="KimDog's server cannot be reached. Your devices, settings and presets keep working, with saved pictures. Sync and updates resume by themselves.">
+    <span class="offline" role="status" title="The KimDog Studios server cannot be reached. Your devices, settings and presets keep working, with saved pictures. Sync and updates resume by themselves.">
       <i></i>Offline Mode
     </span>
   {/if}

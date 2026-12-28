@@ -22,8 +22,8 @@ pub(in crate::telemetry) fn setup() -> SetupGuide {
         game: NAME.into(),
         steps: vec![
             "Close rFactor 2 and open its installation folder.".into(),
-            "KimDog installs the official rFactor 2 Shared Memory Map plugin into the Plugins folder automatically.".into(),
-            r"Reopen the game and enter a driving session. KimDog reads the $rFactor2SMMP_Telemetry$ and $rFactor2SMMP_Scoring$ memory maps.".into(),
+            "KimDog Controller installs the official rFactor 2 Shared Memory Map plugin into the Plugins folder automatically.".into(),
+            r"Reopen the game and enter a driving session. KimDog Controller reads the $rFactor2SMMP_Telemetry$ and $rFactor2SMMP_Scoring$ memory maps.".into(),
         ],
     }
 }

@@ -257,7 +257,7 @@ fn wheel(state: Weak<AppState>) {
                 app.base_accessories.write().clear();
             }
             app.rgb.write().wheel.status = if pit_house {
-                "Close Pit House to let KimDog control wheel RGB"
+                "Close Pit House to let KimDog Controller control wheel RGB"
             } else if !settings.enabled {
                 "Wheel RGB output is off"
             } else {

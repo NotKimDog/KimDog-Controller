@@ -9,7 +9,7 @@ export type CustomTheme = {
 export type Weight = "normal" | "bold" | "black";
 export type Font = "geist" | "mono" | "system";
 export const FONTS: [Font, string, string][] = [
-  ["geist", "Geist", "The KimDog website's font"],
+  ["geist", "Geist", "The KimDog Studios website's font"],
   ["mono", "Geist Mono", "Every letter the same width"],
   ["system", "Windows Default", "Your PC's own fonts"],
 ];
@@ -17,7 +17,7 @@ export const FONTS: [Font, string, string][] = [
 export const WEIGHTS: [Weight, string][] = [["normal", "Normal"], ["bold", "Bold"], ["black", "Extra Bold"]];
 export const DEFAULT_ACCENT = "#9d6bff";
 export const THEMES: [Theme, string, string][] = [
-  ["dark", "Dark", "The usual KimDog look"],
+  ["dark", "Dark", "The usual KimDog Controller look"],
   ["light", "Light", "Bright, for a lit room"],
   ["oled", "OLED Black", "True black for OLED screens"],
   ["system", "Match Windows", "Follows your system setting"],

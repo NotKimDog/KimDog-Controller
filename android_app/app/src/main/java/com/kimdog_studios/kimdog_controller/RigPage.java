@@ -361,7 +361,7 @@ final class RigPage {
     }
 
     private String by(JSONObject preset) {
-        if (preset.optBoolean("builtIn")) return "KimDog";
+        if (preset.optBoolean("builtIn")) return "KimDog Studios";
         String author = preset.optString("author");
         if (author.equalsIgnoreCase("moza")) return "Moza Racing";
         if (!author.isEmpty()) return author;

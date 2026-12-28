@@ -152,7 +152,7 @@ pub(in crate::telemetry) fn setup() -> SetupGuide {
         steps: vec![
             "In Automobilista 2, open Options > System.".into(),
             "Set Shared Memory and UDP Protocol Version to Project CARS 2.".into(),
-            "Set the UDP rate to 9 for high-frequency telemetry. KimDog reads the local shared-memory feed.".into(),
+            "Set the UDP rate to 9 for high-frequency telemetry. KimDog Controller reads the local shared-memory feed.".into(),
         ],
     }
 }

@@ -158,7 +158,7 @@
 <section class="card motion">
   <div>
     <h2>Button Animation</h2>
-    <p>Played live by KimDog. Picking one applies it straight away; the colours stored on your wheel are not changed.</p>
+    <p>Played live by KimDog Controller. Picking one applies it straight away; the colours stored on your wheel are not changed.</p>
   </div>
   <EffectPicker label="Animation" title="Button Animation" shape="caps"
     onShow={(frame) => invoke("show_on_wheel", { rim: null, buttons: frame })}

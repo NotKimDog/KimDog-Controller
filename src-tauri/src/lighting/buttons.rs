@@ -102,7 +102,7 @@ pub(super) fn with_wheel<R>(
         .and_then(|device| Some((device.port.clone()?, device.model.clone())))
         .ok_or("Connect a MOZA wheelbase first.")?;
     if apply::pit_house_running(&mut sysinfo::System::new()) {
-        return Err("Close Pit House to let KimDog use the wheel.".into());
+        return Err("Close Pit House to let KimDog Controller use the wheel.".into());
     }
     state.serial_yield.store(true, Ordering::Release);
     let deadline = Instant::now() + Duration::from_millis(900);
@@ -207,7 +207,9 @@ pub fn save(state: &AppState, colours: &[String], brightness: u8) -> Result<Butt
     }
     let saved = with_wheel(state, |port, rim| {
         if read(port, &colour_register(0), 3).is_err() {
-            return Err(format!("{rim} has no button colours KimDog can set."));
+            return Err(format!(
+                "{rim} has no button colours KimDog Controller can set."
+            ));
         }
         (|| {
             for (button, colour) in (0..BUTTONS).zip(&colours) {
