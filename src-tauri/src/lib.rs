@@ -396,6 +396,7 @@ pub fn run() {
             app::requirements::check_requirements,
             app::requirements::install_vjoy,
             app::requirements::remove_old_vjoy,
+            app::requirements::set_up_vjoy_device,
             app::requirements::restart_windows,
             restart_app,
             devices::bluetooth::get_base_bluetooth_name,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   // Settings stored on the hardware itself. Read only when asked.
   import { onMount } from "svelte";
@@ -21,12 +22,17 @@
   let calibrating = $state("");
   let error = $state("");
   let saved = $state("");
+  briefly(() => saved, () => saved = "");
 
   const shown = $derived(found?.settings.filter((setting) => !skip?.test(setting.key) && (only?.test(setting.key) ?? true)) ?? []);
   const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
   const groups = $derived([...new Set(shown.map((setting) => setting.group))]);
   onMount(() => { if (auto) void (found ? refresh() : read()); });
   const fill = (setting: Setting) => `${((setting.value ?? setting.min) - setting.min) / (setting.max - setting.min) * 100}%`;
+
+  // The number follows a slider while it is dragged. The device is written on release.
+  let dragged = $state<{ key: string; value: number } | null>(null);
+  const moved = (setting: Setting) => dragged?.key === setting.key ? { ...setting, value: dragged.value } : setting;
 
   async function read() {
     busy = "read"; error = ""; saved = "";
@@ -129,9 +135,11 @@
                 </select></label>
               {#if setting.key === "startupTune"}<button type="button" onclick={preview} disabled={!!busy}>Play This Tune</button>{/if}
             {:else}
-              <label class="slider"><span><span>{setting.label}<InfoTip setting={setting.key} label={setting.label} /></span><output use:typed>{setting.value}{setting.unit}</output></span>
+              <label class="slider"><span><span>{setting.label}<InfoTip setting={setting.key} label={setting.label} /></span><output use:typed>{moved(setting).value}{setting.unit}</output></span>
                 <input type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value}
-                  style="--fill:{fill(setting)}" onchange={(event) => write(setting, Number(event.currentTarget.value), event.currentTarget)} /></label>
+                  style="--fill:{fill(moved(setting))}"
+                  oninput={(event) => dragged = { key: setting.key, value: Number(event.currentTarget.value) }}
+                  onchange={async (event) => { await write(setting, Number(event.currentTarget.value), event.currentTarget); dragged = null; }} /></label>
             {/if}
           {/each}
         </fieldset>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -25,6 +26,7 @@
   let picked = $state<number | null>(null);
   let pasted = $state("");
   let message = $state("");
+  briefly(() => message, () => message = "");
   let error = $state("");
   let grid = $state<HTMLDivElement | null>(null);
   let drag: { tile: number; resize: boolean; x: number; y: number; start: Tile } | null = null;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   import { repeat } from "../ui.svelte";
   import { onMount } from "svelte";
@@ -41,6 +42,7 @@
   let selected = $state<number[]>([0]);
   let busy = $state(false);
   let message = $state("");
+  briefly(() => failed ? "" : message, () => message = "");
   let failed = $state(false);
 
   const dirty = $derived(brightness !== (buttons.brightness ?? 100) || colours.join() !== buttons.colours.join());

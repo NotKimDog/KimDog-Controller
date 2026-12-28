@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { hasMoza, plugged } from "../maker.svelte";
+  import { briefly } from "../briefly.svelte";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { every } from "../ui.svelte";
+  import { autosave } from "../autosave.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -12,7 +15,11 @@
   type View = { settings: Settings; axes: Axis[]; pressed: boolean; status: string };
   import HardwarePanel from "../components/HardwarePanel.svelte";
   let { platform }: { platform: string | undefined } = $props();
-  let tab = $state("device");
+  const devices = plugged();
+  // Another make has nothing stored on it to show, only what KimDog sends on.
+  const moza = $derived(hasMoza(devices(), "handbrake"));
+  let chosen = $state("device");
+  const tab = $derived(moza ? chosen : "output");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
   const output = $derived(linux ? "Virtual Controller" : "vJoy");
@@ -28,9 +35,9 @@
   let lever = $derived(selected ?? axes.find((axis) => /handbrake|\bHBP\b/i.test(`${axis.device} ${axis.name}`)));
   let capture = $state(false);
   let baseline = new Map<string, number>();
-  let saving = $state(false);
   let pending = false;
   let message = $state("");
+  briefly(() => message, () => message = "");
   let error = $state("");
 
   function fraction(axis: Axis) {
@@ -69,23 +76,17 @@
     if (capture) baseline = new Map(axes.map((axis) => [axis.id, fraction(axis)]));
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (!draft || saving) return;
-    saving = true;
+  autosave(() => draft, () => view?.settings, async (settings) => {
     error = "";
-    message = "";
     try {
-      await invoke("save_handbrake", { settings: $state.snapshot(draft) });
-      capture = false;
-      message = "Handbrake settings saved.";
+      await invoke("save_handbrake", { settings });
+      message = "Saved.";
       await refresh();
     } catch (reason) {
+      message = "";
       error = String(reason);
-    } finally {
-      saving = false;
     }
-  }
+  });
 
   onMount(() => {
     if (!supported) return;
@@ -95,20 +96,20 @@
   });
 </script>
 
-{#if saving}<Spinner floating label="Saving…" />{/if}
-
 <div class="page wide device-page">
   <DeviceHeader title="Handbrake" kind="handbrake" />
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
-    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
-  </div>
+  {#if moza}
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => chosen = "device"}>Device</button>
+      <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => chosen = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
+    </div>
+  {/if}
   {#if tab === "device"}
     <HardwarePanel kind="handbrake" live={[lever ? fraction(lever) * 100 : null]} />
   {:else if !supported}
     <p>Live handbrake input and vJoy output are available on Windows and Linux.</p>
   {:else if draft}
-    <form class="vjoy" onsubmit={save}>
+    <form class="vjoy" onsubmit={(event) => event.preventDefault()}>
       <div class="vjoy-cols two">
         <section class="card">
           <div class="head"><h2>Live Pull</h2></div>
@@ -166,7 +167,7 @@
           {#if message}<p role="status">{privacy.text(message)}</p>{/if}
           {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
         </div>
-        <button class="primary" disabled={saving}>Save Handbrake Settings</button>
+        <small class="auto">Changes save as you make them.</small>
       </div>
     </form>
   {:else if !error}

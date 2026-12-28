@@ -54,6 +54,7 @@ const HELP: Record<string, string> = {
   rangeStart: "Travel below this point reads as nothing.",
   rangeEnd: "The point where the input reads as fully pressed.",
   curve: "What the game receives at this point of the travel.",
+  gameCompat: "For a better experience in Forza Horizon. While on, games see the device differently and it may reconnect, so turn it off again for other games.",
   brakeSensor: "How much of the brake reading comes from pressure on the load cell rather than pedal travel.",
   mode: "Whether the handbrake works as a smooth axis or an on and off button.",
   threshold: "How far you pull before the button registers.",

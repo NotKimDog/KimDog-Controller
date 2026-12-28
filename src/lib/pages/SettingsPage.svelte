@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { preview, setMasterVolume, setSound, sounds, tunesFor, type Kind } from "../sounds.svelte";
   import { setUnit, units, type Units } from "../units.svelte";
@@ -60,6 +61,7 @@
   let asAdmin = $state(false);
   let busy = $state(false);
   let message = $state("");
+  briefly(() => message.startsWith("Close ") ? "" : message, () => message = "");
   let error = $state("");
 
   onMount(async () => {

@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { hasMoza, plugged } from "../maker.svelte";
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { every } from "../ui.svelte";
+  import { autosave } from "../autosave.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -20,7 +23,11 @@
 
   import HardwarePanel from "../components/HardwarePanel.svelte";
   let { platform }: { platform: string | undefined } = $props();
-  let tab = $state("device");
+  const devices = plugged();
+  // Another make has nothing stored on it to show, only what KimDog sends on.
+  const moza = $derived(hasMoza(devices(), "shifter"));
+  let chosen = $state("device");
+  const tab = $derived(moza ? chosen : "output");
   const linux = $derived(platform === "Linux");
   const supported = $derived(linux || platform === "Windows");
   const output = $derived(linux ? "Virtual Controller" : "vJoy");
@@ -30,9 +37,9 @@
   let draft = $state<Settings | null>(null);
   let binding = $state<number | null>(null);
   let after = 0;
-  let busy = $state(false);
   let pending = false;
   let saved = $state("");
+  briefly(() => saved, () => saved = "");
   let error = $state("");
 
   async function refresh() {
@@ -80,44 +87,26 @@
     saved = "";
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (!draft || busy) return;
-    busy = true;
+  autosave(() => draft, () => view?.settings, async (settings) => {
     error = "";
     saved = "";
-    binding = null;
+    settings.source_buttons = settings.source_buttons.map((button) => button || 0);
+    settings.output_buttons = settings.output_buttons.map((button) => button || 0);
     try {
-      const settings = $state.snapshot(draft);
-      settings.source_buttons = settings.source_buttons.map((button) => button || 0);
-      settings.output_buttons = settings.output_buttons.map((button) => button || 0);
       await invoke("save_shifter", { settings });
-      saved = "Shifter settings saved.";
+      saved = "Saved.";
       await refresh();
     } catch (reason) {
       error = String(reason);
-    } finally {
-      busy = false;
     }
-  }
+  });
 
-  // The blip applies as soon as it is changed. The saved gear mapping is sent
-  // with it, so edits not yet saved on the other tab stay unsaved.
   const PRESETS = [["Short", 150], ["Full", 500], ["Long", 900]] as const;
   const blipPercent = $derived(draft?.blip_percent || 80);
   const blipTime = $derived(draft?.blip_ms || 300);
 
-  async function setBlip(change: Partial<Settings>) {
-    if (!draft || !view) return;
-    const blip = { blip: draft.blip, blip_percent: blipPercent, blip_ms: blipTime, ...change };
-    Object.assign(draft, blip);
-    error = "";
-    try {
-      await invoke("save_shifter", { settings: { ...$state.snapshot(view.settings), ...blip } });
-      await refresh();
-    } catch (reason) {
-      error = String(reason);
-    }
+  function setBlip(change: Partial<Settings>) {
+    if (draft) Object.assign(draft, { blip: draft.blip, blip_percent: blipPercent, blip_ms: blipTime, ...change });
   }
 
   const slid = (value: number, min: number, max: number) => `${(value - min) / (max - min) * 100}%`;
@@ -156,16 +145,18 @@
 
 <div class="page wide device-page">
   <DeviceHeader title="Shifter" kind="shifter" />
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => tab = "device"}>Device</button>
-    <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => tab = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
-  </div>
+  {#if moza}
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => chosen = "device"}>Device</button>
+      <button type="button" role="tab" aria-selected={tab === "output"} class:active={tab === "output"} onclick={() => chosen = "output"}>{linux ? "Virtual Output" : "vJoy output"}</button>
+    </div>
+  {/if}
   {#if tab === "device"}
     <HardwarePanel kind="shifter" gear={view?.gear ?? null} extra={supported ? blipCard : undefined} />
   {:else if !supported}
     <p>vJoy shifter output is available on Windows and Linux.</p>
   {:else if draft && view}
-    <form class="vjoy" onsubmit={save}>
+    <form class="vjoy" onsubmit={(event) => event.preventDefault()}>
       <div class="vjoy-cols two">
         <section class="card">
           <div class="head"><h2>Gear Output</h2></div>
@@ -180,7 +171,7 @@
               {#each ordered("devices", view.devices, (device) => device.name) as device (device.id)}<option value={device.id}>{device.name}</option>{/each}
             </select>
           </label>
-          <div class="vjoy-row"><button type="button" onclick={applyHgp}>Use MOZA HGP Layout</button></div>
+          {#if moza}<div class="vjoy-row"><button type="button" onclick={applyHgp}>Use MOZA HGP Layout</button></div>{/if}
         </section>
 
         <section class="card">
@@ -201,6 +192,8 @@
           <p>Use 0 for unassigned. Gear mappings take priority over other mappings to the same output button.</p>
         </section>
       </div>
+      <!-- On the Device tab for MOZA, which other makes do not have. -->
+      {#if !moza}{@render blipCard()}{/if}
       <div class="vjoy-foot">
         <label class="vjoy-toggle"><input type="checkbox" bind:checked={draft.enabled} /> Enable {linux ? "virtual controller" : "vJoy"} gear output</label>
         <div class="state">
@@ -208,7 +201,7 @@
           {#if saved}<p role="status">{saved}</p>{/if}
           {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
         </div>
-        <button class="primary" disabled={busy}>Save Shifter Settings</button>
+        <small class="auto">Changes save as you make them.</small>
       </div>
     </form>
   {:else if !error}

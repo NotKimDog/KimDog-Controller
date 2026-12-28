@@ -99,7 +99,7 @@ pub(super) static PEDAL_ITEMS: &[Item] = &[warn(
     item(
         "gameCompat",
         "Compatibility",
-        "Game Compatibility Mode",
+        "Forza Horizon Compatibility",
         PEDAL_REGISTER,
         &[13],
         2,

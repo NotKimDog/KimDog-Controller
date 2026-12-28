@@ -11,8 +11,10 @@ pub struct VirtualAxis {
     /// -100..=100. Positive is gentler at the start of travel, 0 is linear.
     pub curve: i8,
     pub smoothing_ms: u16,
-    /// Largest output change in percent per second. 0 is unlimited.
-    pub rate_limit: u16,
+    /// Where this pedal's travel was found to start and end, in thousandths of
+    /// the axis. An end of 0 means it has not been calibrated here.
+    pub low: u16,
+    pub high: u16,
 }
 
 #[cfg(any(windows, target_os = "linux", test))]
@@ -24,7 +26,11 @@ impl VirtualAxis {
         let ratio = ((f64::from(axis.raw) - f64::from(axis.min))
             / (f64::from(axis.max) - f64::from(axis.min)))
         .clamp(0.0, 1.0);
-        let travel = if self.invert { 1.0 - ratio } else { ratio };
+        let mut travel = if self.invert { 1.0 - ratio } else { ratio };
+        if self.high > self.low {
+            let (low, high) = (f64::from(self.low) / 1000.0, f64::from(self.high) / 1000.0);
+            travel = ((travel - low) / (high - low)).clamp(0.0, 1.0);
+        }
         let deadzone = f64::from(self.deadzone_percent) / 100.0;
         let live = if travel <= deadzone {
             0.0
@@ -48,11 +54,18 @@ pub struct PedalSample {
     pub output: f64,
 }
 
-/// Smoothing and rate limiting need the previous output.
+/// A pedal that misses a reading for no longer than this keeps its last value, so
+/// one bad read does not drop the throttle to nothing and back.
+#[cfg(any(windows, target_os = "linux", test))]
+const HOLD_SECONDS: f64 = 0.1;
+
+/// Smoothing needs the previous output.
 #[cfg(any(windows, target_os = "linux", test))]
 #[derive(Default)]
 pub struct AxisFilter {
     pub(super) previous: Option<(String, f64)>,
+    /// The last good reading and for how long there has been none since.
+    held: Option<(String, PedalSample, f64)>,
 }
 
 #[cfg(any(windows, target_os = "linux", test))]
@@ -68,23 +81,24 @@ impl AxisFilter {
             .find(|axis| axis.id == binding.source)
             .and_then(|axis| Some((axis, binding.output_fraction(axis)?)));
         let Some((axis, target)) = reading else {
+            if let Some((source, sample, missed)) = &mut self.held {
+                *missed += seconds;
+                if source == &binding.source && *missed <= HOLD_SECONDS {
+                    return Some(*sample);
+                }
+            }
             self.previous = None;
+            self.held = None;
             return None;
         };
         let mut output = target;
         if let Some((source, previous)) = &self.previous {
-            if source == &binding.source {
-                if binding.smoothing_ms > 0 {
-                    let tau = f64::from(binding.smoothing_ms) / 1000.0;
-                    output = previous + (target - previous) * (1.0 - (-seconds / tau).exp());
-                    // Let the pedal reach exactly 0% and 100%.
-                    if (target - output).abs() < 0.002 {
-                        output = target;
-                    }
-                }
-                if binding.rate_limit > 0 {
-                    let step = f64::from(binding.rate_limit) / 100.0 * seconds;
-                    output = output.clamp(previous - step, previous + step);
+            if source == &binding.source && binding.smoothing_ms > 0 {
+                let tau = f64::from(binding.smoothing_ms) / 1000.0;
+                output = previous + (target - previous) * (1.0 - (-seconds / tau).exp());
+                // Let the pedal reach exactly 0% and 100%.
+                if (target - output).abs() < 0.002 {
+                    output = target;
                 }
             }
         }
@@ -92,10 +106,12 @@ impl AxisFilter {
         let ratio = ((f64::from(axis.raw) - f64::from(axis.min))
             / (f64::from(axis.max) - f64::from(axis.min)))
         .clamp(0.0, 1.0);
-        Some(PedalSample {
+        let sample = PedalSample {
             travel: if binding.invert { 1.0 - ratio } else { ratio },
             output,
-        })
+        };
+        self.held = Some((binding.source.clone(), sample, 0.0));
+        Some(sample)
     }
 }
 

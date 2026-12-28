@@ -159,7 +159,7 @@ pub(super) static BASE_ITEMS: &[Item] = &[
         Kind::Choice(&[("Off", 1), ("On", 0)]),
     ),
     warn(
-        main_item("gameCompat", "Game Compatibility Mode", &[23], &[19], ON_OFF),
+        main_item("gameCompat", "Forza Horizon Compatibility", &[23], &[19], ON_OFF),
         "Compatibility mode changes how games see the base, and it may reconnect. Change it?",
     ),
     main_item(

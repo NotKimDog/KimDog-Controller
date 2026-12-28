@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   // What is stored on the pedals, handbrake or shifter itself, next to live input.
   import { onMount, type Snippet } from "svelte";
@@ -16,7 +17,8 @@
   type Device = { id: string; kind: string; manufacturer: string; name: string; connected: boolean };
   // `live` is percent per pedal (throttle, brake, clutch) or the lever. `gear` 0 is reverse.
   // `extra` sits at the top of the shifter's right-hand column.
-  let { kind, live = [], gear = null, extra }: { kind: Kind; live?: (number | null)[]; gear?: number | null; extra?: Snippet } = $props();
+  // `settingsOnly` is the pedals' own Settings tab.
+  let { kind, live = [], gear = null, extra, settingsOnly = false }: { kind: Kind; live?: (number | null)[]; gear?: number | null; extra?: Snippet; settingsOnly?: boolean } = $props();
 
   const HISTORY_MS = 5000;
   const COLOURS = ["var(--kmd-live)", "var(--kmd-warning)", "var(--kmd-accent)"];
@@ -37,6 +39,7 @@
   let calibrating = $state("");
   let error = $state("");
   let message = $state("");
+  briefly(() => message, () => message = "");
   let history = $state.raw<{ at: number; values: (number | null)[] }[]>([]);
   let peak = $state(0);
 
@@ -111,6 +114,33 @@
     if (saved) message = "Saved on the device.";
     else await read();
   }
+
+  // The hardware stores one starting point. The deadzone is kept here and added
+  // to the range start, so each can be set without moving the other. What the
+  // device reads back stays the truth: a start below the deadzone shrinks it.
+  let zones = $state<Record<string, number>>({});
+  const zoneKey = (title: string) => `deadzone:${device?.name}:${title}`;
+  const zoneOf = (title: string, start: number) =>
+    Math.max(0, Math.min(start, zones[zoneKey(title)] ?? Number(localStorage.getItem(zoneKey(title)) ?? 0)));
+
+  async function setStart(title: string, prefix: string, range: number, zone: number) {
+    const end = get(named(prefix, "Max"))?.value ?? 100;
+    const start = Math.max(0, Math.min(range + zone, end - 10));
+    await change([[named(prefix, "Min"), start]]);
+    if (get(named(prefix, "Min"))?.value !== start) return;
+    const kept = Math.max(0, start - range);
+    zones[zoneKey(title)] = kept;
+    localStorage.setItem(zoneKey(title), String(kept));
+  }
+
+  // The number follows a slider while it is dragged. The device is written on release.
+  let dragged = $state<{ key: string; value: number } | null>(null);
+  const at = (key: string, saved: number) => dragged?.key === key ? dragged.value : saved;
+  function drag(key: string, event: Event & { currentTarget: HTMLInputElement }, full = 100) {
+    dragged = { key, value: Number(event.currentTarget.value) };
+    event.currentTarget.style.setProperty("--fill", fill(dragged.value / full * 100));
+  }
+  const settle = async (done: Promise<void>) => { await done; dragged = null; };
 
   async function calibrate(name: string, start: boolean, how = "") {
     if (!device || (start && !window.confirm(`Calibrate the ${name.toLowerCase()}? ${how} This replaces its saved calibration.`))) return;
@@ -209,6 +239,9 @@
     {#if !looked}<Spinner label="Looking for the device…" />{:else}<Spinner size={28} label={`No MOZA ${kind} connected. Waiting for it to be plugged in…`} />{/if}
   </div>
   {#if kind === "shifter"}<div class="side">{@render extra?.()}{@render gate()}</div>{/if}
+{:else if settingsOnly}
+  {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
+  {#key device.id}<DeviceSettings id={device.id} auto only={/^gameCompat$/} />{/key}
 {:else}
   {#if kind === "pedals"}
     <section class="card"><h2>Pedal Travel</h2>{@render graph(["Throttle", "Brake", "Clutch"], COLOURS)}</section>
@@ -262,10 +295,6 @@
     {/if}
   {/if}
 
-  {#if kind === "pedals" && found}
-    {#key device.id}<div class="wide"><DeviceSettings id={device.id} auto only={/^gameCompat$/} /></div>{/key}
-  {/if}
-
   {#if found}
     {#if kind !== "shifter"}
     <div class="columns">
@@ -275,6 +304,8 @@
         {@const mode = get("mode")}
         {@const threshold = get("threshold")}
         {@const share = prefix === "brake" ? get("brakeSensor") : undefined}
+        {@const start = get(named(prefix, "Min"))?.value ?? 0}
+        {@const zone = zoneOf(title, start)}
         {@const position = live[index] === null || live[index] === undefined ? null : Math.round(live[index]!)}
         <section class="card">
           <div class="head"><h3>{kind === "handbrake" ? "Response and Settings" : title}</h3><b>{position === null ? "—" : `${position.toFixed(0)}%`}</b></div>
@@ -289,7 +320,7 @@
               <h4>Response Curve</h4>
               <DeviceCurve label={title} values={curve as number[]} live={position} disabled={busy || !!calibrating}
                 storageKey={`curveShape:${device.name}:${title}`}
-                min={get(named(prefix, "Min"))?.value ?? 0} max={get(named(prefix, "Max"))?.value ?? 100}
+                deadzone={zone} min={start} max={get(named(prefix, "Max"))?.value ?? 100}
                 onCommit={(ys, [from, to]) => change([
                   [named(prefix, "Min"), from], [named(prefix, "Max"), to],
                   ...ys.map((y, at): [string, number] => [named(prefix, `Y${at + 1}`), y]),
@@ -306,21 +337,33 @@
             </div>
           {/if}
 
-          {#each [["threshold", "Button Trigger Point"], [named(prefix, "Min"), "Range Start"], [named(prefix, "Max"), "Range End"]] as [key, label] (key)}
+          {#if get(named(prefix, "Min"))}
+            <label class="slider"><span>Deadzone<output use:typed>{at(`zone:${title}`, zone)}%</output></span>
+              <input type="range" min="0" max="30" value={zone} disabled={busy} style="--fill:{fill(zone / 0.3)}"
+                oninput={(event) => drag(`zone:${title}`, event, 30)}
+                onchange={(event) => settle(setStart(title, prefix, start - zone, Number(event.currentTarget.value)))} /></label>
+            <label class="slider"><span>Range Start<output use:typed>{at(`start:${title}`, start - zone)}%</output></span>
+              <input type="range" min="0" max="100" value={start - zone} disabled={busy} style="--fill:{fill(start - zone)}"
+                oninput={(event) => drag(`start:${title}`, event)}
+                onchange={(event) => settle(setStart(title, prefix, Number(event.currentTarget.value), zone))} /></label>
+          {/if}
+
+          {#each [["threshold", "Button Trigger Point"], [named(prefix, "Max"), "Range End"]] as [key, label] (key)}
             {@const setting = get(key)}
             {#if setting && (key !== "threshold" || mode?.value === 1)}
-              <label class="slider"><span>{label}<output use:typed>{setting.value}%</output></span>
+              <label class="slider"><span>{label}<output use:typed>{at(key, setting.value!)}%</output></span>
                 <input type="range" min="0" max="100" value={setting.value} disabled={busy} style="--fill:{fill(setting.value!)}"
-                  oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(Number(event.currentTarget.value)))}
-                  onchange={(event) => change([[key, Number(event.currentTarget.value)]])} /></label>
+                  oninput={(event) => drag(key, event)}
+                  onchange={(event) => settle(change([[key, Number(event.currentTarget.value)]]))} /></label>
             {/if}
           {/each}
 
           {#if share}
-            <label class="slider"><span>Sensor Mix<output>{100 - share.value!}% angle · <span use:typed>{share.value}% load cell</span></output></span>
-              <input type="range" min="0" max="100" value={share.value} disabled={busy} style="--fill:{fill(share.value!)}"
-                oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(Number(event.currentTarget.value)))}
-                onchange={(event) => change([["brakeSensor", Number(event.currentTarget.value)]])} /></label>
+            <label class="slider"><span>Sensor Mix</span>
+              <input type="range" min="0" max="100" value={share.value} disabled={busy} style="--fill:{fill(share.value!)}" aria-label="Sensor Mix, load cell share"
+                oninput={(event) => drag("brakeSensor", event)}
+                onchange={(event) => settle(change([["brakeSensor", Number(event.currentTarget.value)]]))} />
+              <span class="mix"><span>Angle<b>{100 - at("brakeSensor", share.value!)}%</b></span><span>Load Cell<b use:typed>{at("brakeSensor", share.value!)}%</b></span></span></label>
           {/if}
 
           {#if direction}
@@ -405,6 +448,9 @@
   .bar u { position: absolute; inset-block: 0; border-left: 2px solid var(--kmd-warning); }
   .slider { display: grid; gap: 6px; font-size: 13px; }
   .toggle { font-size: 13px; }
+  .slider .mix > span { display: grid; justify-items: start; gap: 2px; color: var(--kmd-muted); font-size: 12px; }
+  .slider .mix > span:last-child { justify-items: end; }
+  .mix b { color: var(--kmd-text); font-family: var(--font-numeric); font-size: 20px; font-variant-numeric: tabular-nums; }
   .segment { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .segment button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
   .running { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--kmd-accent); border-radius: 8px; font-size: 12.5px; }

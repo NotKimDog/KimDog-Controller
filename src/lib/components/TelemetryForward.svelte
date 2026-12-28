@@ -1,5 +1,6 @@
 <script lang="ts">
   // Other programs that should get a copy of this game's UDP telemetry.
+  import { briefly } from "../briefly.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { privacy } from "../privacy.svelte";
 
@@ -10,6 +11,7 @@
   let entries = $state<string[]>([]);
   let text = $state("");
   let message = $state("");
+  briefly(() => message, () => message = "");
   let error = $state("");
 
   // Set up can add a port itself, so this is read again each time the game changes.
@@ -59,10 +61,9 @@
     </label>
   {/each}
   <label>Other Ports or Devices
-    <input type={privacy.enabled ? "password" : "text"} autocomplete="off" placeholder="192.168.1.20:4000" bind:value={text} />
+    <input type={privacy.enabled ? "password" : "text"} autocomplete="off" placeholder="192.168.1.20:4000" bind:value={text} onchange={() => store([...ticked(), ...text.split(",")])} />
   </label>
   <small>Separated by commas. A number is a port on this PC.</small>
-  <button class="control">Save Ports</button>
   {#if message}<p role="status">{message}</p>{/if}
   {#if error}<p class="error" role="alert">{privacy.text(error)}</p>{/if}
 </form>

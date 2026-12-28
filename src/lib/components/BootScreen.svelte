@@ -38,12 +38,14 @@
   let devices = $state<Device[]>([]);
   let hardwareUp = $state(false);
   // What vJoy still needs, if anything.
-  let vjoy = $state<"" | "missing" | "old" | "restart">("");
+  let vjoy = $state<"" | "missing" | "old" | "setup" | "restart">("");
   let working = $state(false);
   let restartBox = $state<HTMLDialogElement>();
   /** Set when the user declines or it fails, so it is not forced on them every start. */
   const DECLINED = "vjoyDeclined";
   let started = false;
+  /** The checks have all finished, so anything done after this has to move on by itself. */
+  let settled = false;
   let gone = false;
 
   const finished = $derived(list.filter((item) => item.status !== "waiting" && item.status !== "running").length);
@@ -93,7 +95,7 @@
 
   async function drivers() {
     set(steps.drivers, "running", "Looking for vJoy…");
-    const found = await invoke<{ vjoy: "ready" | "missing" | "old" | "restart"; version: string | null }>("check_requirements");
+    const found = await invoke<{ vjoy: "ready" | "missing" | "old" | "setup" | "restart"; version: string | null }>("check_requirements");
     if (found.vjoy === "ready") {
       localStorage.removeItem(DECLINED);
       set(steps.drivers, "ready", found.version ? `vJoy ${found.version} is installed` : "vJoy is installed");
@@ -101,7 +103,8 @@
     }
     vjoy = found.vjoy;
     if (vjoy === "restart") return askRestart();
-    const wanted = vjoy === "old" ? `vJoy ${found.version} is out of date` : "vJoy is missing";
+    const wanted = vjoy === "old" ? `vJoy ${found.version} is out of date`
+      : vjoy === "setup" ? "vJoy needs setting up" : "vJoy is missing";
     // A development copy waits to be told, as it does for its own updates.
     if (import.meta.env.DEV || localStorage.getItem(DECLINED)) {
       set(steps.drivers, "attention", `${wanted} · games need it for virtual pedals and shifter`);
@@ -110,7 +113,7 @@
     await fixVjoy();
   }
 
-  /** Removes an old vJoy, or installs the current one. Windows asks permission itself. */
+  /** Removes an old vJoy, installs the current one or sets it up. Windows asks permission itself. */
   async function fixVjoy() {
     working = true;
     try {
@@ -119,6 +122,13 @@
         await invoke("remove_old_vjoy");
         vjoy = "restart";
         askRestart();
+      } else if (vjoy === "setup") {
+        set(steps.drivers, "running", "Setting up vJoy · say Yes when Windows asks…");
+        await invoke("set_up_vjoy_device");
+        vjoy = "";
+        localStorage.removeItem(DECLINED);
+        set(steps.drivers, "ready", "vJoy is set up");
+        if (settled) await finish();
       } else {
         set(steps.drivers, "running", "Installing vJoy · say Yes when Windows asks…");
         await invoke("install_vjoy");
@@ -200,6 +210,12 @@
       if (!gone) onFail(String(reason));
       return;
     }
+    settled = true;
+    await finish();
+  }
+
+  /** Opens the app, unless something on the screen still needs an answer. */
+  async function finish() {
     if (flagged || vjoy) return;
     // Long enough to read the result.
     await pause(1100);
@@ -234,7 +250,7 @@
         <button onclick={() => restartBox?.showModal()}>Restart Windows…</button>
         <button class="quiet" onclick={onEnter}>Restart Later</button>
       {:else if vjoy}
-        <button onclick={fixVjoy} disabled={working}>{working ? "Working…" : vjoy === "old" ? "Update vJoy" : "Install vJoy"}</button>
+        <button onclick={fixVjoy} disabled={working}>{working ? "Working…" : vjoy === "old" ? "Update vJoy" : vjoy === "setup" ? "Set Up vJoy" : "Install vJoy"}</button>
         <button class="quiet" onclick={skipVjoy} disabled={working}>Open Without It</button>
       {:else}
         <button class:hidden={!hardwareUp || (done && !flagged)} onclick={onEnter}>{done ? "Open KimDog Controller" : "Open Now"}</button>

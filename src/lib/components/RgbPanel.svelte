@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
+  import { sliderHeld } from "../autosave.svelte";
   import { typed } from "../typed-value";
   import { repeat } from "../ui.svelte";
   import Spinner from "./Spinner.svelte";
@@ -26,6 +28,7 @@
   // Why a preview could not be shown on the hardware.
   let tryProblem = $state("");
   let message = $state("");
+  briefly(() => message, () => message = "");
   let saving = $state(false);
   let playing = $state(true);
   let previewVersion = 0;
@@ -77,8 +80,8 @@
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
   const dirty = $derived(!!draft && !!view && stable(draft) !== stable(view.settings));
 
-  // The room lights take every change as it is made, so there is nothing to
-  // press. A dragged slider is sent a few times a second on the way.
+  // Every change is saved as it is made, so there is nothing to press. A slider
+  // is saved once it is let go.
   let sent = "";
   let liveTimer: number | undefined;
   const wanted = $derived(draft ? stable(draft) : "");
@@ -98,8 +101,12 @@
       } catch (reason) { sent = ""; error = String(reason); }
     });
   }
+  function saveWhenLetGo() {
+    if (sliderHeld()) liveTimer = window.setTimeout(saveWhenLetGo, 100);
+    else saveLive();
+  }
   $effect(() => {
-    if (ambient && wanted && dirty && liveTimer === undefined) liveTimer = window.setTimeout(saveLive, 150);
+    if (wanted && dirty && liveTimer === undefined) liveTimer = window.setTimeout(saveWhenLetGo, 150);
   });
 
   async function findButtons() {
@@ -296,24 +303,6 @@
     bootStart = null;
     tryProblem = "";
     previewStart = performance.now();
-  }
-
-  async function reloadSaved() {
-    if (saving) return;
-    saving = true;
-    error = "";
-    message = "";
-    try {
-      const saved = await invoke<View>("get_rgb", { ambient });
-      view = saved;
-      draft = saved.settings;
-      presetId = "";
-      presetName = "";
-      resetPreview();
-      message = "Reloaded saved lighting settings.";
-    } catch (reason) {
-      error = String(reason);
-    } finally { saving = false; }
   }
 
   async function saveProfile(copy = false) {
@@ -523,7 +512,7 @@
               {#if ambient}{@render option("Start With the Wheel", "Plays at the same time as the wheel’s startup.", draft.synchronize_startup, (on) => draft!.synchronize_startup = on)}{/if}
               <div class="actions">
                 <button onclick={() => { resetPreview(); bootStart = performance.now(); }}>Preview Startup</button>
-                <button class="primary" onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Save and Play on Hardware</button>
+                <button class="primary" onclick={() => save(true)} disabled={saving || !draft.enabled || !hardwareAvailable}>Play on Hardware</button>
               </div>
               {#if hardwareAvailable && !draft.enabled}<p class="note">Turn on “Send to {ambient ? "Lights" : "Wheel"}” above to play it on your lights.</p>{/if}
             </section>
@@ -648,14 +637,8 @@
       {/if}
     </div>
 
-    {#if message || (dirty && !ambient)}
-      <footer class="savebar">
-        <span class:dirty={dirty && !ambient} role="status">{message || "Unsaved changes"}</span>
-        {#if !ambient}
-          <button onclick={reloadSaved} disabled={saving || !dirty}>Discard</button>
-          <button class="primary" onclick={() => save(false)} disabled={saving || !dirty}>Save Changes</button>
-        {/if}
-      </footer>
+    {#if message}
+      <footer class="savebar"><span role="status">{message}</span></footer>
     {/if}
   {/if}
   {#if error || tryProblem}<p class="error" role="alert">{error || tryProblem}</p>{/if}
@@ -739,7 +722,6 @@
   .favourite-preset { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--kmd-muted); }
   .savebar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 10px; border: 1px solid var(--kmd-stroke); background: var(--kmd-navigation); }
   .savebar span { flex: 1; color: var(--kmd-muted); font-size: 12.5px; }
-  .savebar span.dirty { color: var(--kmd-warning); }
   .error { color: var(--kmd-warning); }
 
   @media (max-width: 1280px) {

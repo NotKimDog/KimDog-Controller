@@ -24,6 +24,10 @@
   ];
 
   let devices = $state<Device[]>([]);
+  // Pedals plugged into another make's base are not a device of their own, so
+  // their card says what they come through, as the Pedals page last found.
+  let through = $state<string | null>(null);
+  const otherBase = $derived(devices.some((device) => device.connected && device.kind === "wheelbase" && device.manufacturer !== "MOZA"));
   // Where the steering is, -1 to 1, and the range that turns it into degrees.
   let position = $state<number | null>(null);
   let range = $state<number | null>(null);
@@ -93,6 +97,7 @@
     const read = async () => {
       try { devices = await invoke<Device[]>("list_devices"); }
       catch { devices = []; }
+      through = localStorage.getItem("pedalsThrough");
       const base = devices.find((item) => item.connected && item.kind === "wheelbase");
       if (!base) return;
       try { range = (await invoke<{ values: Record<string, number> }>("get_wheelbase_settings", { deviceId: base.id })).values.maximumSteeringAngle ?? null; }
@@ -118,10 +123,11 @@
       {@const device = slot.device}
       {@const why = device?.connected ? concern(device) : ""}
       {@const status = device ? why || (device.connected ? "Connected" : "Disconnected") : "Not connected"}
-      {@const live = !!device?.connected}
+      {@const via = !device && slot.kind === "pedals" && otherBase ? through : null}
+      {@const live = !!device?.connected || !!via}
       <li>
         <button class:on={page === slot.page && (slot.page !== "devices" || selected.id === device?.id)} class:live class:warn={!!why} class:gone={!!device && !live}
-          title={device ? `${device.name} · ${status}` : `No ${slot.label.toLowerCase()} connected`}
+          title={device ? `${device.name} · ${status}` : via ?? `No ${slot.label.toLowerCase()} connected`}
           onclick={() => open(slot)}>
           <span class="label">{slot.label}</span>
           <span class="icon">
@@ -138,7 +144,7 @@
           {#if slot.kind === "wheelbase" && live && position !== null}
             <output class="angle">{degrees === null ? `${Math.round(position * 100)}%` : `${degrees}°`}</output>
           {/if}
-          <span class="name" class:bad={!!device && (!!why || !device.connected)}>{!device ? "Not connected" : why || (device.connected ? device.name : "Disconnected")}</span>
+          <span class="name" class:bad={!!device && (!!why || !device.connected)}>{!device ? via ?? "Not connected" : why || (device.connected ? device.name : "Disconnected")}</span>
           <i></i>
         </button>
       </li>

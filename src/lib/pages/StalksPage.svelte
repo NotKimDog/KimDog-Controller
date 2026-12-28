@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import { ordered } from "../favourites.svelte";
+  import { autosave } from "../autosave.svelte";
   import { privacy } from "../privacy.svelte";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -11,6 +13,7 @@
   let draft = $state<Settings | null>(null);
   let error = $state("");
   let feedback = $state("");
+  briefly(() => feedback, () => feedback = "");
   let busy = $state(false);
   let held = $state<number[]>([]);
 
@@ -29,16 +32,22 @@
     try { view = await invoke<View>("get_stalks"); draft ??= view.settings; }
     catch (reason) { error = String(reason); }
   }
-  async function save(reset = false) {
-    if (!draft || busy) return;
+  autosave(() => draft, () => view?.settings, async (settings) => {
+    error = "";
+    try {
+      await invoke("save_stalks", { settings });
+      feedback = "Saved.";
+      await refresh();
+    } catch (reason) { feedback = ""; error = String(reason); }
+  });
+  async function restore() {
+    if (busy || !window.confirm("Restore MOZA stalk keys and timing defaults?")) return;
     error = ""; feedback = ""; busy = true;
     try {
-      if (reset) {
-        if (!window.confirm("Restore MOZA stalk keys and timing defaults?")) return;
-        await invoke("reset_stalks"); draft = null;
-      } else { await invoke("save_stalks", {settings: $state.snapshot(draft)}); }
+      await invoke("reset_stalks");
+      draft = null;
       await refresh();
-      feedback = "Saved indicator-stalks.ini.";
+      feedback = "Defaults restored.";
     } catch (reason) { error = String(reason); }
     finally { busy = false; }
   }
@@ -47,8 +56,7 @@
 <div class="page wide device-page">
   <DeviceHeader title="Stalks" kind="stalks">
     {#snippet actions()}
-      <button type="button" onclick={() => save(true)} disabled={busy || !draft}>Restore MOZA Defaults</button>
-      <button class="primary" form="stalk-settings" disabled={busy || !draft}>Save Stalk Settings</button>
+      <button type="button" onclick={restore} disabled={busy || !draft}>Restore MOZA Defaults</button>
     {/snippet}
   </DeviceHeader>
   {#if view && draft}
@@ -59,7 +67,7 @@
         <DeviceStage kind="stalks" name="MOZA Multi-function Stalks" bind:held />
       </section>
 
-      <form id="stalk-settings" onsubmit={(event) => { event.preventDefault(); void save(); }}>
+      <form id="stalk-settings" onsubmit={(event) => event.preventDefault()}>
         <section class="card">
           <h2>Assistance</h2>
           <label class="toggle"><span>Use Indicator Stalk Assistance</span><input type="checkbox" bind:checked={draft.enabled} /></label>

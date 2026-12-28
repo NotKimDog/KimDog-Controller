@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hasMoza, plugged } from "../maker.svelte";
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -19,10 +21,14 @@
   let tab = $state("general");
   // Lighting is KimDog's own; the rest is stored on the wheel.
   let view = $state<"lighting" | "wheel">("wheel");
+  const devices = plugged();
+  const otherBase = $derived(hasMoza(devices(), "wheelbase") ? undefined
+    : devices()?.find((device) => device.kind === "wheelbase" && device.connected));
   let wheel = $state<Wheel | null>(recall<Wheel>("wheel") ?? null);
   $effect(() => keep("wheel", wheel));
   let problem = $state("");
   let message = $state("");
+  briefly(() => failed ? "" : message, () => message = "");
   let failed = $state(false);
   let busy = $state(false);
   let rim = $state(rig.devices?.find((device) => device.kind === "wheel")?.id ?? "");
@@ -31,6 +37,10 @@
 
   const hex = (value: number) => `#${value.toString(16).padStart(6, "0")}`;
   const fill = (setting: Setting, value: number) => `${(value - setting.min) / (setting.max - setting.min) * 100}%`;
+  // The number follows a slider while it is dragged. The device is written on release.
+  let dragged = $state<{ key: string; value: number } | null>(null);
+  const moved = (setting: Setting) => dragged?.key === setting.key ? { ...setting, value: dragged.value } : setting;
+
   function reading(setting: Setting) {
     if (setting.key === "idle-timeout" && !setting.value) return "Off";
     return setting.unit === "%" ? `${setting.value}%` : `${setting.value} ${setting.unit}`;
@@ -143,9 +153,12 @@
                 {:else}
                   <input type="range" min={setting.min} max={setting.max} step={setting.step} value={setting.value} disabled={busy}
                     style="--fill:{fill(setting, setting.value)}"
-                    oninput={(event) => event.currentTarget.style.setProperty("--fill", fill(setting, Number(event.currentTarget.value)))}
-                    onchange={(event) => change(setting, Number(event.currentTarget.value))} />
-                  <b use:typed>{reading(setting)}</b>
+                    oninput={(event) => {
+                      dragged = { key: setting.key, value: Number(event.currentTarget.value) };
+                      event.currentTarget.style.setProperty("--fill", fill(setting, dragged.value));
+                    }}
+                    onchange={async (event) => { const value = Number(event.currentTarget.value); dragged = null; await change(setting, value); }} />
+                  <b use:typed>{reading(moved(setting))}</b>
                 {/if}
               </label>
             {/each}
@@ -182,6 +195,9 @@
         <DeviceStage kind="wheel" name={`MOZA ${wheel.model} Wheel`} />
       </aside>
     </div>
+  {:else if otherBase}
+    <!-- Another make's wheel and base are set up as one. -->
+    <div class="card empty"><p>Your {otherBase.manufacturer} wheel is set up together with its base, on the Base page.</p></div>
   {:else}
     <div class="card empty">
       {#if problem}<p>{privacy.text(problem)}</p>{:else}<Spinner label="Looking for your wheel…" />{/if}

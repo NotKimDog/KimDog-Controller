@@ -2,8 +2,8 @@
   // The hardware stores five heights, at 20 to 100% of the range. The dots can be
   // moved freely: what is sent is the five heights that follow the shape drawn,
   // and the two end dots also set where the range starts and ends.
-  let { values, min = 0, max = 100, live = null, disabled = false, label, storageKey, onCommit }: {
-    values: number[]; min?: number; max?: number; live?: number | null; disabled?: boolean; label: string;
+  let { values, deadzone = 0, min = 0, max = 100, live = null, disabled = false, label, storageKey, onCommit }: {
+    values: number[]; deadzone?: number; min?: number; max?: number; live?: number | null; disabled?: boolean; label: string;
     storageKey: string; onCommit: (values: number[], range: [number, number]) => void;
   } = $props();
 
@@ -17,6 +17,8 @@
     ["Sharp Start", [48, 72, 86, 94, 100]],
   ];
   const clamp = (value: number, low = 0, high = 100) => Math.round(Math.max(low, Math.min(high, value)));
+  /** A height between its neighbours, so pressing further never sends less: no peaks or dips. */
+  const rising = (index: number, y: number) => clamp(y, points[index - 1]?.[1] ?? 0, points[index + 1]?.[1] ?? 100);
   const onFixed = (ys: number[]): Point[] => ys.map((y, at) => [FIXED[at], y]);
 
   /** The drawn shape's heights where the hardware wants them. */
@@ -58,13 +60,13 @@
     // The top dot's sideways place is the end of the range.
     if (index === 4) {
       range = [range[0], clamp(x, range[0] + 10, 100)];
-      points = points.map((old, at) => at === 4 ? [100, clamp(y)] : old);
+      points = points.map((old, at) => at === 4 ? [100, rising(4, y)] : old);
       return;
     }
     const share = (x - range[0]) / (range[1] - range[0]) * 100;
     const low = (index ? points[index - 1][0] : 0) + GAP;
     const high = points[index + 1][0] - GAP;
-    points = points.map((old, at) => at === index ? [clamp(share, low, high), clamp(y)] : old);
+    points = points.map((old, at) => at === index ? [clamp(share, low, high), rising(index, y)] : old);
   }
 
   function commit() {
@@ -138,7 +140,7 @@
   <!-- The heights the device holds, at its own five places. -->
   {#each sent as y, index}<span style="left:{(across(FIXED[index]) + 4) / 108 * 100}%">{y}%</span>{/each}
 </div>
-<p class="hint">Drag any dot. The ends set the range ({range[0]}% to {range[1]}%). The solid line is what the device uses.</p>
+<p class="hint">Drag any dot. The ends set the range ({Math.max(0, range[0] - deadzone)}% to {range[1]}%){deadzone ? `, after a ${deadzone}% deadzone` : ""}. The solid line is what the device uses.</p>
 
 <style>
   .shapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }

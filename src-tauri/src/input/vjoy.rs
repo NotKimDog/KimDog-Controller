@@ -4,7 +4,7 @@ use std::{
     collections::VecDeque,
     os::windows::ffi::OsStrExt,
     path::PathBuf,
-    sync::{Arc, Weak},
+    sync::{atomic::Ordering, Arc, Weak},
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -17,6 +17,8 @@ use windows::{
 };
 
 const ID: u32 = 1;
+/// An unchanged report is sent again this often, so a device that has gone is noticed.
+const HEARTBEAT: Duration = Duration::from_secs(1);
 const USAGES: [u32; 3] = [0x30, 0x31, 0x32];
 
 // Layout of JOYSTICK_POSITION_V2 in the vJoy SDK.
@@ -55,13 +57,15 @@ struct Interface {
     button_count: unsafe extern "C" fn(u32) -> i32,
     min: unsafe extern "C" fn(u32, u32, *mut i32) -> i32,
     max: unsafe extern "C" fn(u32, u32, *mut i32) -> i32,
+    status: unsafe extern "C" fn(u32) -> i32,
+    enabled: unsafe extern "C" fn() -> i32,
 }
 
 impl Interface {
     fn load() -> Result<Self, &'static str> {
         // Loading a library left behind by a removed vJoy would stop it being replaced.
         if !crate::app::requirements::vjoy_installed() {
-            return Err("vJoy is not installed".into());
+            return Err("vJoy is not installed");
         }
         let path = ["ProgramW6432", "ProgramFiles"]
             .into_iter()
@@ -104,6 +108,8 @@ impl Interface {
                 "GetVJDAxisMax",
                 unsafe extern "C" fn(u32, u32, *mut i32) -> i32
             ),
+            status: export!("GetVJDStatus", unsafe extern "C" fn(u32) -> i32),
+            enabled: export!("vJoyEnabled", unsafe extern "C" fn() -> i32),
         })
     }
 }
@@ -292,6 +298,12 @@ impl Output {
             handbrake_axis,
             handbrake_button,
         } = sample;
+        if crate::app::requirements::SETTING_UP.load(Ordering::Acquire) {
+            // The device is about to be made again, so it has to be let go.
+            self.disconnect();
+            self.retry = None;
+            return "Setting up vJoy Device 1";
+        }
         if !pedals_enabled && !buttons_enabled && handbrake_axis.is_none() {
             self.disconnect();
             self.retry = None;
@@ -306,13 +318,27 @@ impl Output {
                 return status;
             }
         }
-        let api = match self.interface.get_or_insert_with(Interface::load) {
-            Ok(api) => api,
-            Err(message) => return message,
+        // A library that would not load is tried again: vJoy can be installed or
+        // repaired while KimDog is open.
+        if !matches!(self.interface, Some(Ok(_))) {
+            self.interface = Some(Interface::load());
+        }
+        let api = match &self.interface {
+            Some(Ok(api)) => api,
+            Some(Err(message)) => {
+                let message = *message;
+                return self.failure(message);
+            }
+            None => return "vJoy output is off",
         };
         if !self.owned {
             if unsafe { (api.acquire)(ID) } == 0 {
-                return self.failure("vJoy Device 1 is unavailable or held by another app");
+                let message = if unsafe { (api.enabled)() } == 0 {
+                    "vJoy is turned off. Set up vJoy Device 1 to turn it back on"
+                } else {
+                    unavailable(unsafe { (api.status)(ID) })
+                };
+                return self.failure(message);
             }
             self.owned = true;
             self.button_count = unsafe { (api.button_count)(ID) }.clamp(0, 128) as usize;
@@ -335,10 +361,11 @@ impl Output {
             if let [Some(x), Some(y), Some(z)] = pedal_ranges {
                 self.ranges = Some([x, y, z]);
             }
-            self.neutral.pedal_axes = pedal_ranges.map(|range| range.map_or(0, midpoint));
+            // At rest is the bottom of an axis: halfway would be half throttle.
+            self.neutral.pedal_axes = pedal_ranges.map(|range| range.map_or(0, lowest));
             for (index, usage) in [0x33, 0x34, 0x35, 0x36, 0x37].into_iter().enumerate() {
                 self.extra_ranges[index] = range(usage);
-                self.neutral.other_axes[index] = self.extra_ranges[index].map_or(0, midpoint);
+                self.neutral.other_axes[index] = self.extra_ranges[index].map_or(0, lowest);
             }
         }
         let mut report = self.neutral;
@@ -393,7 +420,11 @@ impl Output {
         let axis_due = self
             .last_write
             .is_none_or(|time| time.elapsed() >= Duration::from_millis(8));
-        if self.last != Some(report) && (axis_due || (button_change && self.write_failures == 0)) {
+        let stale = self
+            .last_write
+            .is_none_or(|time| time.elapsed() >= HEARTBEAT);
+        let wanted = self.last != Some(report) || self.write_failures > 0 || stale;
+        if (wanted && axis_due) || (button_change && self.write_failures == 0) {
             self.last_write = Some(Instant::now());
             if unsafe { (api.update)(ID, &report) } == 0 {
                 self.write_failures += 1;
@@ -440,8 +471,17 @@ impl Drop for Output {
     }
 }
 
-fn midpoint((min, max): (i32, i32)) -> i32 {
-    ((i64::from(min) + i64::from(max)) / 2) as i32
+/// Why Device 1 could not be taken, from vJoy's own `GetVJDStatus`.
+fn unavailable(status: i32) -> &'static str {
+    match status {
+        2 => "vJoy Device 1 is held by another app. Close other controller tools",
+        3 => "vJoy Device 1 does not exist. Set it up from Controls",
+        _ => "vJoy Device 1 is unavailable",
+    }
+}
+
+fn lowest((min, _): (i32, i32)) -> i32 {
+    min
 }
 
 #[cfg(test)]

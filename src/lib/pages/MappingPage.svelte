@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
+  import { autosave } from "../autosave.svelte";
   import { repeat } from "../ui.svelte";
   import { ordered } from "../favourites.svelte";
   import { privacy } from "../privacy.svelte";
@@ -50,6 +52,7 @@
   let controllerId = $state("");
   let query = $state("");
   let status = $state("");
+  briefly(() => status, () => status = "");
   let error = $state("");
   let removed = $state<Binding | null>(null);
   let mirrorSource = $state("");
@@ -216,6 +219,20 @@
 
   // Mappings whose output is switched off do nothing, so say so.
   const keyboardOff = $derived(!!settings && !settings.enabled && settings.bindings.some((item) => item.key));
+  // vJoy as installed has eight buttons, so a fuller map needs Device 1 made bigger.
+  const deviceShort = $derived(!!view && (
+    (view.virtual_button_capacity != null && view.required_virtual_buttons > view.virtual_button_capacity)
+    || /does not exist|turned off/.test(view.virtual_status)));
+  let makingDevice = $state(false);
+  async function setUpDevice() {
+    makingDevice = true; error = "";
+    try {
+      await invoke("set_up_vjoy_device");
+      status = "vJoy Device 1 is set up. Restart any game that is already running.";
+    } catch (reason) { error = String(reason); }
+    finally { makingDevice = false; }
+  }
+
   const controllerOff = $derived(!!settings && !settings.virtual_buttons_enabled && settings.bindings.some((item) => item.virtual_button));
 
   const outputsOf = (item: Binding) => [keyOf(item) && `Key ${keyName(keyOf(item))}`, item.virtual_button && `${outputName} button ${item.virtual_button}`].filter(Boolean) as string[];
@@ -310,9 +327,9 @@
     }
   }
 
-  async function saveDraft(event: SubmitEvent) {
-    event.preventDefault();
-    if (!settings || !draft) return;
+  /** What the editor would save, once it has enough to be a mapping. */
+  function edited(): Binding | null {
+    if (!supported || !settings || !draft || !changed || listening) return null;
     const binding = {
       ...draft,
       name: draft.name.trim(),
@@ -320,17 +337,28 @@
       action: useKeyboard && draft.game === "trucks" ? draft.action : "",
       virtual_button: useController ? draft.virtual_button : null,
     };
-    if (useController && !binding.virtual_button) return;
-    const bindings = placed(binding);
+    if (useKeyboard && !draft.key && !draft.action) return null;
+    if (useController && !binding.virtual_button) return null;
+    if (!(draft.milliseconds >= 25 && draft.milliseconds <= 1000)) return null;
+    return binding;
+  }
+
+  /** Mappings removed while a change to them was still waiting to save. */
+  const dropped = new Set<string>();
+  autosave(edited, () => "", async (binding) => {
+    if (!settings || dropped.has(binding.id)) return;
+    const current = JSON.stringify(edited()) === JSON.stringify(binding);
     // Saving a mapping turns on the output it needs.
-    const enabled = settings.enabled || useKeyboard;
-    const virtual_buttons_enabled = settings.virtual_buttons_enabled || useController;
-    if (await save({ ...settings, bindings, enabled, virtual_buttons_enabled })) {
+    const enabled = settings.enabled || !!binding.key || !!binding.action;
+    const virtual_buttons_enabled = settings.virtual_buttons_enabled || !!binding.virtual_button;
+    if (await save({ ...settings, bindings: placed(binding), enabled, virtual_buttons_enabled }) && draft?.id === binding.id) {
       map = binding.game || map;
-      open(binding.device, binding.label, binding.button);
+      // Left as typed, so a name can still be finished.
+      if (current) pristine = JSON.stringify([draft, output]);
       status = "Saved";
     }
-  }
+  // Sent on moving to another button, not when this one is put back as it was.
+  }, (binding) => draft?.id !== binding.id);
 
   /** Every button with this one put in its place. */
   const placed = (binding: Binding) => [
@@ -382,6 +410,7 @@
   }
 
   async function remove(binding: Binding) {
+    dropped.add(binding.id);
     if (!settings) return;
     if (await save({ ...settings, bindings: settings.bindings.filter((item) => item.id !== binding.id) })) {
       if (draft?.id === binding.id) draft = null;
@@ -579,7 +608,7 @@
       </div>
 
       {#if draft}
-        <form class="card editor" onsubmit={saveDraft}>
+        <form class="card editor" onsubmit={(event) => event.preventDefault()}>
           <div class="head">
             <div><h2>{draft.name || `Button ${draft.button}`}</h2><small>Button {draft.button} · {draft.label}</small></div>
             <button type="button" class="remove" aria-label="Close" onclick={() => draft = null}>×</button>
@@ -647,11 +676,17 @@
           <div class="actions">
             {#if saved}<button type="button" onclick={() => draft && remove(draft)}>Remove</button>{/if}
             <span role="status">{status}</span>
-            <button class="primary" disabled={!supported || !changed || (useKeyboard && !draft.key && !draft.action)}>Save</button>
           </div>
         </form>
       {/if}
     </div>
+
+    {#if windows && deviceShort}
+      <div class="card">
+        <p class="error">vJoy Device 1 needs setting up for these buttons to reach your games.</p>
+        <button type="button" class="primary" disabled={makingDevice} onclick={setUpDevice}>{makingDevice ? "Setting Up…" : "Set Up vJoy for Me"}</button>
+      </div>
+    {/if}
 
     <details class="card">
       <summary>Options and Setup</summary>
@@ -663,6 +698,13 @@
         {#if settings.virtual_buttons_enabled && view?.virtual_status}<p role="status">{view.virtual_status}</p>{/if}
         {#if linux && settings.enabled}<p role="status">{view?.keyboard_status}</p>{/if}
       </fieldset>
+      {#if windows}
+        <h3>vJoy Device 1</h3>
+        <p>Gives it every axis and 128 buttons, replacing how Device 1 is set up now. Windows asks permission.</p>
+        <div class="actions start">
+          <button type="button" disabled={makingDevice} onclick={setUpDevice}>{makingDevice ? "Setting Up…" : "Set Up vJoy Device 1"}</button>
+        </div>
+      {/if}
       <h3>Copy a Whole Controller</h3>
       <p>Gives every button on it its own {outputName} button. Keyboard mappings are kept.</p>
       <div class="actions start">
@@ -672,9 +714,6 @@
         </select>
         <button type="button" onclick={mirrorController} disabled={!supported || !mirrorSource || mirroring || changed}>{mirroring ? "Copying…" : "Copy Buttons"}</button>
       </div>
-      {#if windows && view?.virtual_button_capacity != null && view.required_virtual_buttons > view.virtual_button_capacity}
-        <p class="error">In Configure vJoy, set Device 1 to at least {view.required_virtual_buttons} buttons, then restart KimDog and the game.</p>
-      {/if}
     </details>
   {/if}
 </div>

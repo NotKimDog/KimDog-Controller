@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { briefly } from "../briefly.svelte";
   import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
   import DeviceSettings from "../components/DeviceSettings.svelte";
+  import WheelControls from "../components/WheelControls.svelte";
   import { settingsRead } from "../rig-cache.svelte";
   import Equaliser from "../components/Equaliser.svelte";
   import InfoTip from "../components/InfoTip.svelte";
@@ -42,7 +44,7 @@
   // The sliders that are a share of that.
   const IN_TORQUE = ["gameForceFeedbackStrength", "maximumTorque"];
   // Left off the Base settings tab, as the other tabs show them.
-  const ELSEWHERE = /^(softStrength|softStiffness|softRetain|temperatureStrategy|protection|protectionMode|wheelInertia|forceFeedback|road|interpolation|eq\d|curve.*|game.*)$/;
+  const ELSEWHERE = /^(softStrength|softStiffness|softRetain|temperatureStrategy|protection|protectionMode|wheelInertia|forceFeedback|road|interpolation|eq\d|curve.*|game(?!Compat).*)$/;
   // Kept on the base, shown in the column each belongs to.
   const BESIDE: Record<string, string[]> = {
     softLimitStrength: ["temperatureStrategy", "softStiffness", "softRetain"],
@@ -62,17 +64,6 @@
   let baseId = $state(last?.baseId ?? "");
   let base = $derived(bases.find((item) => item.id === baseId) ?? bases[0]);
   let moza = $derived(base?.manufacturer === "MOZA");
-  // The degrees on show need the base's real range. A MOZA base is sent the one on this page.
-  // Other makes only have what was last set for them here, if anything.
-  let otherRange = $state<number | null>(null);
-  $effect(() => {
-    const id = moza ? undefined : base?.id;
-    otherRange = null;
-    if (!id) return;
-    void invoke<{ values: { range: number | null } } | null>("get_wheel_controls", { id })
-      .then((found) => { if (base?.id === id) otherRange = found?.values.range ?? null; })
-      .catch(() => {});
-  });
   // Nothing for a base whose model is not known, rather than a guess.
   let peak = $derived(moza ? PEAK_TORQUE[base?.name.match(/\bR\d+\b/)?.[0] ?? ""] : undefined);
   let settings = $state<Settings | null>(last?.settings ?? null);
@@ -85,6 +76,7 @@
   let loading = $state(!last);
   let error = $state("");
   let message = $state("");
+  briefly(() => message, () => message = "");
   let live = $state("");
   let name = $state("");
   let author = $state("");
@@ -469,7 +461,7 @@
         {#if ABOUT[title]}<p class="about">{ABOUT[title]}</p>{/if}
         {#if title === "Steering" && base}
           <div class="angle">
-            <LiveWheel baseId={base.id} rimName={rim?.name} range={moza ? (values.maximumSteeringAngle ?? null) : otherRange} numberOnly />
+            <LiveWheel baseId={base.id} rimName={rim?.name} range={values.maximumSteeringAngle ?? null} numberOnly />
             {#if moza}<button class="primary" onclick={centre} disabled={saving}>Center</button>{/if}
           </div>
         {/if}
@@ -523,7 +515,10 @@
     {/snippet}
   </DeviceHeader>
 
-    {#if settings && presets}
+    {#if base && !moza}
+      <!-- Presets and tuning are stored the MOZA way, so other makes get only what they take. -->
+      {#key base.id}<WheelControls id={base.id} maker={base.manufacturer} live />{/key}
+    {:else if settings && presets}
       <div class="main" class:gone={!base} inert={!base}>
         <section class="toolbar" aria-label="Preset">
           <PresetMenu presets={listed} selected={settings.profile_id} active={presets.active_by_category.wheelbase}

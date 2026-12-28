@@ -243,10 +243,19 @@ impl Store {
         if pedals.axes.iter().any(|axis| axis.deadzone_percent > 100) {
             return Err("Pedal deadzones must be between 0% and 100%.".into());
         }
-        if pedals.axes.iter().any(|axis| {
-            !(-100..=100).contains(&axis.curve) || axis.smoothing_ms > 500 || axis.rate_limit > 2000
-        }) {
-            return Err("Check the pedal curve, smoothing and rate limit values.".into());
+        if pedals
+            .axes
+            .iter()
+            .any(|axis| !(-100..=100).contains(&axis.curve) || axis.smoothing_ms > 500)
+        {
+            return Err("Check the pedal curve and smoothing values.".into());
+        }
+        if pedals
+            .axes
+            .iter()
+            .any(|axis| axis.high > 1000 || (axis.high > 0 && axis.low >= axis.high))
+        {
+            return Err("Calibrate that pedal again.".into());
         }
         if pedals.enabled && pedals.axes.iter().all(|axis| axis.source.is_empty()) {
             return Err("Select at least one physical pedal axis to enable vJoy.".into());

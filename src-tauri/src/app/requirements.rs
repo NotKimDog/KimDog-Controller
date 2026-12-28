@@ -1,7 +1,17 @@
 //! What the app needs on this PC beyond itself, and putting it there.
 //! Today that is vJoy, the virtual controller games read pedals and shifters from.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+/// Set while Device 1 is being made again, so nothing holds it.
+pub(crate) static SETTING_UP: AtomicBool = AtomicBool::new(false);
+
+/// Device 1 with every axis and as many buttons as KimDog can map.
+const DEVICE_SETUP: &str = "1 -f -b 128";
+const QUIETLY: &str = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
 
 /// The signed build that supports Windows 10 and 11. Only exactly this file is run.
 const VJOY_URL: &str = "https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe";
@@ -11,7 +21,8 @@ const LARGEST: usize = 16 * 1024 * 1024;
 
 #[derive(serde::Serialize)]
 pub struct Requirements {
-    /// "ready", "missing", "old" or "restart" (Windows must restart first).
+    /// "ready", "missing", "old", "setup" (Device 1 was never set up) or "restart"
+    /// (Windows must restart first).
     vjoy: &'static str,
     version: Option<String>,
 }
@@ -66,7 +77,11 @@ pub async fn check_requirements() -> Requirements {
         } else if version.as_deref().is_some_and(outdated) {
             "old"
         } else if vjoy_installed() {
-            "ready"
+            if never_set_up() {
+                "setup"
+            } else {
+                "ready"
+            }
         } else {
             "missing"
         };
@@ -280,6 +295,102 @@ fn remove_old() -> Result<(), String> {
     Err("The old vJoy did not finish uninstalling.".into())
 }
 
+/// vJoy's own configuration tool.
+#[cfg(windows)]
+fn config_tool() -> Option<PathBuf> {
+    ["ProgramW6432", "ProgramFiles"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|root| PathBuf::from(root).join("vJoy/x64/vJoyConfig.exe"))
+        .find(|path| path.is_file())
+}
+
+/// Windows only records a device once someone has configured it: without that,
+/// vJoy gives games eight buttons.
+#[cfg(windows)]
+fn never_set_up() -> bool {
+    use std::os::windows::process::CommandExt;
+    let device = format!(
+        r"{}\Device01",
+        DEVICES.replace("HKEY_LOCAL_MACHINE", "HKLM")
+    );
+    config_tool().is_some()
+        && std::process::Command::new(system_tool("reg.exe"))
+            .args(["query", &device])
+            .creation_flags(0x0800_0000) // No console window.
+            .output()
+            .is_ok_and(|found| !found.status.success())
+}
+
+/// One command prompt line that installs and then sets up Device 1, so Windows
+/// asks once. The `&` runs the second whatever the installer reports.
+fn install_and_set_up(installer: &std::path::Path, tool: &std::path::Path) -> String {
+    format!(
+        "/d /s /c \"\"{}\" {QUIETLY} & \"{}\" {DEVICE_SETUP}\"",
+        installer.display(),
+        tool.display()
+    )
+}
+
+/// Whether the tool's report of Device 1 shows it as KimDog sets it up.
+fn set_up(report: &str) -> bool {
+    report.lines().any(|line| {
+        line.trim()
+            .strip_prefix("Buttons:")
+            .is_some_and(|count| count.trim() == "128")
+    })
+}
+
+#[cfg(windows)]
+fn make_device() -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let tool = config_tool().ok_or("vJoy's configuration tool was not found.")?;
+    SETTING_UP.store(true, Ordering::Release);
+    // Long enough for the output to let go of the device.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let result = elevated(&tool, DEVICE_SETUP).and_then(|()| {
+        let report = std::process::Command::new(&tool)
+            .args(["-t", "1"])
+            .creation_flags(0x0800_0000) // No console window.
+            .output()
+            .map_err(|error| error.to_string())?;
+        set_up(&String::from_utf8_lossy(&report.stdout))
+            .then_some(())
+            .ok_or_else(|| "vJoy did not take the new setup. Restart Windows and try again.".into())
+    });
+    SETTING_UP.store(false, Ordering::Release);
+    result
+}
+
+/// Gives Device 1 every axis and 128 buttons. Windows asks permission.
+#[tauri::command]
+pub async fn set_up_vjoy_device() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(make_device)
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    Err("vJoy is only for Windows.".into())
+}
+
+/// Whether the saved setup holds a device of the user's own.
+fn has_own_device(bytes: &[u8]) -> bool {
+    let text = String::from_utf16_lossy(
+        &bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>(),
+    );
+    text.contains(r"\Parameters\Device") && only_vjoy_keys(text.trim_start_matches('\u{feff}'))
+}
+
+#[cfg(windows)]
+fn own_devices_saved() -> bool {
+    std::fs::read(backup()).is_ok_and(|bytes| has_own_device(&bytes))
+}
+
 /// Puts the saved device setup back after the new vJoy is in.
 #[cfg(windows)]
 fn restore_devices() -> Result<(), String> {
@@ -295,14 +406,8 @@ fn restore_devices() -> Result<(), String> {
     let mut bytes = Vec::new();
     held.read_to_end(&mut bytes)
         .map_err(|error| error.to_string())?;
-    let text = String::from_utf16_lossy(
-        &bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect::<Vec<_>>(),
-    );
     // With no device of the user's own there is nothing to ask permission for.
-    if text.contains(r"\Parameters\Device") && only_vjoy_keys(text.trim_start_matches('\u{feff}')) {
+    if has_own_device(&bytes) {
         elevated(
             &system_tool("reg.exe"),
             &format!("import \"{}\"", file.display()),
@@ -334,9 +439,18 @@ fn run_installer(bytes: &[u8]) -> Result<(), String> {
         if !verified(&on_disk) {
             return Err("The vJoy installer did not pass its check, so it was not run.".into());
         }
-        elevated(&file, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART")?;
+        // Someone with their own devices saved gets those back instead.
+        let tool = std::env::var_os("ProgramW6432")
+            .or_else(|| std::env::var_os("ProgramFiles"))
+            .filter(|_| !own_devices_saved())
+            .map(|root| PathBuf::from(root).join("vJoy/x64/vJoyConfig.exe"));
+        let ran = match tool {
+            Some(tool) => elevated(&system_tool("cmd.exe"), &install_and_set_up(&file, &tool)),
+            None => elevated(&file, QUIETLY),
+        };
         drop(held);
         if !vjoy_installed() {
+            ran?;
             return Err("vJoy is not there yet. Restart Windows, then open KimDog again.".into());
         }
         Ok(())
@@ -422,6 +536,24 @@ mod tests {
         ));
         assert!(!super::only_vjoy_keys(&format!("[-{}]", super::DEVICES)));
     }
+    #[test]
+    fn reads_whether_device_one_is_set_up() {
+        assert!(super::set_up("Device:\t\t\t1\r\nButtons:\t\t128\r\n"));
+        assert!(!super::set_up("Device:\t\t\t1\r\nButtons:\t\t8\r\n"));
+    }
+
+    #[test]
+    fn installs_and_sets_up_in_one_go() {
+        let line = super::install_and_set_up(
+            std::path::Path::new(r"C:\Temp\A B\vJoySetup.exe"),
+            std::path::Path::new(r"C:\Program Files\vJoy\x64\vJoyConfig.exe"),
+        );
+        assert_eq!(
+            line,
+            r#"/d /s /c ""C:\Temp\A B\vJoySetup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART & "C:\Program Files\vJoy\x64\vJoyConfig.exe" 1 -f -b 128""#
+        );
+    }
+
     #[test]
     #[ignore = "downloads from GitHub"]
     fn the_pinned_installer_is_still_what_is_published() {

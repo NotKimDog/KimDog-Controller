@@ -89,7 +89,7 @@ fn shifter_rejects_duplicate_gear_buttons() {
 }
 
 #[test]
-fn curve_smoothing_and_rate_limit_shape_the_output() {
+fn curve_and_smoothing_shape_the_output() {
     let mut binding = VirtualAxis {
         source: "a".into(),
         curve: 50,
@@ -110,16 +110,16 @@ fn curve_smoothing_and_rate_limit_shape_the_output() {
     assert!((binding.output_fraction(&axes[0]).unwrap() - 0.5_f64.sqrt()).abs() < 1e-10);
 
     binding.curve = 0;
-    binding.rate_limit = 100;
     let mut filter = AxisFilter::default();
     axes[0].raw = 0;
     assert_eq!(filter.step(&binding, &axes, 0.1).unwrap().output, 0.0);
     axes[0].raw = 100;
-    let limited = filter.step(&binding, &axes, 0.1).unwrap();
-    assert!((limited.output - 0.1).abs() < 1e-10);
-    assert_eq!(limited.travel, 1.0);
+    // Nothing holds a stamped pedal back unless smoothing is asked for.
+    assert_eq!(filter.step(&binding, &axes, 0.001).unwrap().output, 1.0);
+    axes[0].raw = 0;
+    filter.step(&binding, &axes, 0.001);
+    axes[0].raw = 100;
 
-    binding.rate_limit = 0;
     binding.smoothing_ms = 100;
     let smoothed = filter.step(&binding, &axes, 0.1).unwrap().output;
     assert!(smoothed > 0.6 && smoothed < 0.7);
@@ -127,7 +127,9 @@ fn curve_smoothing_and_rate_limit_shape_the_output() {
         filter.step(&binding, &axes, 0.016);
     }
     assert_eq!(filter.step(&binding, &axes, 0.016).unwrap().output, 1.0);
-    assert!(filter.step(&binding, &[], 0.016).is_none());
+    // One missed reading is ridden over; a pedal that has gone is let go.
+    assert_eq!(filter.step(&binding, &[], 0.016).unwrap().output, 1.0);
+    assert!(filter.step(&binding, &[], 0.1).is_none());
 }
 
 #[test]
@@ -157,6 +159,33 @@ fn pedal_deadzone_keeps_rest_at_zero_and_rescales_travel() {
     axis.raw = 0;
     assert_eq!(binding.output_fraction(&axis), Some(1.0));
     binding.deadzone_percent = 100;
+    assert_eq!(binding.output_fraction(&axis), Some(0.0));
+}
+
+#[test]
+fn a_calibrated_pedal_uses_its_own_ends() {
+    let mut binding = VirtualAxis {
+        low: 200,
+        high: 800,
+        ..Default::default()
+    };
+    let mut axis = Axis {
+        id: String::new(),
+        device_id: String::new(),
+        standard_axis: None,
+        device: String::new(),
+        name: String::new(),
+        raw: 10,
+        min: 0,
+        max: 100,
+    };
+    assert_eq!(binding.output_fraction(&axis), Some(0.0));
+    axis.raw = 50;
+    assert!((binding.output_fraction(&axis).unwrap() - 0.5).abs() < 1e-10);
+    axis.raw = 90;
+    assert_eq!(binding.output_fraction(&axis), Some(1.0));
+    // The ends are of the travel, so they are read after inversion.
+    binding.invert = true;
     assert_eq!(binding.output_fraction(&axis), Some(0.0));
 }
 
