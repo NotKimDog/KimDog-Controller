@@ -14,43 +14,43 @@ type Entry = (&'static str, &'static str, &'static str, &'static str);
 
 const SERVICES: &[Entry] = &[
     (
-        "KimDog",
+        "KimDog Studios",
         "Website",
         "Support, shared setups and your account pages",
         "https://kimdog-logistics.com/controller",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Account",
         "Signing in and your profile",
         "https://kimdog-logistics.com/api/controller/v1/account/me",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Settings sync",
         "Keeping your app preferences with your account",
         "https://kimdog-logistics.com/api/controller/v1/settings",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Cloud sync",
         "Presets and lighting saved to your account",
         "https://kimdog-logistics.com/api/controller/v1/backup",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Shared setups",
         "My setups and share links",
         "https://kimdog-logistics.com/api/controller/v1/setups",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Drive history",
         "Your drives, kept with your account",
         "https://kimdog-logistics.com/api/controller/v1/drives",
     ),
     (
-        "KimDog",
+        "KimDog Studios",
         "Downloads",
         "Updates, game pictures and device artwork",
         "https://cdn.kimdog-logistics.com/KimDog_Controller/releases/latest.json",
@@ -74,7 +74,7 @@ const SERVICES: &[Entry] = &[
         "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1307710/header.jpg",
     ),
     (
-        "This PC",
+        "Your Network",
         "Web dashboard",
         "Live telemetry for phones and tablets on your network",
         "http://127.0.0.1:8765/",
