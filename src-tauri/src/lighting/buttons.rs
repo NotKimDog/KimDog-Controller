@@ -57,12 +57,15 @@ pub(super) fn write<T: Read + Write>(
     if read(port, register, value.len())? == value {
         return Ok(());
     }
-    port.send(0x3f, RIM, register, value)?;
+    // Sent again if it has not shown: an older rim can miss one or be slow.
     for _ in 0..3 {
-        if read(port, register, value.len())? == value {
-            return Ok(());
+        port.send(0x3f, RIM, register, value)?;
+        for _ in 0..4 {
+            if read(port, register, value.len())? == value {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(60));
         }
-        thread::sleep(Duration::from_millis(45));
     }
     Err(io::Error::other("The wheel did not confirm the change."))
 }
@@ -234,6 +237,57 @@ pub fn save(state: &AppState, colours: &[String], brightness: u8) -> Result<Butt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Answers like a rim that misses the first `missed` writes.
+    struct SlowRim {
+        value: u8,
+        missed: usize,
+        reply: std::collections::VecDeque<u8>,
+    }
+
+    impl Read for SlowRim {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let count = self.reply.len().min(buffer.len());
+            for (slot, byte) in buffer.iter_mut().zip(self.reply.drain(..count)) {
+                *slot = byte;
+            }
+            Ok(count)
+        }
+    }
+
+    impl Write for SlowRim {
+        fn write(&mut self, frame: &[u8]) -> io::Result<usize> {
+            // Start, length, group, device, the two register bytes, the value.
+            if frame[2] == 0x3f && self.missed > 0 {
+                self.missed -= 1;
+            } else if frame[2] == 0x3f {
+                self.value = frame[6];
+            } else {
+                let answer = [frame[4], frame[5], self.value];
+                let wire = crate::devices::moza::protocol::encode(0xc0, 0x71, &answer)
+                    .map_err(io::Error::other)?;
+                self.reply.extend(wire);
+            }
+            Ok(frame.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_change_the_rim_missed_is_sent_again() {
+        let rim = |missed| {
+            apply::Session::new(SlowRim {
+                value: 1,
+                missed,
+                reply: Default::default(),
+            })
+        };
+        assert!(write(&mut rim(2), &[29, 0], &[4]).is_ok());
+        assert!(write(&mut rim(99), &[29, 0], &[4]).is_err());
+    }
 
     #[test]
     fn button_registers_follow_the_wheel_command_table() {

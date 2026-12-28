@@ -284,13 +284,26 @@ fn wheel(state: Weak<AppState>) {
                         let attached = app.wheel_rim.read().clone();
                         if let (Some(port), Some(name)) = (listener.as_mut(), attached) {
                             if !settings.enabled && woken.as_ref() != Some(&name) {
-                                let mode = app
-                                    .wheel_lighting_originals
-                                    .lock()
-                                    .get(&name)
-                                    .map(|&(mode, _)| mode);
-                                if let Err(error) = dark::on(port, &app, &name, mode) {
+                                let kept = app.wheel_lighting_originals.lock().get(&name).copied();
+                                if let Err(error) =
+                                    dark::on(port, &app, &name, kept.map(|(mode, _)| mode))
+                                {
                                     tracing::warn!("Could not restore the wheel lights: {error}");
+                                }
+                                // The standby effect too, or the wheel stays on
+                                // the constant one set while lighting it.
+                                if let Some((mode, idle)) = kept {
+                                    match buttons::write(port, &[29, 0], &[idle])
+                                        .and_then(|()| buttons::write(port, &[28, 0], &[mode]))
+                                    {
+                                        Ok(()) => {
+                                            app.wheel_lighting_originals.lock().remove(&name);
+                                            super::wheel_settings::remember(&app);
+                                        }
+                                        Err(error) => tracing::warn!(
+                                            "Could not restore the wheel standby effect: {error}"
+                                        ),
+                                    }
                                 }
                                 woken = Some(name);
                             }

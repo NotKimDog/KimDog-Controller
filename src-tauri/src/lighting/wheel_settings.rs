@@ -241,6 +241,17 @@ fn shown(item: &Definition, bytes: &[u8]) -> Option<u32> {
     (item.min..=item.max).contains(&value).then_some(value)
 }
 
+/// A value as the screen words it.
+fn named(item: &Definition, value: u32) -> String {
+    value
+        .checked_sub(item.min)
+        .and_then(|index| item.choices.get(index as usize))
+        .map_or_else(
+            || format!("{value}{}", item.unit),
+            |name| (*name).to_string(),
+        )
+}
+
 /// The two settings KimDog overrides while it drives the indicator lights:
 /// the lighting mode, then the standby effect.
 fn override_slot(key: &str) -> Option<usize> {
@@ -313,8 +324,18 @@ pub fn save(state: &AppState, key: &str, value: u32) -> Result<(), String> {
                 return Ok(());
             }
         }
-        buttons::write(port, item.register, &value.to_be_bytes()[4 - item.width..])
-            .map_err(|error| error.to_string())
+        buttons::write(port, item.register, &value.to_be_bytes()[4 - item.width..]).map_err(
+            |error| {
+                // Say what it kept, so a rim that refuses a choice can be told apart.
+                let kept = buttons::read(port, item.register, item.width)
+                    .ok()
+                    .map(|bytes| decode(&bytes));
+                match kept {
+                    Some(kept) => format!("{error} It still says {}.", named(item, kept)),
+                    None => error.to_string(),
+                }
+            },
+        )
     })
 }
 
