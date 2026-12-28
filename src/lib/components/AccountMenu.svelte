@@ -146,7 +146,7 @@
   onfocus={retryIfUnchecked} ononline={retryIfUnchecked} />
 
 <div class="account-menu" bind:this={dropdown}>
-  <button class="account" class:wide-row={wide} class:open={expanded} bind:this={trigger}
+  <button class="account" class:wide-row={wide} class:boxed={direct} class:open={expanded} bind:this={trigger}
     onclick={() => { if (direct && !profile) openAccountDialog(); else expanded = !expanded; retryIfUnchecked(); }}
     title={profile ? "Your KimDog Studios Account" : "Sign in to KimDog Studios"}
     aria-label={profile ? "KimDog Studios Account Menu" : "KimDog Studios Account Menu, Signed Out"}
@@ -155,7 +155,7 @@
     {#if wide}
       <span class="named">
         <strong>{profile ? privacy.text(profile.name) : "Sign In"}</strong>
-        <small>{profile ? "KimDog Studios Account" : "Save Your Setups"}</small>
+        <small>{profile ? "KimDog Studios" : "Save Your Setups"}</small>
       </span>
     {/if}
   </button>
@@ -215,12 +215,16 @@
   .account { display: flex; align-items: center; justify-content: center; gap: 11px; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 14px; background: transparent; box-shadow: none; color: var(--kmd-muted); text-align: start; }
   .face { display: grid; place-items: center; flex: none; width: 46px; height: 46px; overflow: hidden; border: 2px solid var(--kmd-stroke-hover); border-radius: 50%; background: var(--kmd-raised); }
   .account:hover:not(:disabled) .face, .account.open .face { border-color: var(--kmd-accent-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kmd-glow) 25%, transparent); }
-  .account.wide-row { justify-content: flex-start; padding: 5px; border-color: var(--kmd-stroke); background: color-mix(in srgb, var(--kmd-ink) 3%, transparent); }
-  .wide-row .face { width: 40px; height: 40px; }
-  .wide-row:hover:not(:disabled), .wide-row.open { border-color: color-mix(in srgb, var(--kmd-glow) 55%, transparent); background: color-mix(in srgb, var(--kmd-glow) 10%, transparent); }
-  .named { display: grid; min-width: 0; line-height: 1.35; }
+  /* A row like the sidebar's others, with a face where they have an icon. */
+  .account.wide-row { justify-content: flex-start; gap: 7px; padding: 6px; border: 0; border-radius: 8px; }
+  .wide-row .face, .account:not(.wide-row) .face { width: 32px; height: 32px; }
+  .wide-row:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-ink) 6%, transparent); }
+  .wide-row.open, .wide-row.open:hover:not(:disabled) { background: color-mix(in srgb, var(--kmd-glow) 18%, transparent); }
+  /* On its own, as in the first run, it needs an edge to look like a button. */
+  .account.wide-row.boxed { border: 1px solid var(--kmd-stroke); }
+  .named { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
   .named strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--kmd-text); }
-  .named small { font-size: 10.5px; white-space: nowrap; }
+  .named small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10.5px; }
   img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
   .card:not([hidden]) { position: absolute; z-index: 60; inset-inline-start: calc(100% + 14px); top: 0; display: grid; gap: 12px; width: 310px; padding: 18px; border: 1px solid var(--kmd-stroke-hover); border-radius: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--kmd-glow) 28%, transparent), transparent 42%), var(--kmd-surface); box-shadow: var(--kmd-pop-shadow); text-align: start; animation: unfold 0.18s ease-out; }
   .who { display: flex; align-items: center; gap: 14px; }

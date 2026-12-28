@@ -110,7 +110,7 @@
   .glyph i.trouble { background: var(--kmd-warning); box-shadow: 0 0 6px var(--kmd-warning); }
   aside { position: relative; z-index: 25; width: 196px; flex: 0 0 196px; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 10px; background: var(--kmd-navigation); border-right: 1px solid var(--kmd-stroke); user-select: none; transition: width 0.18s ease, flex-basis 0.18s ease; }
   aside.narrow { width: 64px; flex-basis: 64px; padding: 10px 8px; }
-  .account-slot { display: grid; }
+  .account-slot { display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1px solid var(--kmd-stroke); }
   nav { flex: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
   h2 { margin: 14px 10px 4px; color: var(--kmd-muted); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
   .footer { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--kmd-stroke); }

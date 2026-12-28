@@ -7,6 +7,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 
 ## Unreleased
 
+- Improved: Your account sits in line with the rest of the sidebar, and no longer runs past its edge.
+
 ## 0.2.3 - 2026-12-28
 - Bug Fix: The app and every changelog entry now use the proper names, KimDog Controller and KimDog Studios.
 
