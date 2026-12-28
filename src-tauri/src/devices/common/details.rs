@@ -25,6 +25,10 @@ impl Details {
     pub(crate) fn usb_ids(&self) -> Option<(u16, u16)> {
         self.usb.as_ref().map(|usb| (usb.vendor, usb.product))
     }
+
+    pub(crate) fn hardware_code(&self) -> Option<&str> {
+        self.hardware.as_deref()
+    }
 }
 
 #[derive(Serialize)]
