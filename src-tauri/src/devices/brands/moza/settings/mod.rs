@@ -406,7 +406,8 @@ fn target(state: &AppState, id: &str) -> Result<Target, String> {
         .port
         .clone()
         .filter(|_| device.kind != DeviceKind::Wheel);
-    let addresses = if own.is_some() && device.kind != DeviceKind::Wheelbase {
+    let through_base = crate::devices::pedal_bases::contains(&device.id);
+    let addresses = if own.is_some() && device.kind != DeviceKind::Wheelbase && !through_base {
         vec![address, MAIN]
     } else {
         vec![address]

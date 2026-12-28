@@ -286,6 +286,8 @@ pub fn run() {
             commands::remove_drive_history,
             commands::sync_drive_history,
             commands::list_devices,
+            commands::pedals_only_bases,
+            commands::set_pedals_only,
             commands::get_device_details,
             commands::get_device_inputs,
             commands::scan_devices,
@@ -459,6 +461,11 @@ pub fn run() {
                 format!("{} · {} · v{}", info.name, info.platform, info.version)
             };
             app.manage(state);
+            devices::pedal_bases::load(
+                app.path()
+                    .app_local_data_dir()?
+                    .join("pedals-only-bases.json"),
+            );
             app.state::<Arc<AppState>>()
                 .rgb_bridge
                 .write()

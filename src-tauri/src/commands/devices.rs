@@ -6,6 +6,25 @@ use std::sync::Arc;
 use tauri::State;
 
 #[tauri::command]
+pub fn pedals_only_bases() -> Vec<String> {
+    devices::pedal_bases::ids()
+}
+
+#[tauri::command]
+pub fn set_pedals_only(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    pedals_only: bool,
+) -> Result<(), String> {
+    devices::pedal_bases::set(&id, pedals_only)?;
+    *state.devices.write() = devices::scan_devices();
+    // What was asked through one base may not belong to the other.
+    *state.wheel_rim.write() = None;
+    state.base_accessories.write().clear();
+    Ok(())
+}
+
+#[tauri::command]
 pub fn list_devices(state: State<'_, Arc<AppState>>) -> Vec<DeviceSummary> {
     with_rim(&state, state.devices.read().clone())
 }
@@ -50,6 +69,7 @@ pub(crate) fn with_rim(state: &AppState, mut devices: Vec<DeviceSummary>) -> Vec
         }
     }
     devices.extend(state.input.read().racing.iter().cloned());
+    devices::pedal_bases::apply(&mut devices);
     let firmware = state.firmware.read();
     for device in &mut devices {
         device.firmware =

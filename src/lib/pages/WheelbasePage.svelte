@@ -1,5 +1,6 @@
 <script lang="ts">
   import { briefly } from "../briefly.svelte";
+  import { forget, keyOf } from "../device-status.svelte";
   import { typed } from "../typed-value";
   import DeviceHeader from "../components/DeviceHeader.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -279,6 +280,17 @@
     } catch (reason) { error = String(reason); }
   }
 
+  async function pedalsOnly() {
+    if (!base || !window.confirm(`Use ${base.name} just for its pedals? KimDog will stop treating it as a wheel base. You can change it back on the Pedals page.`)) return;
+    try {
+      await invoke("set_pedals_only", { id: base.id, pedalsOnly: true });
+      // Or it would stay on the bottom bar as an unplugged base.
+      if (bases.filter((item) => item.name === base.name).length < 2) forget(keyOf(base));
+      baseId = "";
+      devices = await invoke<Base[]>("list_devices");
+    } catch (reason) { error = String(reason); }
+  }
+
   async function selectBase(select: HTMLSelectElement) {
     if (!discard()) { select.value = base?.id ?? ""; return; }
     await autoSave();
@@ -511,6 +523,7 @@
         <select aria-label="Connected Base" value={base?.id} onchange={(event) => selectBase(event.currentTarget)}>
           {#each bases as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
         </select>
+        <button type="button" onclick={pedalsOnly}>Use for Pedals Only</button>
       {/if}
     {/snippet}
   </DeviceHeader>

@@ -6,6 +6,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: The first run now asks whether you want to sign in, and lets you choose your theme, colour and units.
+- New: With two wheel bases connected, one can be used just for its pedals.
 - New: A guided pedal setup for other makes, including pedals plugged into the wheel base.
 - Bug Fix: Other makes of wheel base no longer show MOZA's presets and sliders, only what KimDog can set on them.
 - Improved: With another make of pedals, shifter, handbrake or wheel, its page shows only what that device can use.

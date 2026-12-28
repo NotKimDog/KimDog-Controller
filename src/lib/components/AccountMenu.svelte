@@ -11,7 +11,8 @@
     | { status: "slow_down"; interval: number }
     | { status: "approved"; profile: Profile };
 
-  let { onSettings, wide = false }: { onSettings?: () => void; wide?: boolean } = $props();
+  // `direct` goes straight to signing in, for the first run.
+  let { onSettings, wide = false, direct = false }: { onSettings?: () => void; wide?: boolean; direct?: boolean } = $props();
   let expanded = $state(false);
   let dropdown: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -146,7 +147,7 @@
 
 <div class="account-menu" bind:this={dropdown}>
   <button class="account" class:wide-row={wide} class:open={expanded} bind:this={trigger}
-    onclick={() => { expanded = !expanded; retryIfUnchecked(); }}
+    onclick={() => { if (direct && !profile) openAccountDialog(); else expanded = !expanded; retryIfUnchecked(); }}
     title={profile ? "Your KimDog Account" : "Sign in to KimDog"}
     aria-label={profile ? "KimDog Account Menu" : "KimDog Account Menu, Signed Out"}
     aria-controls="account-actions" aria-expanded={expanded}>

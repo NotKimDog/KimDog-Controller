@@ -177,6 +177,16 @@
     else localStorage.removeItem("pedalsThrough");
   });
 
+  // A second base the user marked as just for these pedals.
+  let pedalBases = $state<string[]>([]);
+  onMount(() => { void invoke<string[]>("pedals_only_bases").then((ids) => pedalBases = ids).catch(() => {}); });
+  async function baseAgain() {
+    try {
+      for (const id of pedalBases) await invoke("set_pedals_only", { id, pedalsOnly: false });
+      pedalBases = [];
+    } catch (reason) { error = String(reason); }
+  }
+
   function suggest() {
     if (!draft) return 0;
     const reserved = new Set(draft.axes.map((item) => item.source));
@@ -283,6 +293,9 @@
 
 <div class="page wide device-page">
   <DeviceHeader title="Pedals" kind="pedals" device={through} />
+  {#if pedalBases.length}
+    <div class="only"><span>A second wheel base is being used just for its pedals.</span><button type="button" onclick={baseAgain}>Use It as a Wheel Base Again</button></div>
+  {/if}
   {#if moza}
     <div class="tabs" role="tablist">
       <button type="button" role="tab" aria-selected={tab === "device"} class:active={tab === "device"} onclick={() => chosen = "device"}>Device</button>
@@ -320,7 +333,7 @@
               {/each}
             </svg>
           </section>
-          {#if !moza}
+          {#if !moza || pedalBases.length}
             <section class="card">
               {#if guide}
                 {@const name = pedals[steps[guide.step]].label.toLowerCase()}
@@ -448,6 +461,7 @@
   circle { fill: #fff; }
   .percent { font-family: var(--font-numeric); font-size: 22px; font-variant-numeric: tabular-nums; }
   .same { margin: 0; }
+  .only { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; color: var(--kmd-muted); font-size: 12.5px; }
   .setup { display: flex; align-items: center; gap: 20px; }
   .tuning { display: grid; flex: 1; gap: 18px; min-width: 0; }
   .tuning label:not(.vjoy-toggle) { display: grid; gap: 4px; }

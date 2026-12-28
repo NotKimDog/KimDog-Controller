@@ -14,6 +14,18 @@ export type Units = {
   time: "12" | "24";
 };
 
+/** Every unit that can be chosen, as Settings and the first run list them. */
+export const UNIT_ROWS: { key: keyof Units; title: string; choices: [string, string][] }[] = [
+  { key: "distance", title: "Speed and Distance", choices: [["mi", "Miles and mph"], ["km", "Kilometres and km/h"]] },
+  { key: "temperature", title: "Temperature", choices: [["C", "Celsius °C"], ["F", "Fahrenheit °F"]] },
+  { key: "power", title: "Engine Power", choices: [["bhp", "bhp"], ["kW", "kW"], ["PS", "PS"]] },
+  { key: "torque", title: "Torque", choices: [["Nm", "Newton Metres"], ["lbft", "Pound-Feet"]] },
+  { key: "fuel", title: "Fuel", choices: [["L", "Litres"], ["gal", "UK Gallons"], ["usgal", "US Gallons"]] },
+  { key: "weight", title: "Weight", choices: [["kg", "Kilograms"], ["lb", "Pounds"], ["t", "Tonnes"]] },
+  { key: "pressure", title: "Pressure", choices: [["psi", "PSI"], ["bar", "Bar"]] },
+  { key: "time", title: "Clock", choices: [["12", "12-hour · 1:00 pm"], ["24", "24-hour · 13:00"]] },
+];
+
 const KEY = "units";
 export const KM_PER_MILE = 1.609344;
 const LB_PER_KG = 2.2046226;

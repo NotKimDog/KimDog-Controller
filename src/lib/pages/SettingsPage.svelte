@@ -2,7 +2,7 @@
   import { briefly } from "../briefly.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { preview, setMasterVolume, setSound, sounds, tunesFor, type Kind } from "../sounds.svelte";
-  import { setUnit, units, type Units } from "../units.svelte";
+  import { setUnit, units, UNIT_ROWS } from "../units.svelte";
   import { applyAppearance } from "../appearance";
   import ThemeSettings from "../components/ThemeSettings.svelte";
   import ServiceStatus from "../components/ServiceStatus.svelte";
@@ -24,16 +24,6 @@
   const sections: [Section, string][] = [
     ["General", "power"], ["Appearance", "sidebar"], ["Units", "thermometer"], ["Audio", "bell"],
     ["Devices", "plug"], ["Backups", "cloud"], ["Updates", "refresh"], ["About", "info"],
-  ];
-  const UNIT_ROWS: { key: keyof Units; title: string; choices: [string, string][] }[] = [
-    { key: "distance", title: "Speed and Distance", choices: [["mi", "Miles and mph"], ["km", "Kilometres and km/h"]] },
-    { key: "temperature", title: "Temperature", choices: [["C", "Celsius °C"], ["F", "Fahrenheit °F"]] },
-    { key: "power", title: "Engine Power", choices: [["bhp", "bhp"], ["kW", "kW"], ["PS", "PS"]] },
-    { key: "torque", title: "Torque", choices: [["Nm", "Newton Metres"], ["lbft", "Pound-Feet"]] },
-    { key: "fuel", title: "Fuel", choices: [["L", "Litres"], ["gal", "UK Gallons"], ["usgal", "US Gallons"]] },
-    { key: "weight", title: "Weight", choices: [["kg", "Kilograms"], ["lb", "Pounds"], ["t", "Tonnes"]] },
-    { key: "pressure", title: "Pressure", choices: [["psi", "PSI"], ["bar", "Bar"]] },
-    { key: "time", title: "Clock", choices: [["12", "12-hour · 1:00 pm"], ["24", "24-hour · 13:00"]] },
   ];
   const SOUND_ROWS: { kind: Kind; title: string }[] = [
     { kind: "notifications", title: "Notification Sounds" },

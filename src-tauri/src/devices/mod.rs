@@ -1,6 +1,7 @@
 pub mod battery;
 mod brands;
 mod common;
+pub mod pedal_bases;
 pub mod peripherals;
 pub mod portable;
 
@@ -135,6 +136,7 @@ pub fn scan_devices() -> Vec<DeviceSummary> {
         }
     }
 
+    pedal_bases::apply(&mut devices);
     devices
 }
 

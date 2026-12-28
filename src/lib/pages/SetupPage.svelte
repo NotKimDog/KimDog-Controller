@@ -2,6 +2,11 @@
   import { privacy } from "../privacy.svelte";
   import AccountMenu from "../components/AccountMenu.svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
+  import { ACCENTS, DEFAULT_ACCENT, THEMES, applyAppearance } from "../appearance";
+  import { setUnit, units, UNIT_ROWS } from "../units.svelte";
+
+  type Preferences = { theme: string; accent: string; text_weight: string; font: string; discord_rich_presence: boolean };
 
   type Channel = "early_access" | "stable";
   type Setup = { accepted: boolean; complete: boolean; update_channel: Channel; error: string | null };
@@ -17,7 +22,35 @@
   let busy = $state(false);
   let error = $state("");
   let devices = $state<Device[] | null>(null);
-  const titles = ["Choose Your Mode", "Sign in (Optional)", "Find Connected Devices", "Finish Setup"];
+  const titles = ["Do You Want to Sign In?", "Choose Your Look", "Choose Your Units", "Your Devices", "Almost Done"];
+  const DEVICES = 3;
+  let preferences = $state<Preferences | null>(null);
+  let windows = $state(false);
+  let autostart = $state(false);
+
+  const load = () => invoke<Preferences>("get_application_settings").then((found) => preferences = found).catch((reason) => error = String(reason));
+  onMount(() => {
+    void load();
+    void invoke<{ platform: string }>("get_app_info").then(async (info) => {
+      windows = info.platform === "Windows";
+      if (windows) autostart = await invoke<boolean>("get_windows_autostart");
+    }).catch(() => {});
+  });
+
+  // Saved as it is chosen, so it is already on screen.
+  async function choose<K extends keyof Preferences>(key: K, value: Preferences[K]) {
+    if (!preferences) return;
+    preferences[key] = value;
+    const settings = $state.snapshot(preferences);
+    applyAppearance(settings.theme, settings.accent, settings.text_weight, settings.font);
+    try { await invoke("save_application_settings", { settings }); }
+    catch (reason) { error = String(reason); }
+  }
+
+  async function startWithWindows(enabled: boolean) {
+    try { autostart = await invoke<boolean>("set_windows_autostart", { enabled }); }
+    catch (reason) { error = String(reason); }
+  }
 
   $effect(() => {
     accepted = setup.accepted;
@@ -53,8 +86,18 @@
   }
 
   async function next() {
+    // Signing in brings the account's look with it, so that is what is shown next.
+    if (step === 0) {
+      busy = true;
+      try {
+        await invoke("sync_settings");
+        await load();
+        if (preferences) applyAppearance(preferences.theme, preferences.accent, preferences.text_weight, preferences.font);
+      } catch { /* Signed out or offline: this PC's settings stand. */ }
+      busy = false;
+    }
     step += 1;
-    if (step === 2 && !devices) await scan();
+    if (step === DEVICES && !devices) await scan();
   }
 </script>
 
@@ -74,32 +117,55 @@
       <p class="step">Setup · {step + 1} of {titles.length}</p>
       <h1>{titles[step]}</h1>
       {#if step === 0}
-        <div class="modes">
-          <label class="mode selected"><input type="radio" name="mode" value="rig" checked />
-            <span><strong>Rig Mode</strong><small>Wheelbase, pedals, lighting and game profiles.</small></span>
-          </label>
-          <label class="mode unavailable"><input type="radio" name="mode" value="controller" disabled />
-            <span><strong>Controller Mode</strong><small>Unavailable in this build.</small></span>
-          </label>
-        </div>
+        <p>A KimDog account keeps your setups and settings, and lets you share presets. Signing in is optional, and you can do it later from the title bar.</p>
+        <div class="account"><AccountMenu wide direct /></div>
       {:else if step === 1}
-        <p>Link your KimDog website account, or continue offline. You can sign in later from the title bar.</p>
-        <div class="account"><AccountMenu /></div>
+        {#if preferences}
+          <div class="themes" role="group" aria-label="Theme">
+            {#each THEMES as [id, title, hint] (id)}
+              <button type="button" aria-pressed={(preferences.theme || "dark") === id} onclick={() => choose("theme", id)}><b>{title}</b><small>{hint}</small></button>
+            {/each}
+          </div>
+          <div class="accents" role="group" aria-label="Accent Colour">
+            {#each ACCENTS as [colour, name] (colour)}
+              <button type="button" title={name} aria-label={name} style:background={colour}
+                aria-pressed={(preferences.accent || DEFAULT_ACCENT) === colour} onclick={() => choose("accent", colour)}></button>
+            {/each}
+          </div>
+          <p>Fonts and your own themes are in Settings → Appearance.</p>
+        {/if}
       {:else if step === 2}
+        {#each UNIT_ROWS as item (item.key)}
+          <div class="unit"><span>{item.title}</span>
+            <span class="segments" role="group" aria-label={item.title}>
+              {#each item.choices as [value, label] (value)}
+                <button type="button" aria-pressed={units[item.key] === value} onclick={() => setUnit(item.key, value as never)}>{label}</button>
+              {/each}
+            </span>
+          </div>
+        {/each}
+      {:else if step === DEVICES}
         {#if busy}<p role="status">Scanning for connected USB and serial devices…</p>
         {:else if devices?.length}
           <ul>{#each devices as device (device.id)}<li>{device.name}</li>{/each}</ul>
         {:else if devices}<p>No devices detected. Connect your hardware and scan again, or continue.</p>{/if}
         <button class="scan" disabled={busy} onclick={scan}>Scan Again</button>
       {:else}
+        {#if windows}
+          <label class="channel">Start KimDog When You Sign In to Windows
+            <input type="checkbox" checked={autostart} onchange={(event) => startWithWindows(event.currentTarget.checked)} /></label>
+        {/if}
+        {#if preferences}
+          <label class="channel">Show What You Are Playing on Discord
+            <input type="checkbox" checked={preferences.discord_rich_presence} onchange={(event) => choose("discord_rich_presence", event.currentTarget.checked)} /></label>
+        {/if}
         <label class="channel">Update Channel
           <select bind:value={channel} disabled={busy}>
             <option value="early_access">Early Access</option>
             <option value="stable">Stable</option>
           </select>
         </label>
-        <p>You can check for releases for this channel in Settings → Updates.</p>
-        <p>vJoy is optional. Set up and test pedal output on the Pedals page once KimDog is running.</p>
+        <p>Everything here can be changed later in Settings.</p>
       {/if}
       <footer>
         {#if step > 0}
@@ -122,17 +188,22 @@
 
 <style>
   .setup { height: 100%; overflow: auto; display: grid; place-items: center; padding: 28px; background: radial-gradient(70% 60% at 50% 0%, var(--kmd-accent-subtle), transparent), var(--kmd-canvas); }
-  .card { border-radius: var(--radius-lg); max-width: 580px; width: 100%; padding: 30px; display: grid; gap: 15px; }
+  .card { border-radius: var(--radius-lg); max-width: 640px; width: 100%; padding: 30px; display: grid; gap: 15px; }
   .brand { display: flex; align-items: center; gap: 9px; color: var(--kmd-muted); font-weight: 600; }
   .brand img { width: 32px; height: 32px; }
   p, small { color: var(--kmd-muted); line-height: 1.5; }
-  .confirm, .mode, .channel { display: flex; align-items: center; gap: 10px; }
+  .confirm, .channel { display: flex; align-items: center; gap: 10px; }
   .confirm { border: 1px solid var(--kmd-stroke); padding: 12px; border-radius: var(--radius-sm); }
-  .modes { display: grid; gap: 8px; }
-  .mode { padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--kmd-stroke); }
-  .selected { border-color: var(--kmd-accent); background: var(--kmd-accent-subtle); }
-  .mode small { display: block; margin-top: 3px; }
-  .unavailable { opacity: .6; }
+  .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .themes button { display: grid; gap: 3px; justify-items: start; text-align: left; padding: 12px; }
+  .themes button[aria-pressed="true"] { border-color: var(--kmd-accent); background: var(--kmd-accent-subtle); }
+  .accents { display: flex; flex-wrap: wrap; gap: 10px; }
+  .accents button { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+  .accents button[aria-pressed="true"] { outline: 2px solid var(--kmd-text); outline-offset: 2px; }
+  .unit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .segments { display: flex; flex-wrap: wrap; gap: 4px; }
+  .segments button { padding: 5px 10px; font-size: 12px; }
+  .segments button[aria-pressed="true"] { color: var(--kmd-accent); outline: 1px solid var(--kmd-accent); }
   .step { font-size: 12px; font-weight: 700; color: var(--kmd-accent); margin-bottom: -9px; }
   footer { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
   ul { list-style: none; max-height: 175px; overflow: auto; display: grid; gap: 7px; }
