@@ -48,7 +48,27 @@ pub struct BaseHealth {
 /// The base's ids for those four, in that order.
 const EFFECTS: [u8; 4] = [8, 9, 10, 11];
 /// The wheel's light mode: a setting it answers for whether or not it gives its name.
-const LIGHT_MODE: [u8; 2] = [0x1c, 0];
+pub(super) const LIGHT_MODE: [u8; 2] = [0x1c, 0];
+/// What a rim that answers for its settings, but has never given a name, is called.
+pub const UNNAMED: &str = "Unnamed";
+/// Answers with no name among them before a rim is counted without one.
+const UNNAMED_AFTER: u8 = 3;
+
+/// The last rim that did give its name, and its hardware code.
+type Known = Option<(String, Option<String>)>;
+
+fn known_file(app: &AppState) -> std::path::PathBuf {
+    app.documents
+        .join("KimDog Controller")
+        .join("last-wheel.txt")
+}
+
+fn recall(app: &AppState) -> Known {
+    let text = std::fs::read_to_string(known_file(app)).ok()?;
+    let mut lines = text.lines();
+    let name = lines.next().filter(|name| !name.is_empty())?.to_owned();
+    Some((name, lines.next().map(str::to_owned)))
+}
 
 impl BaseHealth {
     /// One reply about a game effect: its strength, then whether it is in use.
@@ -89,6 +109,10 @@ pub struct Watch {
     shifter_lost: Option<Instant>,
     /// Times each address has been asked for its firmware: the three sockets, then the base.
     firmware_tries: [u8; 4],
+    /// Setting answers from a rim that has not been named.
+    unnamed: u8,
+    known: Known,
+    recalled: bool,
 }
 
 impl Watch {
@@ -112,15 +136,25 @@ impl Watch {
         let name = text.split(" #").next().unwrap_or_default();
         let name = name.trim_matches(['\0', ' ']);
         if !name.is_empty() {
+            if slot == 0 {
+                self.unnamed = 0;
+            }
             self.seen[slot] = Some((name.to_owned(), now));
         }
     }
 
-    /// The wheel answered for one of its settings, so it is still on the base.
+    /// The wheel answered for one of its settings, so it is on the base. Some
+    /// rims go on doing that after they stop giving their name.
     fn still_there(&mut self, device: u8, payload: &[u8], now: Instant) {
         if device == response_device(ADDRESSES[0]) && payload.starts_with(&LIGHT_MODE) {
             if let Some((_, at)) = &mut self.seen[0] {
                 *at = now;
+                return;
+            }
+            self.unnamed = self.unnamed.saturating_add(1);
+            if self.unnamed >= UNNAMED_AFTER {
+                let name = self.known.as_ref().map_or(UNNAMED, |(name, _)| name);
+                self.seen[0] = Some((name.to_owned(), now));
             }
         }
     }
@@ -162,6 +196,35 @@ impl Watch {
             }
         }
         Ok(())
+    }
+
+    /// Notes a named rim for the next time it will not say, and gives a
+    /// nameless one the hardware code that goes with the name.
+    fn keep_the_name(&mut self, app: &AppState, now: Instant) {
+        let Some(name) = self.current(0, now).map(str::to_owned) else {
+            return;
+        };
+        let hardware = app.firmware.read().get("17/hw").cloned();
+        let kept = self.known.as_ref().filter(|(known, _)| *known == name);
+        let kept_hardware = kept.and_then(|(_, hardware)| hardware.clone());
+        if self.unnamed >= UNNAMED_AFTER {
+            if let (None, Some(code)) = (hardware, kept_hardware) {
+                app.firmware.write().insert("17/hw".into(), code);
+            }
+            return;
+        }
+        let next = Some((name.clone(), hardware.or(kept_hardware)));
+        if name == UNNAMED || next == self.known {
+            return;
+        }
+        self.known = next;
+        let text = match &self.known {
+            Some((name, Some(hardware))) => format!("{name}\n{hardware}"),
+            _ => name,
+        };
+        if let Err(error) = crate::presets::atomic_save(&known_file(app), text.as_bytes()) {
+            tracing::warn!("Could not note the wheel's name: {error}");
+        }
     }
 
     /// A line of the base's log.
@@ -222,6 +285,15 @@ impl Watch {
         let now = Instant::now();
         let began = *self.began.get_or_insert(now);
         self.resume(now);
+        if !self.recalled {
+            self.recalled = true;
+            self.known = recall(app);
+        }
+        // Silent long enough to be gone: the next rim starts from nothing.
+        if self.seen[0].is_some() && self.current(0, now).is_none() {
+            self.seen[0] = None;
+            self.unnamed = 0;
+        }
         for reply in port.pending()? {
             if reply.group == 7 | 0x80 {
                 self.note(reply.device, &reply.payload, now);
@@ -247,6 +319,7 @@ impl Watch {
                 self.hear(&line, now);
             }
         }
+        self.keep_the_name(app, now);
         // Gone for good: forget it, and ask again if something new turns up.
         if self.current(SHIFTER, now).is_none() && self.seen[SHIFTER].is_some() {
             self.seen[SHIFTER] = None;
@@ -268,10 +341,8 @@ impl Watch {
                 // question. Never sent to the shifter, which it restarts.
                 if slot == 0 && self.wheel_quiet(now) {
                     port.send(7, address, &[1], &[0])?;
-                    // One that stops giving its name may still be there.
-                    if self.seen[0].is_some() {
-                        port.send(0x40, address, &LIGHT_MODE, &[1])?;
-                    }
+                    // One that will not give its name may still be there.
+                    port.send(0x40, address, &LIGHT_MODE, &[1])?;
                 }
             }
             self.ask_firmware(port, app)?;
@@ -330,11 +401,36 @@ mod tests {
     }
 
     #[test]
+    fn a_wheel_that_never_gives_its_name_is_still_counted() {
+        let mut watch = Watch::default();
+        let now = Instant::now();
+        let wheel = response_device(0x17);
+        watch.still_there(wheel, &[0x1c, 0, 0], now);
+        watch.still_there(wheel, &[0x1c, 0, 0], now);
+        assert_eq!(watch.current(0, now), None);
+        watch.still_there(wheel, &[0x1c, 0, 0], now);
+        assert_eq!(watch.current(0, now), Some(UNNAMED));
+        // A name takes over as soon as there is one.
+        watch.note(wheel, b"\x01CS", now);
+        assert_eq!(watch.current(0, now), Some("CS"));
+
+        // One named on an earlier run keeps that name.
+        let mut watch = Watch {
+            known: Some(("CS".into(), None)),
+            ..Watch::default()
+        };
+        for _ in 0..UNNAMED_AFTER {
+            watch.still_there(wheel, &[0x1c, 0, 0], now);
+        }
+        assert_eq!(watch.current(0, now), Some("CS"));
+    }
+
+    #[test]
     fn a_wheel_that_only_answers_for_its_settings_is_kept() {
         let mut watch = Watch::default();
         let now = Instant::now();
         let wheel = response_device(0x17);
-        // Nothing to keep until it has said who it is.
+        // One answer is not enough to count a wheel that has not said who it is.
         watch.still_there(wheel, &[0x1c, 0, 1], now);
         assert_eq!(watch.current(0, now), None);
         watch.note(wheel, b"\x01CS", now);

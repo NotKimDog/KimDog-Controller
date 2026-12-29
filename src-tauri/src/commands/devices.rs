@@ -39,13 +39,13 @@ pub(crate) fn with_rim(state: &AppState, mut devices: Vec<DeviceSummary>) -> Vec
     if let Some(rim) = state.wheel_rim.read().as_ref().filter(|_| base) {
         devices.push(DeviceSummary {
             id: "wheel:rim".into(),
-            name: format!(
-                "MOZA {} Wheel",
-                devices::moza::rim_name(
-                    rim,
-                    state.firmware.read().get("17/hw").map(String::as_str)
-                )
-            ),
+            name: if rim == crate::lighting::watch::UNNAMED {
+                "MOZA Wheel".into()
+            } else {
+                let hardware = state.firmware.read().get("17/hw").cloned();
+                let shown = devices::moza::rim_name(rim, hardware.as_deref());
+                format!("MOZA {shown} Wheel")
+            },
             kind: devices::DeviceKind::Wheel,
             connected: true,
             manufacturer: "MOZA".into(),

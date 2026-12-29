@@ -121,9 +121,17 @@ pub(super) fn with_wheel<R>(
             thread::sleep(Duration::from_millis(5));
         };
         apply::open_device(&port_name, &model).and_then(|mut port| {
-            let rim = port
-                .identity_of(RIM)
-                .map_err(|_| "No steering wheel answered. Check that the rim is attached.")?;
+            let rim = match port.identity_of(RIM) {
+                Ok(rim) => rim,
+                // Some rims stop giving their name but still take settings.
+                Err(_) => {
+                    read(&mut port, &super::watch::LIGHT_MODE, 1).map_err(|_| {
+                        "No steering wheel answered. Check that the rim is attached."
+                    })?;
+                    let watched = state.wheel_rim.read().clone();
+                    watched.unwrap_or_else(|| super::watch::UNNAMED.into())
+                }
+            };
             *state.wheel_rim.write() = Some(rim.clone());
             job(&mut port, rim)
         })
