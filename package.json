@@ -1,6 +1,6 @@
 {
   "name": "kimdog-controller",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "description": "KimDog Controller – Rust rewrite (Early Access)",
   "type": "module",

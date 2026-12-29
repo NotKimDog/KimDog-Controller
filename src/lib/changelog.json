@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.2.9",
+    "date": "2026-12-29",
+    "notes": [
+      "Improved: All Devices and the bar along the bottom show only what is plugged in, always in the order base, wheel, pedals, shifter, handbrake.",
+      "Bug Fix: A wheel that will not give its name, but answers for its lights, now shows as connected and takes settings."
+    ]
+  },
+  {
     "version": "0.2.8",
     "date": "2026-12-29",
     "notes": [
