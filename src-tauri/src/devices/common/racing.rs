@@ -5,6 +5,9 @@ use crate::devices::{brands, logitech, thrustmaster, DeviceKind, DeviceSummary};
 
 /// The low byte of DirectInput's device type for steering controls.
 const DRIVING: u32 = 0x16;
+/// Plain joysticks and add-on controls, which is how home-made shifter knobs and
+/// button boxes show up. Gamepads are a different type.
+const PLAIN: [u32; 2] = [0x14, 0x1c];
 
 /// What one game controller adds to the device list. A base brings its pedals
 /// with it, since they plug into it rather than into the PC.
@@ -21,9 +24,25 @@ pub fn describe(
         logitech::VENDOR => (logitech::NAME, logitech::kind(&lower, driving)),
         thrustmaster::VENDOR => (thrustmaster::NAME, thrustmaster::kind(&lower, driving)),
         _ => {
-            return brands::find(vendor, product, name, driving)
-                .map(|(maker, model, kind)| vec![summary(format!("game:{id}"), kind, maker, model)])
-                .unwrap_or_default();
+            if let Some((maker, model, kind)) = brands::find(vendor, product, name, driving) {
+                return vec![summary(format!("game:{id}"), kind, maker, model)];
+            }
+            // Listed under the name Windows gives it. MOZA's own gear is found
+            // by its serial port, and vJoy is not hardware.
+            let generic = PLAIN.contains(&(device_type & 0xff))
+                && vendor != crate::devices::moza::VENDOR
+                && !lower.contains("vjoy");
+            return if generic {
+                let kind = DeviceKind::Other;
+                vec![summary(
+                    format!("game:{id}"),
+                    kind,
+                    "Generic",
+                    name.to_owned(),
+                )]
+            } else {
+                Vec::new()
+            };
         }
     };
     let Some(kind) = kind else {
@@ -97,6 +116,16 @@ mod tests {
         let found = describe("a", 0x16d0, 0x0d60, 0x16, "Simucube 2 Pro");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].manufacturer, "Simucube");
+    }
+
+    #[test]
+    fn a_plain_joystick_is_listed_under_its_own_name() {
+        let found = describe("a", 0x0079, 0x0006, 0x14, "Generic USB Joystick");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Generic USB Joystick");
+        assert_eq!(found[0].kind, DeviceKind::Other);
+        assert!(kinds(0x1234, 0x14, "vJoy Device").is_empty());
+        assert!(kinds(0x045e, 0x15, "Xbox Controller").is_empty());
     }
 
     #[test]
