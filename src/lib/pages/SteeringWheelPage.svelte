@@ -24,6 +24,9 @@
   const devices = plugged();
   const otherBase = $derived(hasMoza(devices(), "wheelbase") ? undefined
     : devices()?.find((device) => device.kind === "wheelbase" && device.connected));
+  // Filled only while the wheel on the base will not say which it is.
+  let choices = $state<string[]>([]);
+  let attached = $state(rig.devices?.find((device) => device.kind === "wheel")?.model ?? "");
   let wheel = $state<Wheel | null>(recall<Wheel>("wheel") ?? null);
   $effect(() => keep("wheel", wheel));
   let problem = $state("");
@@ -58,6 +61,13 @@
     finally { busy = false; }
   }
 
+  async function pick(model: string) {
+    failed = false;
+    message = "";
+    try { await invoke("set_wheel_model", { model }); }
+    catch (reason) { failed = true; message = String(reason); }
+  }
+
   // Offered with the paddle settings, which only rims with clutch paddles report.
   let calibrating = $state(false);
   async function paddles(start: boolean) {
@@ -85,7 +95,8 @@
       if (busy) return;
       try {
         const devices = await invoke<{ kind: string; model: string }[]>("list_devices");
-        const attached = devices.find((device) => device.kind === "wheel")?.model;
+        attached = devices.find((device) => device.kind === "wheel")?.model ?? "";
+        choices = await invoke<string[]>("get_wheel_choices");
         if (wheel && attached !== wheel.model) { wheel = null; message = ""; }
         if (!wheel) await load();
       } catch { /* Try again on the next tick. */ }
@@ -120,6 +131,16 @@
       {#if view === "wheel"}<button onclick={load} disabled={busy}>Read Again</button>{/if}
     {/snippet}
   </DeviceHeader>
+
+  {#if choices.length}
+    <label class="which">
+      <span>This wheel will not say which it is. Choose it once:</span>
+      <select value={choices.includes(attached) ? attached : ""} onchange={(event) => pick(event.currentTarget.value)}>
+        <option value="" disabled>Choose a wheel</option>
+        {#each choices as choice (choice)}<option value={choice}>{choice}</option>{/each}
+      </select>
+    </label>
+  {/if}
 
   {#if view === "lighting"}
     <RgbPanel ambient={false} />
@@ -207,6 +228,7 @@
 </div>
 
 <style>
+  .which { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
   .calibrate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 10px; }
   .sub { color: var(--kmd-muted); font-size: 12.5px; }
   .views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--kmd-stroke); border-radius: 12px; }

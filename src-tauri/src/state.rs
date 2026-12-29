@@ -49,6 +49,10 @@ pub struct AppState {
     pub wheel_buttons: RwLock<Option<Vec<[u8; 3]>>>,
     /// The steering wheel's own name, asked through the base.
     pub wheel_rim: RwLock<Option<String>>,
+    /// The wheel is answering but will not say which it is.
+    pub wheel_nameless: std::sync::atomic::AtomicBool,
+    /// Its name has just been picked by hand.
+    pub wheel_repick: std::sync::atomic::AtomicBool,
     /// Each wheel's lighting mode and standby effect from before KimDog took over.
     pub wheel_lighting_originals: parking_lot::Mutex<std::collections::HashMap<String, (u8, u8)>>,
     /// Names reported by gear plugged into the base.
@@ -166,6 +170,8 @@ impl AppState {
             serial_yield: std::sync::atomic::AtomicBool::new(false),
             wheel_buttons: RwLock::new(None),
             wheel_rim: RwLock::new(None),
+            wheel_nameless: Default::default(),
+            wheel_repick: Default::default(),
             base_accessories: RwLock::new(Vec::new()),
             base_health: RwLock::new(Default::default()),
             firmware: RwLock::new(Default::default()),

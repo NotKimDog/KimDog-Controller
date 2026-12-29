@@ -382,6 +382,8 @@ pub fn run() {
             commands::get_device_pictures,
             commands::get_device_art,
             commands::get_wheel_settings,
+            commands::get_wheel_choices,
+            commands::set_wheel_model,
             commands::set_wheel_setting,
             commands::driving,
             commands::get_rgb_options,

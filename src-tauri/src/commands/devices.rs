@@ -186,6 +186,25 @@ pub async fn get_wheel_settings(
         .map_err(|error| error.to_string())?
 }
 
+/// The wheels to choose from, while the one on the base will not say which it is.
+#[tauri::command]
+pub fn get_wheel_choices(state: State<'_, Arc<AppState>>) -> Vec<&'static str> {
+    if state
+        .wheel_nameless
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        crate::lighting::watch::CHOICES.to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+#[tauri::command]
+pub fn set_wheel_model(state: State<'_, Arc<AppState>>, model: String) -> Result<(), String> {
+    state.onboarding.read().require_complete()?;
+    crate::lighting::watch::pick(&state, &model)
+}
+
 #[tauri::command]
 pub async fn set_wheel_setting(
     state: State<'_, Arc<AppState>>,

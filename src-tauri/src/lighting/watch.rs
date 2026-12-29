@@ -14,6 +14,7 @@ use crate::{
 };
 use std::{
     io,
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -31,6 +32,10 @@ const SHIFTER_SOCKET: &str = "dev_id: 10 ";
 const ASK_EVERY: Duration = Duration::from_millis(1000);
 /// Allows for a couple of lost replies.
 const GONE_AFTER: Duration = Duration::from_millis(3500);
+/// Longer for a wheel: some rims leave many questions in a row unanswered.
+const WHEEL_GONE_AFTER: Duration = Duration::from_secs(8);
+/// Rims that can be picked by hand, for one that will not say which it is.
+pub const CHOICES: [&str; 3] = ["CS", "CS V2", "CS V2.1"];
 /// A restarting shifter is back well within this.
 const UNPLUGGED_AFTER: Duration = Duration::from_secs(6);
 
@@ -64,10 +69,41 @@ fn known_file(app: &AppState) -> std::path::PathBuf {
 }
 
 fn recall(app: &AppState) -> Known {
-    let text = std::fs::read_to_string(known_file(app)).ok()?;
-    let mut lines = text.lines();
-    let name = lines.next().filter(|name| !name.is_empty())?.to_owned();
-    Some((name, lines.next().map(str::to_owned)))
+    let kept = std::fs::read_to_string(known_file(app))
+        .ok()
+        .and_then(|text| {
+            let mut lines = text.lines();
+            let name = lines.next().filter(|name| !name.is_empty())?.to_owned();
+            Some((name, lines.next().map(str::to_owned)))
+        });
+    // Failing that, the one wheel whose lights have been looked after here.
+    kept.or_else(|| {
+        let originals = app.wheel_lighting_originals.lock();
+        let mut names = originals.keys().filter(|name| *name != UNNAMED);
+        let only = names.next().cloned()?;
+        names.next().is_none().then_some((only, None))
+    })
+}
+
+/// Which wheel this is, chosen by hand. A wheel that does say takes over.
+pub fn pick(app: &AppState, name: &str) -> Result<(), String> {
+    if !CHOICES.contains(&name) {
+        return Err("That wheel is not one of the choices.".into());
+    }
+    crate::presets::atomic_save(&known_file(app), name.as_bytes())
+        .map_err(|error| format!("Could not save the wheel: {error}"))?;
+    // What was noted for it while it had no name belongs to it.
+    let moved = {
+        let mut originals = app.wheel_lighting_originals.lock();
+        originals
+            .remove(UNNAMED)
+            .map(|kept| originals.entry(name.to_owned()).or_insert(kept).to_owned())
+    };
+    if moved.is_some() {
+        super::wheel_settings::remember(app);
+    }
+    app.wheel_repick.store(true, Ordering::Release);
+    Ok(())
 }
 
 impl BaseHealth {
@@ -113,6 +149,8 @@ pub struct Watch {
     unnamed: u8,
     known: Known,
     recalled: bool,
+    /// When the wheel last gave its name.
+    named: Option<Instant>,
 }
 
 impl Watch {
@@ -138,6 +176,7 @@ impl Watch {
         if !name.is_empty() {
             if slot == 0 {
                 self.unnamed = 0;
+                self.named = Some(now);
             }
             self.seen[slot] = Some((name.to_owned(), now));
         }
@@ -201,13 +240,16 @@ impl Watch {
     /// Notes a named rim for the next time it will not say, and gives a
     /// nameless one the hardware code that goes with the name.
     fn keep_the_name(&mut self, app: &AppState, now: Instant) {
-        let Some(name) = self.current(0, now).map(str::to_owned) else {
+        let name = self.current(0, now).map(str::to_owned);
+        let nameless = name.is_some() && self.unnamed >= UNNAMED_AFTER;
+        app.wheel_nameless.store(nameless, Ordering::Release);
+        let Some(name) = name else {
             return;
         };
         let hardware = app.firmware.read().get("17/hw").cloned();
         let kept = self.known.as_ref().filter(|(known, _)| *known == name);
         let kept_hardware = kept.and_then(|(_, hardware)| hardware.clone());
-        if self.unnamed >= UNNAMED_AFTER {
+        if nameless {
             if let (None, Some(code)) = (hardware, kept_hardware) {
                 app.firmware.write().insert("17/hw".into(), code);
             }
@@ -249,6 +291,8 @@ impl Watch {
                 if slot == SHIFTER {
                     self.shifter_lost
                         .is_none_or(|lost| now.duration_since(lost) < UNPLUGGED_AFTER)
+                } else if slot == 0 {
+                    now.duration_since(*at) < WHEEL_GONE_AFTER
                 } else {
                     now.duration_since(*at) < GONE_AFTER
                 }
@@ -258,9 +302,8 @@ impl Watch {
 
     /// No name from the wheel socket for two questions running.
     fn wheel_quiet(&self, now: Instant) -> bool {
-        self.seen[0]
-            .as_ref()
-            .is_none_or(|(_, at)| now.duration_since(*at) >= ASK_EVERY * 2)
+        self.named
+            .is_none_or(|at| now.duration_since(at) >= ASK_EVERY * 2)
     }
 
     /// Time spent not listening does not count as silence.
@@ -273,6 +316,7 @@ impl Watch {
             for (_, at) in self.seen.iter_mut().flatten() {
                 *at = now;
             }
+            self.named = self.named.map(|_| now);
         }
     }
 
@@ -285,6 +329,16 @@ impl Watch {
         let now = Instant::now();
         let began = *self.began.get_or_insert(now);
         self.resume(now);
+        if app.wheel_repick.swap(false, Ordering::AcqRel) {
+            self.known = recall(app);
+            self.recalled = true;
+            if self.unnamed >= UNNAMED_AFTER {
+                if let (Some((seen, _)), Some((name, _))) = (&mut self.seen[0], &self.known) {
+                    seen.clone_from(name);
+                    app.firmware.write().remove("17/hw");
+                }
+            }
+        }
         if !self.recalled {
             self.recalled = true;
             self.known = recall(app);
@@ -341,7 +395,9 @@ impl Watch {
                 // question. Never sent to the shifter, which it restarts.
                 if slot == 0 && self.wheel_quiet(now) {
                     port.send(7, address, &[1], &[0])?;
-                    // One that will not give its name may still be there.
+                }
+                // Asked every time: an answer shows the wheel is on, named or not.
+                if slot == 0 {
                     port.send(0x40, address, &LIGHT_MODE, &[1])?;
                 }
             }
@@ -386,7 +442,8 @@ mod tests {
         assert_eq!(watch.current(0, now), Some("TSW"));
         assert_eq!(watch.current(1, now), None);
         assert_eq!(watch.current(2, now), Some("HB"));
-        assert_eq!(watch.current(0, now + GONE_AFTER), None);
+        assert_eq!(watch.current(0, now + GONE_AFTER), Some("TSW"));
+        assert_eq!(watch.current(0, now + WHEEL_GONE_AFTER), None);
     }
 
     #[test]

@@ -6,6 +6,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: A wheel that only answers now and then stays connected.
+- New: If a wheel will not say which it is, you can choose it once on the Wheel page.
 
 ## 0.2.9 - 2026-12-29
 - Improved: All Devices and the bar along the bottom show only what is plugged in, always in the order base, wheel, pedals, shifter, handbrake.

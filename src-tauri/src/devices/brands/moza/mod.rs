@@ -13,7 +13,7 @@ pub const VENDOR: u16 = 0x346e;
 /// The CS and CS V2 call themselves "CS" or "CS V2.1". Their firmware answers for
 /// button light and clutch paddle settings, having neither.
 pub fn plain_rim(rim: &str) -> bool {
-    rim == "CS" || rim == "CS V2.1"
+    rim == "CS" || rim == "CS V2" || rim == "CS V2.1"
 }
 
 /// The name to show for a rim. Pit House tells the CS V2 from the CS by its

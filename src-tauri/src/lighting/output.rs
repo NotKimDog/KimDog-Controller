@@ -254,6 +254,7 @@ fn wheel(state: Weak<AppState>) {
                 watch = Watch::default();
                 rim = None;
                 *app.wheel_rim.write() = None;
+                app.wheel_nameless.store(false, Ordering::Release);
                 app.base_accessories.write().clear();
             }
             app.rgb.write().wheel.status = if pit_house {
