@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.7",
+    "date": "2026-12-29",
+    "notes": [
+      "Bug Fix: Button maps shared while your wheelbase was unplugged now load onto another MOZA base."
+    ]
+  },
+  {
     "version": "0.2.6",
     "date": "2026-12-28",
     "notes": [
