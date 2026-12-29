@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.8",
+    "date": "2026-12-29",
+    "notes": [
+      "New: A plain USB joystick, such as a home-made shifter knob or button box, shows on All Devices."
+    ]
+  },
+  {
     "version": "0.2.7",
     "date": "2026-12-29",
     "notes": [

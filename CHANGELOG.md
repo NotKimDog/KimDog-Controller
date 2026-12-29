@@ -6,6 +6,8 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+
+## 0.2.8 - 2026-12-29
 - New: A plain USB joystick, such as a home-made shifter knob or button box, shows on All Devices.
 
 ## 0.2.7 - 2026-12-29
