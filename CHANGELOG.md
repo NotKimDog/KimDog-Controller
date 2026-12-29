@@ -6,6 +6,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Improved: A wheel is no longer asked its name over and over, which some older rims may not like.
 - Improved: A wheel that only answers now and then stays connected.
 - New: If a wheel will not say which it is, you can choose it once on the Wheel page.
 

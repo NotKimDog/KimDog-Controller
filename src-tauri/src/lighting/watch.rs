@@ -34,6 +34,10 @@ const ASK_EVERY: Duration = Duration::from_millis(1000);
 const GONE_AFTER: Duration = Duration::from_millis(3500);
 /// Longer for a wheel: some rims leave many questions in a row unanswered.
 const WHEEL_GONE_AFTER: Duration = Duration::from_secs(8);
+/// A wheel is asked its name this many times when it turns up, then only now and
+/// then: the previous app asked once, and ran rims that struggle here.
+const NAME_TRIES: u8 = 5;
+const NAME_AGAIN: Duration = Duration::from_secs(30);
 /// Rims that can be picked by hand, for one that will not say which it is.
 pub const CHOICES: [&str; 3] = ["CS", "CS V2", "CS V2.1"];
 /// A restarting shifter is back well within this.
@@ -151,6 +155,10 @@ pub struct Watch {
     recalled: bool,
     /// When the wheel last gave its name.
     named: Option<Instant>,
+    /// When the wheel last answered anything.
+    heard: Option<Instant>,
+    name_asks: u8,
+    name_asked: Option<Instant>,
 }
 
 impl Watch {
@@ -177,6 +185,7 @@ impl Watch {
             if slot == 0 {
                 self.unnamed = 0;
                 self.named = Some(now);
+                self.heard = Some(now);
             }
             self.seen[slot] = Some((name.to_owned(), now));
         }
@@ -186,6 +195,7 @@ impl Watch {
     /// rims go on doing that after they stop giving their name.
     fn still_there(&mut self, device: u8, payload: &[u8], now: Instant) {
         if device == response_device(ADDRESSES[0]) && payload.starts_with(&LIGHT_MODE) {
+            self.heard = Some(now);
             if let Some((_, at)) = &mut self.seen[0] {
                 *at = now;
                 return;
@@ -306,6 +316,26 @@ impl Watch {
             .is_none_or(|at| now.duration_since(at) >= ASK_EVERY * 2)
     }
 
+    /// Whether to ask the wheel its name now. A silence means it may have been
+    /// swapped, so whatever answers next is asked afresh.
+    fn name_due(&mut self, now: Instant) -> bool {
+        if self
+            .heard
+            .is_none_or(|at| now.duration_since(at) >= ASK_EVERY * 2)
+        {
+            self.name_asks = 0;
+        }
+        let due = self.name_asks < NAME_TRIES
+            || self
+                .name_asked
+                .is_none_or(|at| now.duration_since(at) >= NAME_AGAIN);
+        if due {
+            self.name_asks = self.name_asks.saturating_add(1).min(NAME_TRIES);
+            self.name_asked = Some(now);
+        }
+        due
+    }
+
     /// Time spent not listening does not count as silence.
     fn resume(&mut self, now: Instant) {
         if self
@@ -317,6 +347,7 @@ impl Watch {
                 *at = now;
             }
             self.named = self.named.map(|_| now);
+            self.heard = self.heard.map(|_| now);
         }
     }
 
@@ -390,16 +421,20 @@ impl Watch {
                     }
                     self.shifter_tries += 1;
                 }
-                port.ask_identity(address)?;
-                // Some rims, the CS V2 among them, may only answer the longer
-                // question. Never sent to the shifter, which it restarts.
-                if slot == 0 && self.wheel_quiet(now) {
-                    port.send(7, address, &[1], &[0])?;
+                if slot != 0 {
+                    port.ask_identity(address)?;
+                    continue;
+                }
+                if self.name_due(now) {
+                    port.ask_identity(address)?;
+                    // Some rims, the CS V2 among them, may only answer the longer
+                    // question. Never sent to the shifter, which it restarts.
+                    if self.wheel_quiet(now) {
+                        port.send(7, address, &[1], &[0])?;
+                    }
                 }
                 // Asked every time: an answer shows the wheel is on, named or not.
-                if slot == 0 {
-                    port.send(0x40, address, &LIGHT_MODE, &[1])?;
-                }
+                port.send(0x40, address, &LIGHT_MODE, &[1])?;
             }
             self.ask_firmware(port, app)?;
             for id in [2, 4, 5, 6] {
@@ -455,6 +490,22 @@ mod tests {
         assert!(!watch.wheel_quiet(now + ASK_EVERY));
         assert!(watch.wheel_quiet(now + ASK_EVERY * 2));
         assert!(watch.current(0, now + ASK_EVERY * 2).is_some());
+    }
+
+    #[test]
+    fn a_wheel_that_is_answering_is_not_asked_its_name_for_ever() {
+        let mut watch = Watch::default();
+        let start = Instant::now();
+        let wheel = response_device(0x17);
+        let mut asked = 0;
+        for second in 0..20 {
+            let now = start + ASK_EVERY * second;
+            asked += u32::from(watch.name_due(now));
+            watch.still_there(wheel, &[0x1c, 0, 0], now);
+        }
+        assert_eq!(asked, u32::from(NAME_TRIES));
+        // Taken off and put back: asked again.
+        assert!(watch.name_due(start + ASK_EVERY * 40));
     }
 
     #[test]
