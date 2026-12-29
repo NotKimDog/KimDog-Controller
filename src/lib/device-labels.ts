@@ -15,3 +15,7 @@ export const clear = (device: { name: string }) => branded(device.name) || !!tol
 export const TITLES: Record<string, string> = {
   wheelbase: "Base", wheel: "Wheel", pedals: "Pedals", shifter: "Shifter", handbrake: "Handbrake", stalks: "Stalks",
 };
+
+/** The order gear is listed in everywhere; anything else follows. */
+export const ORDER = ["wheelbase", "wheel", "pedals", "shifter", "handbrake", "stalks"];
+export const rank = (kind: string) => (ORDER.indexOf(kind) + ORDER.length) % (ORDER.length + 1);

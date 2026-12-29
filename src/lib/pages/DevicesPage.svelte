@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { clock } from "../units.svelte";
   import Star from "../components/Star.svelte";
   import { ordered } from "../favourites.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -13,7 +12,8 @@
   import RoomLights, { type RoomLight } from "../components/RoomLights.svelte";
   import { findAddress, findHandsets, findPeripherals, rig, type Peripheral, type Portable } from "../rig-cache.svelte";
   import { selected } from "../selected-device.svelte";
-  import { concern, forget, keyOf, known, remember, watchTrouble, type Known } from "../device-status.svelte";
+  import { concern, remember, watchTrouble } from "../device-status.svelte";
+  import { rank } from "../device-labels";
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
@@ -48,34 +48,9 @@
     localStorage.setItem(LAYOUT, next);
   }
 
-  // Every kind of rig gear gets a card, plugged in or not.
-  const SLOTS: [string, string][] = [
-    ["wheelbase", "Wheel Base"], ["wheel", "Wheel"], ["pedals", "Pedals"], ["handbrake", "Handbrake"],
-    ["shifter", "Shifter"], ["stalks", "Multi-Function Stalk"],
-  ];
-  // `gone` is gear seen before that is not plugged in now.
-  type Card = { key: string; kind: string; label: string; device: Device | null; gone: Known | null };
-  const present = (device: Device): Card =>
-    ({ key: device.id, kind: device.kind, label: device.name, device, gone: null });
-  const away = $derived(Object.values(known).filter((item) => !devices.some((device) => keyOf(device) === item.key)));
-  const remembered = (item: Known): Card => ({ key: item.key, kind: item.kind, label: item.name, device: null, gone: item });
-  const cards = $derived<Card[]>(ordered("devices", [
-    ...SLOTS.flatMap(([kind, label]) => {
-      const found = [
-        ...devices.filter((device) => device.kind === kind).map(present),
-        ...away.filter((item) => item.kind === kind).map(remembered),
-      ];
-      return found.length ? found : [{ key: kind, kind, label, device: null, gone: null }];
-    }),
-    ...devices.filter((device) => !SLOTS.some(([kind]) => kind === device.kind)).map(present),
-    ...away.filter((item) => !SLOTS.some(([kind]) => kind === item.kind)).map(remembered),
-  ], (card) => card.label));
-
-  function seen(at: number) {
-    const when = new Date(at);
-    const time = clock(when);
-    return when.toDateString() === new Date().toDateString() ? `today at ${time}` : `${when.toLocaleDateString()} at ${time}`;
-  }
+  // Only what is plugged in, kind by kind, with favourites first within each.
+  const cards = $derived(ordered("devices", devices, (device) => device.name)
+    .sort((left, right) => rank(left.kind) - rank(right.kind)));
 
   const opened = $derived(devices.find((device) => device.id === selected.id));
   // Room lights share one card: they are Bluetooth, so Windows lists none of them.
@@ -118,15 +93,15 @@
   let width = $state(window.innerWidth);
   const perPage = $derived((width > 1200 ? 4 : width > 960 ? 3 : 2) * 2);
   type Tile =
-    | { key: string; card: Card; handset?: undefined; peripheral?: undefined }
+    | { key: string; card: Device; handset?: undefined; peripheral?: undefined }
     | { key: string; card?: undefined; handset: Portable; peripheral?: undefined }
     | { key: string; card?: undefined; handset?: undefined; peripheral: Peripheral }
     | { key: string; card?: undefined; handset?: undefined; peripheral?: undefined };
   const tiles = $derived<Tile[]>([
-    ...cards.map((card) => ({ key: card.key, card })),
-    ...peripherals.map((peripheral) => ({ key: peripheral.id, peripheral })),
+    ...cards.map((card) => ({ key: card.id, card })),
+    ...peripherals.filter((item) => item.connected).map((peripheral) => ({ key: peripheral.id, peripheral })),
     ...handsets.map((handset) => ({ key: handset.id, handset })),
-    ...(lights.length ? [{ key: LIGHTS }] : []),
+    ...(lit ? [{ key: LIGHTS }] : []),
   ]);
   const pages = $derived(layout === "grid" ? Math.max(1, Math.ceil(tiles.length / perPage)) : 1);
   let wanted = $state(0);
@@ -262,31 +237,23 @@
   {:else if loading}
     <Spinner label="Loading devices…" />
   {:else}
+    {#if !tiles.length}<p class="muted">Nothing is plugged in.</p>{/if}
     <div class="list" class:grid={layout === "grid"}>
       {#each onPage as tile (tile.key)}
         {#if tile.card}
-        {@const { kind, label, device, gone } = tile.card}
-        {@const why = device ? concern(device) : ""}
-        {@const state = device ? (why ? "attention" : "connected") : gone ? "disconnected" : ""}
-        <article class="device-card {state}" class:absent={!device}>
+        {@const device = tile.card}
+        {@const why = concern(device)}
+        {@const state = why ? "attention" : "connected"}
+        <article class="device-card {state}">
           <header>
-            {#if device}<span class="card-star"><Star list="devices" name={label} /></span>{/if}
-            <h2>
-              {#if device}<button class="open" onclick={() => selected.id = device.id}>{label}</button>{:else}{label}{/if}
-            </h2>
-            <p class="status {state}"><i class="state-dot {state}"></i>{why || (device ? "Connected" : gone ? "Disconnected" : "Not set up")}</p>
+            <span class="card-star"><Star list="devices" name={device.name} /></span>
+            <h2><button class="open" onclick={() => selected.id = device.id}>{device.name}</button></h2>
+            <p class="status {state}"><i class="state-dot {state}"></i>{why || "Connected"}</p>
           </header>
-          <div class="art"><DeviceArt {kind} name={device?.name ?? gone?.name ?? ""} away={!!gone} /></div>
+          <div class="art"><DeviceArt kind={device.kind} name={device.name} /></div>
           <footer>
-            {#if device}
-              <p>Manufacturer: {makerOf(device)}</p>
-              {#if device.firmware}<p>Firmware: {device.firmware}</p>{/if}
-            {:else if gone}
-              <p>Last seen {seen(gone.lastSeen)}</p>
-              <button class="forget" onclick={() => forget(gone.key)}>Forget This Device</button>
-            {:else}
-              <Spinner size={14} label="Waiting for it to be plugged in" />
-            {/if}
+            <p>Manufacturer: {makerOf(device)}</p>
+            {#if device.firmware}<p>Firmware: {device.firmware}</p>{/if}
           </footer>
         </article>
         {:else if tile.handset}
@@ -386,7 +353,7 @@
   .open:active:not(:disabled) { transform: none; filter: none; }
   /* The whole card opens the device. */
   .open::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: 8px; }
-  .device-card:not(.absent):hover { border-color: var(--kmd-accent); cursor: pointer; transform: translateY(-3px); box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--kmd-glow) 90%, transparent); }
+  .device-card:hover { border-color: var(--kmd-accent); cursor: pointer; transform: translateY(-3px); box-shadow: 0 18px 34px -20px color-mix(in srgb, var(--kmd-glow) 90%, transparent); }
   .device-card { animation: card-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes card-in { from { opacity: 0; transform: scale(0.96); } }
   .device-card { position: relative; display: flex; align-items: center; gap: 28px; padding: 16px 24px; border: 1px solid var(--kmd-stroke); border-radius: 8px; background: color-mix(in srgb, var(--kmd-ink) 1.8%, transparent); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
@@ -396,14 +363,8 @@
   .status { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--kmd-muted); }
   .status.connected { color: var(--kmd-live); }
   .status.attention { color: var(--kmd-warning); }
-  .status.disconnected { color: var(--kmd-danger); }
   .device-card.attention { border-color: color-mix(in srgb, var(--kmd-warning) 45%, transparent); }
-  .device-card.disconnected { border-color: color-mix(in srgb, var(--kmd-danger) 45%, transparent); }
-  .forget { padding: 4px 10px; font-size: 12px; }
-  .device-card.disconnected h2, .device-card.disconnected footer p { opacity: 0.4; }
-  .absent h2 { color: var(--kmd-muted); }
   .art { position: relative; width: 240px; height: 150px; flex-shrink: 0; }
-  .absent .art { opacity: 0.3; filter: grayscale(1); }
   .bulbs { display: grid; place-items: center; }
   .bulbs :global(img) { position: absolute; inset: 0; }
   .bulbs svg { width: min(120px, 60%); height: 100%; max-height: 120px; fill: color-mix(in srgb, var(--kmd-glow) 18%, transparent); stroke: var(--kmd-accent); stroke-width: 1.2; stroke-linecap: round; filter: drop-shadow(0 0 14px var(--kmd-glow)); }

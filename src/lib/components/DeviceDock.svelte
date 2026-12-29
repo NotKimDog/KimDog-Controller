@@ -5,9 +5,9 @@
   import { invoke } from "@tauri-apps/api/core";
   import DeviceArt from "./DeviceArt.svelte";
   import DeviceGlyph from "./DeviceGlyph.svelte";
-  import { branded, clear, told, TITLES } from "../device-labels";
+  import { branded, clear, rank, told, TITLES } from "../device-labels";
   import { selected } from "../selected-device.svelte";
-  import { concern, keyOf, known, watchTrouble } from "../device-status.svelte";
+  import { concern, watchTrouble } from "../device-status.svelte";
   import { every, ui } from "../ui.svelte";
 
   type Device = { id: string; name: string; kind: string; connected: boolean; manufacturer: string };
@@ -35,40 +35,26 @@
   const steeringId = $derived(devices.find((item) => item.connected && item.kind === "wheelbase")?.id);
   const degrees = $derived(position === null || range === null ? null : Math.round(position * range / 2));
 
+  // Only what is plugged in, in the same order as All Devices.
   const slots = $derived.by(() => {
     const here = devices.filter((device) => device.connected);
-    // Gear seen before but unplugged now keeps its place, greyed out.
-    const away = Object.values(known)
-      .filter((item) => !here.some((device) => keyOf(device) === item.key))
-      .sort((a, b) => b.lastSeen - a.lastSeen)
-      .map((item) => ({ id: item.key, name: item.name, kind: item.kind, connected: false, manufacturer: item.manufacturer }));
-    const all = [...here, ...away];
-    const rig = all.filter(clear).map((device) => branded(device.name) ? device : { ...device, kind: told(device.name)! });
-    const of = (kind: string) => {
-      const list = rig.filter((device) => device.kind === kind);
-      // Rims get swapped, so an old one only shows while no rim is on.
-      // With none on, only the last one used keeps its place.
-      if (kind !== "wheel") return list;
-      const on = list.filter((device) => device.connected);
-      return on.length ? on : list.slice(0, 1);
-    };
+    const rig = here.filter(clear).map((device) => branded(device.name) ? device : { ...device, kind: told(device.name)! });
     const main = SLOTS.flatMap((slot) => {
-      const list = of(slot.kind);
-      if (!list.length) return [{ ...slot, device: undefined }];
+      const list = rig.filter((device) => device.kind === slot.kind);
+      if (!list.length) return slot.kind === "pedals" && otherBase && through ? [{ ...slot, device: undefined }] : [];
       // Another maker's base opens its own details, not the MOZA settings.
       return list.map((device) => ({ ...slot, device, page: slot.kind === "wheelbase" && device.manufacturer !== "MOZA" ? "devices" : slot.page }));
     });
-    // Other known gear, such as stalks or a hub, follows, and keeps its card once unplugged.
+    // Other known gear, such as stalks or a hub, follows.
     const others = rig.filter((device) => !SLOTS.some((slot) => slot.kind === device.kind))
+      .sort((a, b) => rank(a.kind) - rank(b.kind))
       .map((device) => ({ kind: device.kind, label: TITLES[device.kind] ?? "Device", page: device.kind === "stalks" ? "stalks" : "devices", device }));
     // What cannot be told apart, such as a screen or button knob, comes last as an accessory.
-    const extras = all.filter((device) => !clear(device))
+    const extras = here.filter((device) => !clear(device))
       .map((device) => ({ kind: device.kind, label: "Accessory", page: "devices", device }));
     // Numbered, so two of the same model each keep a card of their own.
     const seen = new Map<string, number>();
-    // Known makers first. An empty slot holds its place among them.
-    const later = (slot: { device?: Device }) => Number(!!slot.device && !branded(slot.device.name));
-    return [...[...main, ...others].sort((a, b) => later(a) - later(b)), ...extras].map((slot) => {
+    return [...main, ...others, ...extras].map((slot) => {
       const name = `${slot.kind} ${slot.device?.name ?? ""}`;
       const nth = seen.get(name) ?? 0;
       seen.set(name, nth + 1);
@@ -128,19 +114,17 @@
   <ul>
     {#each slots as slot (slot.key)}
       {@const device = slot.device}
-      {@const why = device?.connected ? concern(device) : ""}
-      {@const status = device ? why || (device.connected ? "Connected" : "Disconnected") : "Not connected"}
-      {@const via = !device && slot.kind === "pedals" && otherBase ? through : null}
-      {@const live = !!device?.connected || !!via}
+      {@const why = device ? concern(device) : ""}
+      {@const via = device ? null : through}
       <li>
-        <button class:on={page === slot.page && (slot.page !== "devices" || selected.id === device?.id)} class:live class:warn={!!why} class:gone={!!device && !live}
-          title={device ? `${device.name} · ${status}` : via ?? `No ${slot.label.toLowerCase()} connected`}
+        <button class="live" class:on={page === slot.page && (slot.page !== "devices" || selected.id === device?.id)} class:warn={!!why}
+          title={device ? `${device.name} · ${why || "Connected"}` : via}
           onclick={() => open(slot)}>
           <span class="label">{slot.label}</span>
           <span class="icon">
             {#if device}
-              <span class="turn" style:transform={slot.kind === "wheel" && live && degrees !== null ? `rotate(${degrees}deg)` : null}>
-                <DeviceArt kind={slot.kind} name={device.name} away={!device.connected}>
+              <span class="turn" style:transform={slot.kind === "wheel" && degrees !== null ? `rotate(${degrees}deg)` : null}>
+                <DeviceArt kind={slot.kind} name={device.name}>
                   {#snippet fallback()}<DeviceGlyph kind={slot.kind} size={52} />{/snippet}
                 </DeviceArt>
               </span>
@@ -148,21 +132,24 @@
               <DeviceGlyph kind={slot.kind} size={52} />
             {/if}
           </span>
-          {#if slot.kind === "wheelbase" && live && position !== null && device?.id === steeringId}
+          {#if slot.kind === "wheelbase" && position !== null && device?.id === steeringId}
             <output class="angle">{degrees === null ? `${Math.round(position * 100)}%` : `${degrees}°`}</output>
           {/if}
-          <span class="name" class:bad={!!device && (!!why || !device.connected)}>{!device ? via ?? "Not connected" : why || (device.connected ? device.name : "Disconnected")}</span>
+          <span class="name" class:bad={!!why}>{why || (device?.name ?? via)}</span>
           <i></i>
         </button>
       </li>
+    {:else}
+      <li class="none">Nothing is plugged in.</li>
     {/each}
   </ul>
 </nav>
 
 <style>
   .dock { display: flex; flex: none; min-width: 0; height: clamp(140px, 20vh, 220px); padding: 8px 10px 10px; background: var(--kmd-navigation); border-top: 1px solid var(--kmd-stroke); }
-  ul { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  ul { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 300px); justify-content: center; grid-template-rows: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
   li { min-width: 0; min-height: 0; }
+  .none { align-self: center; white-space: nowrap; color: var(--kmd-muted); }
   li button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; height: 100%; padding: 8px 10px 17px; overflow: hidden; border: 1px solid transparent; border-radius: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--kmd-ink) 5%, transparent), color-mix(in srgb, var(--kmd-ink) 11%, transparent)); color: var(--kmd-muted); box-shadow: none; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
   li button:hover:not(:disabled) { border-color: var(--kmd-accent); background: linear-gradient(180deg, color-mix(in srgb, var(--kmd-glow) 8%, transparent), color-mix(in srgb, var(--kmd-glow) 24%, transparent)); }
   li button.on { border-color: var(--kmd-accent); background: color-mix(in srgb, var(--kmd-glow) 20%, transparent); }
@@ -171,13 +158,11 @@
   .icon { position: relative; display: grid; flex: 1; place-items: center; align-self: stretch; min-height: 0; overflow: hidden; }
   .live .icon { color: var(--kmd-text); }
   .turn { position: absolute; inset: 0; transition: transform 50ms linear; }
-  .gone .label { color: var(--kmd-muted); }
   .angle { flex: none; font-family: var(--font-numeric); font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--kmd-text); }
   .name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
   .bad { color: var(--kmd-warning); }
   i { position: absolute; left: 50%; bottom: 7px; width: 30px; height: 3px; border-radius: 3px; background: var(--kmd-stroke-hover); transform: translateX(-50%); }
-  /* Green connected, amber wants a look, red unplugged; grey has never been seen. */
+  /* Green connected, amber wants a look. */
   .live i { background: var(--kmd-live); box-shadow: 0 0 8px var(--kmd-live); }
-  .gone i { background: var(--kmd-danger); box-shadow: 0 0 8px var(--kmd-danger); }
   .warn i { background: var(--kmd-warning); box-shadow: 0 0 8px var(--kmd-warning); }
 </style>
