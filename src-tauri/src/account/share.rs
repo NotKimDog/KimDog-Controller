@@ -150,8 +150,9 @@ fn locals(state: &AppState) -> Vec<Local> {
 }
 
 fn moza_base(vendor: u16, product: u16, name: &str) -> bool {
-    vendor == crate::devices::moza::VENDOR
-        && crate::devices::moza::identity(product, name).1 == DeviceKind::Wheelbase
+    // A map shared while its base was unplugged carries only the name.
+    let moza = vendor == crate::devices::moza::VENDOR || (vendor == 0 && name.starts_with("MOZA "));
+    moza && crate::devices::moza::identity(product, name).1 == DeviceKind::Wheelbase
 }
 
 /// The same USB model first, then the same name, then any MOZA base for another.
@@ -786,6 +787,21 @@ mod tests {
             local("base", "MOZA R5 Base", (0x346E, 0x0014)),
         ];
         assert_eq!(find(&controllers[0], &mates).unwrap().device.id, "base");
+    }
+
+    #[test]
+    fn a_base_map_shared_while_unplugged_still_finds_a_moza_base() {
+        let mapping = Mapping {
+            bindings: vec![binding("gone", 3)],
+            ..Mapping::default()
+        };
+        let mut controllers = group(&mapping, &[]);
+        controllers[0].name = "MOZA R12 Base".into();
+        let mates = [local("base", "MOZA R5 Base", (0x346E, 0x0014))];
+        assert_eq!(find(&controllers[0], &mates).unwrap().device.id, "base");
+
+        controllers[0].name = "Shift Knob".into();
+        assert!(find(&controllers[0], &mates).is_none());
     }
 
     #[test]

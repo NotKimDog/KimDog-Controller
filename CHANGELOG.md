@@ -6,6 +6,7 @@ One change per line. Start a line with `New:`, `Improved:` or `Bug Fix:` to labe
 `npm run tauri build` moves it under the new version number.
 
 ## Unreleased
+- Bug Fix: Button maps shared while your wheelbase was unplugged now load onto another MOZA base.
 
 ## 0.2.6 - 2026-12-28
 - Bug Fix: A wheel that is slow to take a setting is asked again, and if it still refuses, the message says what it kept.
